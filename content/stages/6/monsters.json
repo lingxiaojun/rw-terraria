@@ -1,0 +1,5 @@
+{
+  "default": {
+    "black_recluse": { "appear+": [{ "regions": ["SH"], "time": "any", "weight": 3 }] }
+  }
+}

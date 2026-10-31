@@ -1,0 +1,35 @@
+{
+  "id": "fp_trial",
+  "stage": 5,
+  "monster": "fp_trial",
+  "region": "SS",
+  "room": "SS_AI",
+  "kind": "main",
+  "noRespawn": true,
+  "milestone": true,
+  "trigger": "custom",
+  "dpsCap": 150,
+  "phaseFloor": true,
+  "vulnerable": { "radius": 24 },
+  "activate": 5,
+  "transition": 2,
+  "pearls": {
+    "rings": [{ "count": 8, "radius": 55, "spin": 2 }, { "count": 14, "radius": 100, "spin": -0.9 }, { "radius": 145, "spin": 0.6 }],
+    "reach": 90, "dwell": 0.5, "windup": 0.3, "windupTurn": 15, "sweepTime": 0.5, "sweepTurns": 1.25, "push": 5,
+    "flight": 2, "rebound": 0.25, "slow": 0.3, "recall": 0.75
+  },
+  "defeatBranch": "debrief",
+  "patterns": {
+    "directedLaser": { "duration": 9, "interval": 1.5, "telegraph": 0.875, "width": 12 },
+    "karmicGrid": { "duration": 12, "second": 0.5, "life": 1.5, "rest": 1.5, "firstDelay": 1, "lines": 2 },
+    "laserFan": { "duration": 20, "cycle": 10, "step": 12.5, "sweep": 580, "telegraph": 3, "turn": -0.2, "width": 12, "move": 2.5, "wander": 100 },
+    "directedKGrid": { "duration": 12, "gridInterval": 2.5, "life": 1.5, "lines": 2, "laserInterval": 1.5, "laserFrom": 1.5, "telegraph": 0.875, "width": 12 },
+    "pearlVolley": { "form": 0.8, "slowInterval": 0.6, "interval": 0.25, "ramp": 10, "charge": 0.2, "rest": 0.8, "speed": 28, "spacing": 18, "inner": 40, "sweep": 1.2, "rowGap": 22 },
+    "pearlSeek": { "count": 8, "lift": 0.6, "liftRadius": 70, "hunt": 6, "rest": 0.6, "speed": 5, "turn": 3, "spread": 24 }
+  },
+  "phases": [
+    { "name": "1", "untilLife": 0.5, "patterns": ["directedLaser", "karmicGrid", "laserFan", "pearlVolley"], "first": "directedLaser", "order": "random", "gap": 1 },
+    { "name": "2", "patterns": ["directedKGrid", "pearlSeek", "directedKGrid", "pearlVolley"], "order": "cycle", "gap": 1 }
+  ],
+  "onDefeat": [{ "state": "fp", "to": "won" }]
+}

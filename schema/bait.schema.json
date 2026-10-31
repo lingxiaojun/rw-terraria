@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "小动物饵力 base/items/bait.json",
+  "description": "捕虫网抓到的小动物物品 → 作鱼饵时的饵力。泰拉鱼饵的饵力来自泰拉导出。",
+  "type": "object",
+  "patternProperties": { "^_": {} },
+  "additionalProperties": { "type": "integer" }
+}

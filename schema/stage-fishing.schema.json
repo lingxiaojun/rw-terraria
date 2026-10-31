@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "阶段钓鱼 stages/<n>/fishing.json",
+  "type": "object",
+  "properties": {
+    "modes": { "type": "array", "items": { "type": "string" }, "description": "本阶段成立的规则条件（钓鱼规则 when 里可用）：earlyMode 从阶段 1 起，hardMode 在最终阶段替换它。" }
+  }
+}

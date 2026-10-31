@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "信息饰品 base/items/info.json",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "object",
+      "description": "物品 → 背包里或戴着时显示的信息项：watch1/watch2/watch3（手表精度）、radar、tally。",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+    }
+  }
+}

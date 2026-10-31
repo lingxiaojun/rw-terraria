@@ -1,0 +1,6 @@
+{
+  "requires": "msc",
+  "pylons": [{"room": "MS_MEM04"}, {"room": "MS_bitterunderground"}, {"room": "MS_VENT04"}, {"room": "MS_ARTERY07"}],
+  "lifeCrystals": 0,
+  "ores": []
+}

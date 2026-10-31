@@ -1,0 +1,14 @@
+{
+  "body": { "from": "BigNeedleWorm" },
+  "stage": 1, "bestiary": {"region": "SU"},
+  "life": 60,
+  "defense": 2,
+  "damage": { "default": 25 },
+  "drops": {
+    "value": 200,
+    "items": [
+      { "pool": "weapons", "chance": "1/10" },
+      { "pool": "accessories", "chance": "1/10" }
+    ]
+  }
+}

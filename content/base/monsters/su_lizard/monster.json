@@ -1,0 +1,27 @@
+{
+  "body": { "from": "PinkLizard", "scale": 1.3, "speed": 1.4, "tint": [1.0, 0.12, 0.5] },
+  "stage": 1, "bestiary": {"region": "SU"},
+  "life": 500,
+  "defense": 6,
+  "knockbackResist": 0.0,
+  "buffImmune": [31],
+  "smashPlaced": true,
+  "near": 10,
+  "retry": 1,
+  "search": 3,
+  "damage": { "grab": 20, "charge": 23, "leap": 21, "shock": 15, "default": 20 },
+  "knockback": { "charge": 1.8, "leap": 1.3, "shock": 1.1 },
+  "charge": { "speed": 13, "maxTime": 1.6, "overshoot": 140, "wallBounce": 5, "cooldown": [3, 5], "telegraph": 0.5, "recovery": 0.6, "stun": 1.0 },
+  "leap": { "height": 90, "maxRise": 200, "range": 16, "maxSpeedX": 20, "maxAirTime": 3, "lead": 1, "steerTime": 0.6, "steer": 0.8, "shockRange": 70, "shockHeight": 30, "approachTime": 3, "telegraph": 0.6, "recovery": 0.8 },
+  "drops": {
+    "value": 10000,
+    "bag": "rw:SuLizardBag",
+    "potion": "LesserHealingPotion",
+    "items": [
+      { "item": "rw:LizardSkullShield", "bagOnly": true },
+      { "item": "HermesBoots", "chance": "1/2" },
+      { "item": "DemoniteOre", "chance": "1", "min": 30, "max": 90 },
+      { "item": "UnholyArrow", "chance": "1", "min": 20, "max": 50 }
+    ]
+  }
+}

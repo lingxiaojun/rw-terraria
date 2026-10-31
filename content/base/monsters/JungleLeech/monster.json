@@ -1,0 +1,13 @@
+{
+  "name": "丛林水蛭",
+  "body": {"from": "JungleLeech"},
+  "stage": 2, "bestiary": {"region": "OE"},
+  "life": 10,
+  "defense": 2,
+  "knockbackResist": 1.0,
+  "damage": {"grab": 9, "default": 9},
+  "drops": {
+    "value": 80,
+    "items": []
+  }
+}

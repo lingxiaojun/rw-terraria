@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "现象层刷怪 base/phenomena.json",
+  "description": "现象层在玩家所在与相邻房间按各怪 monster.json 的 appear 刷怪；刷出的不进存档，离开实体化即销毁。距离单位为泰拉格（16 泰拉 px）。",
+  "type": "object",
+  "properties": {
+    "spawnRate": { "type": "integer", "description": "每泰拉帧 1/n 的机会尝试一次。" },
+    "maxPerRoom": { "type": "integer", "description": "每个房间同时在场上限。" },
+    "attempts": { "type": "integer", "description": "每次找位置的次数。" },
+    "minDistance": { "type": "number", "description": "离玩家至少这么远。" },
+    "margin": { "type": "number", "description": "屏幕外扩。" },
+    "homeRadius": { "type": "number", "description": "有住户的家周围这么远内不刷。" },
+    "despawnDistance": { "type": "number", "description": "离玩家超出即开始消散计时。" },
+    "despawnSeconds": { "type": "number", "description": "不在玩家所在或相邻房间、或在玩家房间但超出距离，累计这么久即消散。" }
+  }
+}

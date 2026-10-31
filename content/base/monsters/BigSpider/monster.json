@@ -1,0 +1,16 @@
+{
+  "body": { "from": "BigSpider" },
+  "stage": 3, "bestiary": {"region": "SH"},
+  "life": 195,
+  "defense": 6,
+  "knockbackResist": 0.7,
+  "damage": { "default": 41 },
+  "drops": {
+    "value": 600,
+    "items": [
+      { "item": "Stinger", "chance": "1/2", "min": 1, "max": 2 },
+      { "pool": "weapons", "chance": "1/16" },
+      { "pool": "accessories", "chance": "1/16" }
+    ]
+  }
+}

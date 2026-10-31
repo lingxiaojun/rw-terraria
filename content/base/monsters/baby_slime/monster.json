@@ -1,0 +1,11 @@
+{
+  "body": { "from": "terra", "npc": 1, "aiStyle": 1, "width": 24, "height": 18, "scale": 0.9, "frames": 2, "alpha": 120, "color": [0, 0, 0, 50] },
+  "ai": { "angry": true },
+  "stage": 2, "bestiary": {"region": "DS"},
+  "life": 38,
+  "defense": 6,
+  "knockbackResist": 0.95,
+  "damage": { "default": 15 },
+  "blood": 4,
+  "drops": { "value": 10, "items": [] }
+}

@@ -1,0 +1,8 @@
+{
+  "body": { "from": "PoleMimic" },
+  "stage": 1, "bestiary": {"region": "SU"},
+  "life": 120,
+  "defense": 6,
+  "hold": { "pull": 4 },
+  "drops": { "value": 0, "items": [{ "item": "Vine", "chance": "1/2", "expertChance": "1" }, { "pool": "weapons", "chance": "1/16" }, { "pool": "accessories", "chance": "1/16" }] }
+}

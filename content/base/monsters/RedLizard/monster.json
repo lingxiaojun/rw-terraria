@@ -1,0 +1,15 @@
+{
+  "body": { "from": "RedLizard" },
+  "stage": 4, "bestiary": {"region": "UW"},
+  "life": 310,
+  "defense": 12,
+  "knockbackResist": 0.6,
+  "damage": { "default": 89 },
+  "drops": {
+    "value": 1500,
+    "items": [
+      { "pool": "weapons", "chance": "1/10" },
+      { "pool": "accessories", "chance": "1/10" }
+    ]
+  }
+}

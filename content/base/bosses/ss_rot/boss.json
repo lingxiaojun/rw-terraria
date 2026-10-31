@@ -1,0 +1,16 @@
+{
+  "id": "ss_rot",
+  "stage": 6,
+  "monster": "ss_rot",
+  "region": "SS",
+  "room": "SS_D06",
+  "kind": "minor",
+  "trigger": "enter",
+  "noRespawn": true,
+  "milestone": true,
+  "arena": { "allowPlace": [19, 215] },
+  "sphere": { "center": [51, 25], "axes": [15, 12.3], "core": 340, "rim": 80, "rimCount": 14 },
+  "cysts": { "at": [[44, 27], [58, 27], [48, 19], [55, 19], [49, 26], [53, 26]], "rad": 40, "life": 100, "sprayDps": 30 },
+  "minions": { "exits": [[57, 39], [33, 25], [69, 25], [51, 10]], "interval": 20, "perKill": 3, "minInterval": 11, "caps": [2, 2, 3, 3, 4, 4], "telegraph": 2 },
+  "thrust": { "near": 12, "dwell": 1.5, "telegraph": 0.8, "legs": 3, "fan": 30, "reach": 12, "dragSeconds": 2.4, "hold": 1, "cooldown": 8, "perKill": 0.5, "minCooldown": 5 }
+}

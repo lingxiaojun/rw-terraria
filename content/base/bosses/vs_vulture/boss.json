@@ -1,0 +1,20 @@
+{
+  "id": "vs_vulture",
+  "stage": 6,
+  "monster": "vs_vulture",
+  "region": "VS",
+  "room": "VS_B10",
+  "kind": "minor",
+  "trigger": "enter",
+  "spawn": [20, 50],
+  "arena": { "allowPlace": [19, 215] },
+  "phases": [
+    { "name": "1", "untilLife": 0.6, "gap": 1.2 },
+    { "name": "2", "untilLife": 0.3, "gap": 0.9,
+      "laser": { "track": 1.2, "lock": 0.4, "shots": 2, "radius": 120, "cooldown": 2.5 },
+      "pounce": { "windup": 0.3, "chase": 2.0, "cooldown": 3.5 } },
+    { "name": "3", "gap": 0.6,
+      "laser": { "track": 0.9, "lock": 0.35, "shots": 3, "interval": 0.55, "lead": 0.3, "radius": 120, "cooldown": 2 },
+      "pounce": { "windup": 0.25, "chase": 2.4, "cooldown": 3 } }
+  ]
+}

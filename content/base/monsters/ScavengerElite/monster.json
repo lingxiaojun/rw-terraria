@@ -1,0 +1,16 @@
+{
+  "name": "精英拾荒者",
+  "body": {"from": "ScavengerElite"},
+  "stage": 3, "bestiary": {"region": "CC"},
+  "life": 150,
+  "defense": 9,
+  "knockbackResist": 0.9,
+  "damage": {"throw": 49, "explosion": 58, "hit": 39, "default": 39},
+  "drops": {
+    "value": 440,
+    "items": [
+      {"pool": "weapons", "chance": "1/5"},
+      {"pool": "accessories", "chance": "1/5"}
+    ]
+  }
+}

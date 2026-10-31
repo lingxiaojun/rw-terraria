@@ -1,0 +1,10 @@
+{
+  "spawnRate": 600,
+  "maxPerRoom": 2,
+  "attempts": 30,
+  "minDistance": 30,
+  "margin": 4,
+  "homeRadius": 30,
+  "despawnDistance": 120,
+  "despawnSeconds": 10
+}

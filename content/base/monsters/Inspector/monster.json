@@ -1,0 +1,16 @@
+{
+  "name": "巡查者",
+  "body": {"from": "Inspector"},
+  "stage": 5, "bestiary": {"region": "SS"},
+  "life": 500,
+  "defense": 12,
+  "knockbackResist": 0.0,
+  "damage": { "grab": 60, "throw": 60, "default": 60 },
+  "drops": {
+    "value": 950,
+    "items": [
+      { "pool": "weapons", "chance": "1/10" },
+      { "pool": "accessories", "chance": "1/10" }
+    ]
+  }
+}

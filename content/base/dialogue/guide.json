@@ -1,0 +1,30 @@
+{
+  "id": "guide",
+  "lines": [
+    {"say": {"zh": "哦，看来你也醒了……我已经被雨砸死两次了。", "en": "Oh, looks like you're awake too... I've been crushed by the rain twice already."}, "first": true, "when": {"slept": false}},
+    {"id": "smell", "say": {"zh": "你感不感觉空气中弥漫着熟悉的气味？", "en": "Do you feel a familiar scent in the air?"}, "once": true, "when": {"reached": {"fp": "won"}}},
+    "LegacyDialog.174"
+  ],
+  "help": [
+    {"say": {"zh": "雨会下很久，在此之前得吃饱果子到那些奇怪的避难所才行！", "en": "The rain lasts a long time. Before it comes, eat your fill of fruit and get to one of those strange shelters!"}, "when": {"starterTools": true}},
+    {"say": {"zh": "你可以用镐子挖土，用斧子砍杆子。只需把光标放到图格上并点击！", "en": "You can use your pickaxe to dig through dirt, and your axe to chop down poles. Just place your cursor over the tile and click!"}, "when": {"starterTools": true}},
+    {"say": {"zh": "如果你想活下来，你需要制造武器和建造房屋。首先要砍杆子并收集木材。", "en": "If you want to survive, you will need to create weapons and shelter. Start by chopping down poles and gathering wood."}, "when": {"starterTools": true}},
+    {"say": "LegacyDialog.179", "when": {"starterTools": true}},
+    {"say": "LegacyDialog.180", "when": {"starterTools": true}},
+    {"say": "LegacyDialog.181", "when": {"starterTools": true}},
+    {"say": "LegacyDialog.182", "when": {"starterTools": true}},
+    {"say": "LegacyDialog.183", "when": {"starterTools": true, "hasOre": false, "hasBar": false}},
+    {"say": "LegacyDialog.184", "when": {"starterTools": true, "hasOre": true, "hasBar": false}},
+    {"say": "LegacyDialog.185", "when": {"starterTools": true, "hasOre": true, "hasBar": false}},
+    {"say": "LegacyDialog.186", "when": {"starterTools": true, "hasBar": true}},
+    {"say": {"zh": "砧子可以用铁制作，或者从商人那里购买。", "en": "Anvils can be crafted out of iron, or purchased from a merchant."}, "when": {"starterTools": true, "hasBar": true}},
+    {"say": {"zh": "每次睡一觉后外面的石头都长回来了，真奇怪", "en": "Every time I sleep, the rocks outside grow back. Strange."}, "when": {"starterTools": true, "any": [{"hasOre": true}, {"hasBar": true}]}},
+    {"say": {"zh": "各处房间里有水晶之心，可以用来提高你的最大生命值。你可以用镐来打碎它们。", "en": "There are crystal hearts in rooms all around, which can be used to increase your max life. You can smash them with a pickaxe."}, "when": {"maxLifeAtMost": 100}},
+    {"say": "LegacyDialog.191", "when": {"notNpc": ["merchant", "nurse"]}},
+    {"say": "LegacyDialog.192", "when": {"notNpc": ["merchant", "nurse"]}},
+    {"say": "LegacyDialog.193", "when": {"notNpc": ["merchant", "nurse"]}},
+    {"say": "LegacyDialog.194", "when": {"notNpc": ["merchant", "nurse"]}},
+    {"say": "GuideHelpText.Help_1065", "when": {"notNpc": ["merchant", "nurse"]}},
+    "GuideHelpTextSpecific.Help_1137"
+  ]
+}

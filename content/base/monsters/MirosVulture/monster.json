@@ -1,0 +1,17 @@
+{
+  "name": "钢鹫",
+  "body": {"from": "MirosVulture"},
+  "stage": 3,
+  "life": 650,
+  "defense": 15,
+  "knockbackResist": 0.2,
+  "damage": {"grab": 54, "hit": 40, "explosion": 81, "default": 54},
+  "drops": {
+    "value": 1060,
+    "items": [
+      {"item": "Feather", "chance": "1", "min": 1, "max": 3},
+      { "pool": "weapons", "chance": "1/6" },
+      { "pool": "accessories", "chance": "1/6" }
+    ]
+  }
+}

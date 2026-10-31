@@ -1,0 +1,20 @@
+{
+  "body": {
+    "from": "terra", "npc": 2, "aiStyle": 2, "width": 30, "height": 32, "frames": 2, "noGravity": true,
+    "variants": [{ "npc": 2, "weight": 5 }, { "npc": 190 }, { "npc": 191 }, { "npc": 192 }, { "npc": 193 }, { "npc": 194 }]
+  },
+  "appear": [{ "regions": ["UW"], "time": "worldNight", "noRain": true, "weight": 5 }],
+  "stage": 4, "bestiary": {"region": "UW"},
+  "life": 105,
+  "defense": 8,
+  "knockbackResist": 0.8,
+  "damage": { "default": 25 },
+  "blood": 5,
+  "drops": {
+    "value": 75,
+    "items": [
+      { "item": "BlackLens", "chance": "1/100" },
+      { "item": "Lens", "chance": "1/3" }
+    ]
+  }
+}

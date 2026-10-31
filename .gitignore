@@ -1,0 +1,12 @@
+local/
+bin/
+obj/
+LocalPaths.props
+.claude/
+__pycache__/
+.vs/
+.idea/
+*.user
+*.suo
+Thumbs.db
+desktop.ini

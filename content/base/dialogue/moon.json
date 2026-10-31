@@ -1,0 +1,66 @@
+{
+  "enabled": true,
+  "names": {
+    "traveler": {"zh": "旅人", "en": "traveler"},
+    "friend": {"zh": "朋友", "en": "friend"},
+    "archaeologist": {"zh": "考古学家", "en": "archaeologist"},
+    "tormentor": {"zh": "折磨者", "en": "tormentor"}
+  },
+  "lines": {
+    "What are you? If I had my memories I would know...": {"zh": "你是什么？我的记忆所剩无几……但就算它们都还在，恐怕也认不出你。", "en": "What are you? I have few memories left... but I doubt even they would know you."},
+    "Get... get away... white.... thing.": {"zh": "离我……远点……奇怪的……东西。", "en": "Get... get away... weird.... thing."},
+    "I do enjoy the company though. You're welcome to stay a while, quiet little thing.": {"zh": "不过，我确实喜欢有谁来陪陪我。你可以多呆一会儿，安静的家伙。", "en": "I do enjoy the company though. You're welcome to stay a while, quiet one."},
+    "Thank you... That is a little better. Thank you, creature.": {"zh": "谢谢你……现在好一点了。谢谢你，<PlayerName>。", "en": "Thank you... That is a little better. Thank you, <PlayerName>."},
+    "Or actually I'm sure he would, but he has so many of these~<LINE>it doesn't do him any difference.<LINE>For me though, it does! Thank you, little creature!": {"zh": "或者其实他很介意，不过他的神经元非常多~<LINE>这对他来说无关痛痒。<LINE>但对我来说就是救命稻草！谢谢你，<PlayerName>！", "en": "Or actually I'm sure he would, but he has so many of these~<LINE>it doesn't do him any difference.<LINE>For me though, it does! Thank you, <PlayerName>!"},
+    "It's a rock. Thank you, I suppose, little creature.": {"zh": "是块石头。那个，谢谢你，<PlayerName>。", "en": "It's a rock. Thank you, I suppose, <PlayerName>."},
+    "Here we go again, little archeologist. Let's read your pearl.": {"zh": "又来了，考古学家。我们读一下你的珍珠吧。", "en": "Here we go again, archaeologist. Let's read your pearl."},
+    "... You're getting quite good at this you know. A little archeologist beast.<LINE>Now, let's see what it says.": {"zh": "……你越来越擅长这个了。真是个考古学家。<LINE>我们来看看上面写了什么。", "en": "... You're getting quite good at this you know. A real archaeologist.<LINE>Now, let's see what it says."},
+    "Little creature, why don't you stay calm and listen?": {"zh": "<CapPlayerName>，为什么你就不能安静点听我说呢？", "en": "<CapPlayerName>, why don't you stay calm and listen?"},
+    "First you hurt me, then you come back to annoy me.<LINE>I wish I knew what was going on in that little head of yours.": {"zh": "你先是伤害了我，然后你又回来惹我生气。<LINE>真希望我知道你脑袋里在想什么。", "en": "First you hurt me, then you come back to annoy me.<LINE>I wish I knew what was going on in that head of yours."}
+  },
+  "branches": [
+    {
+      "id": "file35",
+      "manual": true,
+      "lines": [
+        {"say": {"zh": "哦，你又回来了。", "en": "Oh so you've returned."}},
+        {"say": {"zh": "又来从我这里拿东西？我的记忆，我的思想……就为了填饱你的肚子？", "en": "Come to take more from me? My memories, my thoughts... just something to fill your stomach?"}},
+        {"say": {"zh": "不……算了。", "en": "No... never mind."}},
+        {"say": {"zh": "我连你是什么都不知道。对一个我无法理解的东西发怒，无济于事。这要是在以前，区区一个神经元对我来说微不足道……", "en": "I don't even know what you are. It's useless to be angry at something I can't understand. Once, a single neuron meant nothing to me..."}}
+      ]
+    },
+    {
+      "id": "file37",
+      "manual": true,
+      "lines": [
+        {"say": {"zh": "这片土地上的东西，我大多见过，至少曾经见过。而你……不像是从这里长出来的。", "en": "I've seen most things that live on this land, once. You don't look like you grew from here."}},
+        {"say": {"zh": "如果你路过五块卵石那里……你知道他病了。他被自己的实验从内部腐化了。也许现在全被腐化了，谁知道呢。<LINE>设计我们的目的不是用来超脱凡尘的，这让我们陷入了疯狂。", "en": "If you passed by Five Pebbles... He's sick, you know. Being corrupted from the inside by his own experiments. Maybe they all are by now, who knows.<LINE>We weren't designed to transcend and it drives us mad."}, "when": {"not": {"state": {"rot": "done"}}}}
+      ]
+    },
+    {
+      "id": "file51",
+      "manual": true,
+      "lines": [
+        {"say": {"zh": "“三重肯定！三重肯定！", "en": "\"Triple affirmative! Triple affirmative!"}},
+        {"say": {"zh": "不过说真的，我注意你的罐头里几乎没有出来雨水，<LINE>所以我想可能需要帮一下你。", "en": "In all seriousness though, noticed barely any rain from<LINE>your can so figured a little support might be in order."}, "wait": 10},
+        {"say": {"zh": "根据五块卵石的，呃，健康问题，弄清楚这件事并不容易。", "en": "Wasn't that easy to see of course, with Pebbles' shall we say healthy output."}},
+        {"say": {"zh": "享受废渣密钥吧！请原谅非正统的交付方式和设备侵蚀等等问题。", "en": "Enjoy the slag keys! Excuse the unorthodox delivery method, equipment eroding etc etc."}},
+        {"say": {"zh": "保重，无稽烦忧”", "en": "Be well, NSH\""}, "linger": 30},
+        {"say": {"zh": "哦。", "en": "Oh."}, "wait": 40, "linger": 10},
+        {"say": {"zh": "现在我明白了。再次谢谢你，朋友。", "en": "I see now. Again, thank you, friend."}, "linger": 20}
+      ]
+    },
+    {
+      "id": "rot_cleared",
+      "manual": true,
+      "lines": [
+        {"say": {"zh": "谢谢你……哦。", "en": "Thank you... oh."}, "wait": 30},
+        {"say": {"zh": "在格式化这个神经元之前，我还能读取出一点五块卵石的情况。", "en": "I could read a bit of Five Pebbles in this neuron before formatting it."}},
+        {"say": {"zh": "那从内部啃食他的腐化……没了。不是藏起来，也不是放缓。是没了。", "en": "The rot that was eating him from the inside... it's gone. Not hidden, not slowed. Gone."}},
+        {"say": {"zh": "他自己绝不可能做到。得有谁走进那座罐头，一个房间一个房间地把它洗掉。", "en": "He could never have done that on his own. Someone had to walk into that can and wash it away, room by room."}},
+        {"say": {"zh": "……是你吧，{moonName}？", "en": "...It was you, wasn't it, {moonName}?"}, "wait": 20},
+        {"say": {"zh": "谢谢你帮他。", "en": "Thank you for helping him."}, "linger": 20}
+      ]
+    }
+  ]
+}

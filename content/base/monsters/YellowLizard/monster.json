@@ -1,0 +1,15 @@
+{
+  "body": { "from": "YellowLizard" },
+  "stage": 2, "bestiary": {"region": "UW"},
+  "life": 70,
+  "defense": 5,
+  "knockbackResist": 0.8,
+  "damage": { "default": 28 },
+  "drops": {
+    "value": 250,
+    "items": [
+      { "pool": "weapons", "chance": "1/16" },
+      { "pool": "accessories", "chance": "1/16" }
+    ]
+  }
+}

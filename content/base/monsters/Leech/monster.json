@@ -1,0 +1,13 @@
+{
+  "body": { "from": "Leech" },
+  "stage": 2, "bestiary": {"region": "DS"},
+  "life": 12,
+  "defense": 0,
+  "knockbackResist": 1.0,
+  "damage": { "default": 13 },
+  "drops": {
+    "value": 0,
+    "common": false,
+    "items": []
+  }
+}

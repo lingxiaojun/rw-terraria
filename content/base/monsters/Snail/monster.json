@@ -1,0 +1,13 @@
+{
+  "body": { "from": "Snail" },
+  "stage": 2, "bestiary": {"region": "DS"},
+  "life": 55,
+  "defense": 4,
+  "knockbackResist": 0.9,
+  "damage": { "default": 0 },
+  "drops": {
+    "value": 50,
+    "common": false,
+    "items": []
+  }
+}

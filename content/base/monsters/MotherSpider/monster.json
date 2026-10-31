@@ -1,0 +1,17 @@
+{
+  "name": "蜘蛛妈妈",
+  "body": {"from": "MotherSpider"},
+  "stage": 3, "bestiary": {"region": "CC"},
+  "life": 220,
+  "defense": 8,
+  "knockbackResist": 0.8,
+  "damage": {"grab": 39, "hit": 29, "default": 39},
+  "drops": {
+    "value": 510,
+    "items": [
+      {"item": "Cobweb", "chance": "1", "min": 5, "max": 10},
+      { "pool": "weapons", "chance": "1/16" },
+      { "pool": "accessories", "chance": "1/16" }
+    ]
+  }
+}

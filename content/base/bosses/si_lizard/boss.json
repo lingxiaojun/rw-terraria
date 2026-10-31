@@ -1,0 +1,13 @@
+{
+  "id": "si_lizard",
+  "stage": 4,
+  "monster": "si_lizard",
+  "region": "UW",
+  "room": "UW_J02",
+  "kind": "main",
+  "capAfter": 5,
+  "respawnCycles": 5,
+  "trigger": "enter",
+  "spawn": [158, 61],
+  "arena": { "allowPlace": [19, 215] }
+}

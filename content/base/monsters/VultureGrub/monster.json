@@ -1,0 +1,13 @@
+{
+  "body": { "from": "VultureGrub" },
+  "stage": 2, "bestiary": {"region": "HI"},
+  "life": 10,
+  "defense": 0,
+  "knockbackResist": 1.0,
+  "damage": { "default": 0 },
+  "drops": {
+    "value": 0,
+    "common": false,
+    "items": []
+  }
+}

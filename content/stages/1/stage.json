@@ -1,0 +1,7 @@
+{
+  "regions": ["SU"],
+  "lineageMax": [
+    "GreenLizard", "PinkLizard", "SmallCentipede", "Centipede", "SmallNeedleWorm", "BigNeedleWorm", "CicadaA", "CicadaB", "EggBug",
+    "Fly", "Scavenger", "PoleMimic", "TentaclePlant"
+  ]
+}

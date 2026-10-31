@@ -1,0 +1,15 @@
+{
+  "body": { "from": "GreenLizard" },
+  "stage": 1, "bestiary": {"region": "SU"},
+  "life": 120,
+  "defense": 8,
+  "knockbackResist": 0.8,
+  "damage": { "default": 18 },
+  "drops": {
+    "value": 150,
+    "items": [
+      { "pool": "weapons", "chance": "1/16" },
+      { "pool": "accessories", "chance": "1/16" }
+    ]
+  }
+}

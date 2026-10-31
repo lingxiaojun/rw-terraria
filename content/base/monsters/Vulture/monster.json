@@ -1,0 +1,16 @@
+{
+  "body": { "from": "Vulture" },
+  "stage": 2, "bestiary": {"region": "HI"},
+  "life": 330,
+  "defense": 13,
+  "knockbackResist": 0.3,
+  "damage": { "default": 44 },
+  "drops": {
+    "value": 900,
+    "items": [
+      { "item": "Feather", "chance": "1", "min": 1, "max": 3 },
+      { "pool": "weapons", "chance": "1/10" },
+      { "pool": "accessories", "chance": "1/10" }
+    ]
+  }
+}

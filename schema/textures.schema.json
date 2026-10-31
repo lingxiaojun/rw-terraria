@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "图片替换 base/textures.json",
+  "description": "全局图片替换：原图引用 → content 内 PNG 路径，影响所有使用者。泰拉原图写 Images/...，雨世界图集写 atlas:元素名；怪物自己的 textures 表只影响该怪及其弹幕。",
+  "type": "object",
+  "patternProperties": { "^_": {} },
+  "additionalProperties": { "type": "string", "pattern": "\\.[pP][nN][gG]$" }
+}

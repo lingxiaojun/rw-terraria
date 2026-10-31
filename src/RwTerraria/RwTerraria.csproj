@@ -1,0 +1,79 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>RwTerraria</AssemblyName>
+    <RootNamespace>RwTerraria</RootNamespace>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DebugType>portable</DebugType>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ManagedDir>$(RainWorldDir)\RainWorld_Data\Managed</ManagedDir>
+    <ModDir>$(RainWorldDir)\RainWorld_Data\StreamingAssets\mods\rwterraria</ModDir>
+    <!-- 联机模式编译期引用创意工坊里的 Rain Meadow；运行时没装也能玩单人 -->
+    <MeadowDll Condition="'$(MeadowDll)' == ''">$(RainWorldDir)\..\..\workshop\content\312520\3388224007\plugins\Rain Meadow.dll</MeadowDll>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Futile 内含于 Assembly-CSharp；PUBLIC 版本可访问 private 成员 -->
+    <Reference Include="PUBLIC-Assembly-CSharp"><HintPath>$(RainWorldDir)\BepInEx\utils\PUBLIC-Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="HOOKS-Assembly-CSharp"><HintPath>$(RainWorldDir)\BepInEx\plugins\HOOKS-Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Rain Meadow"><HintPath>$(MeadowDll)</HintPath><Private>false</Private></Reference>
+    <Reference Include="BepInEx"><HintPath>$(RainWorldDir)\BepInEx\core\BepInEx.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MonoMod.RuntimeDetour"><HintPath>$(RainWorldDir)\BepInEx\core\MonoMod.RuntimeDetour.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Mono.Cecil"><HintPath>$(RainWorldDir)\BepInEx\core\Mono.Cecil.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="MonoMod.Utils"><HintPath>$(RainWorldDir)\BepInEx\core\MonoMod.Utils.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(ManagedDir)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><HintPath>$(ManagedDir)\UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(ManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(ManagedDir)\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ScreenCaptureModule"><HintPath>$(ManagedDir)\UnityEngine.ScreenCaptureModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.IMGUIModule"><HintPath>$(ManagedDir)\UnityEngine.IMGUIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(ManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <Target Name="CheckRainWorldDir" BeforeTargets="ResolveAssemblyReferences;Deploy">
+    <Error Condition="!Exists('$(RainWorldDir)\RainWorld.exe')" Text="Rain World not found (RainWorldDir='$(RainWorldDir)'): copy LocalPaths.props.example to LocalPaths.props and set the install folder" />
+    <Error Condition="!Exists('$(MeadowDll)')" Text="Rain Meadow not found (MeadowDll='$(MeadowDll)'): subscribe to Rain Meadow on the Steam Workshop, or set MeadowDll in LocalPaths.props" />
+  </Target>
+
+  <!-- 脚本取游戏目录：dotnet msbuild -t:PrintRainWorldDir -->
+  <Target Name="PrintRainWorldDir">
+    <Message Importance="high" Text="$(RainWorldDir)" />
+  </Target>
+
+  <!-- VERSION_SINGLE_SOURCE -->
+  <Target Name="GenVersion" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_ModInfoText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)modinfo.json'))</_ModInfoText>
+      <_ModVersion>$([System.Text.RegularExpressions.Regex]::Match($(_ModInfoText), '"version"\s*:\s*"([^"]+)"').Groups.get_Item(1).Value)</_ModVersion>
+      <_VersionFile>$(IntermediateOutputPath)BuildInfo.g.cs</_VersionFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_VersionFile)" Overwrite="true" Lines="namespace RwTerraria.Core { internal static class BuildInfo { internal const string Version = &quot;$(_ModVersion)&quot;%3B } }" />
+    <ItemGroup>
+      <Compile Include="$(_VersionFile)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="Deploy" AfterTargets="Build" Condition="'$(Deploy)' == 'true'">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)modinfo.json;$(MSBuildThisFileDirectory)rainmeadow.json" DestinationFolder="$(ModDir)" />
+    <!-- 创意工坊封面 -->
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)thumbnail.png" DestinationFolder="$(ModDir)" Condition="Exists('$(MSBuildThisFileDirectory)thumbnail.png')" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModDir)\plugins" />
+    <!-- 数据与美术：content/ 整个目录替换部署 -->
+    <ItemGroup>
+      <ContentFiles Include="$(MSBuildThisFileDirectory)..\..\content\**\*" />
+    </ItemGroup>
+    <RemoveDir Directories="$(ModDir)\content" />
+    <Copy SourceFiles="@(ContentFiles)" DestinationFiles="@(ContentFiles->'$(ModDir)\content\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <!-- 原版数据导出器：mod 首次运行时用它从本机 Terraria.exe 导出物品与配方 -->
+    <MSBuild Projects="$(MSBuildThisFileDirectory)..\..\tools\TerraDump\TerraDump.csproj" Targets="Restore;Build" Properties="Configuration=Release" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\..\tools\TerraDump\bin\Release\TerraDump.exe;$(MSBuildThisFileDirectory)..\..\tools\TerraDump\bin\Release\TerraDump.exe.config" DestinationFolder="$(ModDir)\tools" />
+    <Message Importance="high" Text="Deployed to $(ModDir)" />
+  </Target>
+</Project>

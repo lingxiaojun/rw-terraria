@@ -1,0 +1,18 @@
+{
+  "moveIn": ["guide", "merchant"],
+  "merchant": {
+    "shop+": [
+      {"item": "MiningHelmet", "price": 40000},
+      {"item": "IronAnvil", "price": 5000},
+      {"item": "CopperPickaxe", "price": 500},
+      {"item": "CopperAxe", "price": 400},
+      {"item": "Torch", "price": 50},
+      {"item": "LesserHealingPotion", "price": 300},
+      {"item": "LesserManaPotion", "price": 100},
+      {"item": "WoodenArrow", "price": 5},
+      {"item": "Shuriken", "price": 15},
+      {"item": "Rope", "price": 10},
+      {"item": "Sickle", "price": 6000}
+    ]
+  }
+}

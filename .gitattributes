@@ -1,0 +1,8 @@
+# 仓库内统一 LF；cmd 只认 CRLF
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.dll binary
+*.exe binary

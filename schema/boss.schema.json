@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Boss 战斗 base/bosses/<id>/boss.json",
+  "description": "生物定义由 monster 引用；这里描述战斗阶段、场地、触发和结果。stages/<n>/bosses.json 按 Boss id 叠加覆盖；对象递归合并，数组整体替换或使用键+ / 键-。专属战斗参数由行为类读取。",
+  "type": "object",
+  "required": ["id", "stage"],
+  "properties": {
+    "id": { "type": "string" },
+    "stage": { "type": "integer", "minimum": 1, "description": "出场阶段，供目录与 Wiki 排列；实际出现仍由区域和触发条件决定。" },
+    "name": { "type": "string" },
+    "monster": { "type": "string", "description": "本体的怪 id，缺省同 Boss id。" },
+    "mode": { "enum": ["arena", "roam"], "description": "arena（缺省）场地型；roam 游荡型：不锁房、不清场、不绑房间，room/trigger/den/spawn/arena 不用，用 summonItem 召唤。避难所、业力门房间、场地型 Boss 房里召唤不出；玩家进这些房间、死亡、冬眠或退出时战斗作废，本体与随从移除、不给奖励。打败照常记击败、首次执行 onDefeat，之后立即可再召唤，随从留在原地。" },
+    "region": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }], "description": "游荡型可写区域列表（只在这些区域召唤得出），不写为任意区域。" },
+    "room": { "type": "string" },
+    "kind": { "enum": ["main", "minor"], "description": "main 主线（提高业力上限）；minor 小 Boss（只给奖励）。" },
+    "capAfter": { "oneOf": [{ "type": "integer" }, { "const": "max" }], "description": "打败后的业力上限。" },
+    "respawnCycles": { "type": "integer", "description": "打败后过几个周期重生，缺省 game.json 的 bossRespawnCycles。" },
+    "noRespawn": { "type": "boolean", "description": "打败后不再出现。" },
+    "milestone": { "type": "boolean", "description": "打败结果立即保留，死亡不回退。" },
+    "trigger": { "type": "string", "description": "\"enter\" 进房即打；否则按名字触发：BossDirector.Fire(名字) 或剧情动作 {\"trigger\": 名字}，\"custom\" 表示名字即 id（五块卵石试炼由初见对话触发）。" },
+    "disabled": { "type": "boolean" },
+    "onDefeat": { "$ref": "story.schema.json#/$defs/actions", "description": "首次打败执行的剧情动作。" },
+    "spawn": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "本体出现的格坐标。" },
+    "den": { "type": "integer", "description": "本体出巢的巢穴节点号，该巢不刷雨世界生物。" },
+    "dpsCap": { "type": "number", "description": "任意 1 秒内最多受到的伤害，超出作废；随本体血量的难度倍率缩放。" },
+    "phaseFloor": { "type": "boolean", "description": "切阶段前伤害打不过当前阶段线。" },
+    "phases": {
+      "type": "array",
+      "description": "战斗阶段；招式只写相对生物默认参数的差异，未覆盖的字段继续继承默认值。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "patterns": { "type": "array", "items": { "type": "string" }, "description": "五块卵石：本阶段的招式名。" },
+          "first": { "type": "string", "description": "五块卵石：本阶段第一招。" },
+          "order": { "enum": ["random", "cycle"], "description": "五块卵石：random 不连续重复，cycle 依次。" },
+          "gap": { "type": "number", "description": "五块卵石：招式间隔秒。" },
+          "untilLife": { "type": "number", "minimum": 0, "maximum": 1, "description": "血量比例低于它进入下一阶段。" }
+        }
+      }
+    },
+    "arena": {
+      "type": "object",
+      "properties": {
+        "allowPlace": { "type": "array", "items": { "type": "integer" }, "description": "场地里允许放置的物块号。" },
+        "bounds": { "type": "array", "items": { "type": "integer" }, "minItems": 4, "maxItems": 4, "description": "月亮领主：心脏中心的活动范围，雨世界格 [x0, y0, x1, y1]（y 向上）；不写为整个房间。" }
+      }
+    },
+    "summonItem": { "$ref": "common.schema.json#/$defs/item", "description": "召唤物品，使用即消耗。游荡型在玩家所在房间开战：本体在玩家左右较远处的高处生成落下；场地型只在 Boss 房、summonWhen 满足且 Boss 空闲（含打败后不重生的）时用得出，即重新挑战。用不出时不消耗。" },
+    "summonWhen": { "$ref": "story.schema.json#/$defs/when", "description": "场地型召唤物品可用的条件，缺省恒真。" },
+    "summonHint": { "type": "string", "description": "场地型召唤物品在别的房间用不出时的提示（mod 语言键），缺省 msg.summon.refused。" },
+    "summonHintWhen": { "type": "string", "description": "场地型召唤物品在 Boss 房但 summonWhen 不满足时的提示（mod 语言键）。" },
+    "summonText": { "type": "string", "description": "召唤成功时左下角的消息（泰拉语言键，如 LegacyMisc.52）。" },
+    "rift": {
+      "type": "object",
+      "description": "月亮领主：出场前的裂缝。at 为中心格（雨世界格），width / height 为宽高（格，缺省 4 / 10），hits 为打开所需的击中次数（缺省 6）。",
+      "required": ["at"],
+      "properties": {
+        "at": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2 },
+        "width": { "type": "number", "exclusiveMinimum": 0 },
+        "height": { "type": "number", "exclusiveMinimum": 0 },
+        "hits": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "endCycles": { "type": "integer", "minimum": 1, "description": "月亮领主：打败后再冬眠这么多次即结档。" },
+    "testerSpot": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2, "description": "怪物测试器去这个场地开打时玩家站的格（雨世界格，下方须为地面）；缺省从房间中心就近找能站处。" },
+    "light": { "type": "number", "minimum": 0, "maximum": 1, "description": "月亮领主：战斗中跟随玩家的雨世界光源强度（补暗房间的可视性），0 不加。" },
+    "follow": { "type": "number", "description": "游荡型：玩家换房后过多少秒追进去，缺省 3；带着血量与 AI 状态在新房间重新生成，泰拉身体由 AI 的 Arrive 决定出场。" },
+    "activate": { "type": "number", "description": "五块卵石：开战蓄力秒数。" },
+    "transition": { "type": "number", "description": "五块卵石：切阶段停顿秒数。" },
+    "defeatBranch": { "type": "string", "description": "五块卵石：打败后说的对话分支。" },
+    "patterns": { "type": "object", "description": "五块卵石：招式名 → 参数，对应 Bosses/FpTrial/ 里标 [FpPattern(名字)] 的类；duration 秒，0 或不写为一直放。伤害键在本体怪的 damage：laser（定向激光的爆炸）、directedBeam（定向激光放出时的光束）、grid（业力网格）、fan（扇形闪电）、pearl（齐射与念力追击的弹珠）。" },
+    "sphere": { "type": "object", "description": "腐化大球：center 球心格、axes 横竖半轴（格）；core 球心腐化放置的半径、rim / rimCount 外沿一圈放置的半径与个数（px）。" },
+    "cysts": { "type": "object", "description": "腐化大球的 X 团：at 各团的目标格（取最近的带眼菌球放大成 rad px），life 每团血量，sprayDps 改装喷枪每秒伤害（只有它伤得到）。" },
+    "minions": { "type": "object", "description": "腐化大球放长腿菌：exits 出口格（各 X 团用最近的），每 interval 秒（每死一团少 perKill，至少 minInterval）随机一个活 X 团的出口先预兆 telegraph 秒再出一只；活着的少于 cap 才放，活团不多于 lateAt 时上限为 lateCap。" },
+    "thrust": { "type": "object", "description": "腐化大球的触手突刺：玩家在球外、离球面 near 格内连续 dwell 秒，最近一段球面预兆 telegraph 秒后射出 legs 根腐化小腿（扇角 fan 度、至多 reach 格）；抓住即以 reach 格 dragSeconds 秒的速度拖向球面，到球面即吞食；没抓到 hold 秒后收回。冷却 cooldown 秒，每死一团少 perKill，至少 minCooldown。" },
+    "pearls": {
+      "type": "object",
+      "description": "五块卵石：战斗中接管房里的弹珠。时长单位秒，距离 px。",
+      "properties": {
+        "rings": { "type": "array", "description": "由内到外的环：count 颗（最后一环收下剩余的）、radius、spin（度/tick，负为反转）。第一环负责驱赶。", "items": { "type": "object" } },
+        "reach": { "type": "number", "description": "玩家离本体小于此距离算贴近。" },
+        "dwell": { "type": "number", "description": "连续贴近多久后内圈开始蓄力。" },
+        "windup": { "type": "number", "description": "蓄力时长：内圈慢慢加速、略收紧。" },
+        "windupTurn": { "type": "number", "description": "蓄力期间内圈额外转过的度数。" },
+        "sweepTime": { "type": "number", "description": "扫出时长：内圈快转并外扩，扫到玩家时推开。" },
+        "sweepTurns": { "type": "number", "description": "扫出期间内圈额外转的圈数，方向同该环 spin。" },
+        "push": { "type": "number", "description": "把玩家推开的速度（泰拉 px/帧）；无伤害、无无敌帧。" },
+        "flight": { "type": "number", "description": "射出的弹珠最长飞行时间，到时收回。" },
+        "rebound": { "type": "number", "description": "撞墙按镜面反射弹开，速度为入射的倍数。" },
+        "slow": { "type": "number", "description": "撞墙后减速多久再收回。" },
+        "recall": { "type": "number", "description": "收回时牵引从零加满的时长。" }
+      }
+    }
+  }
+}

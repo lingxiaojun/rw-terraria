@@ -1,0 +1,14 @@
+{
+  "name": "火虫",
+  "body": {"from": "FireBug"},
+  "stage": 6,
+  "life": 115,
+  "defense": 8,
+  "knockbackResist": 0.95,
+  "damage": {"grab": 54, "hit": 40, "explosion": 81, "default": 54},
+  "buffImmune": [24],
+  "drops": {
+    "value": 520,
+    "items": []
+  }
+}

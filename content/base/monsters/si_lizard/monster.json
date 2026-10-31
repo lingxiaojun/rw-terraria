@@ -1,0 +1,24 @@
+{
+  "body": { "from": "RedLizard", "scale": 1.1, "tongue": true, "jump": { "search": 3 } },
+  "stage": 4, "bestiary": {"region": "UW"},
+  "life": 3500,
+  "defense": 16,
+  "knockbackResist": 0.0,
+  "buffImmune": [24],
+  "damage": { "default": 72 },
+  "spit": { "buff": 24, "seconds": 3 },
+  "smashPlaced": true,
+  "bitePause": 1.5,
+  "leap": { "first": 2, "minRange": 4, "far": 12, "range": 40, "maxSpeed": 46, "unreachable": 0.5, "tell": 0.75, "lock": 0.25, "recover": 0.5, "cooldown": [4, 6], "stuckCooldown": [2, 3], "walkTime": 5 },
+  "drops": {
+    "value": 30000,
+    "bag": "rw:SiLizardBag",
+    "potion": "HealingPotion",
+    "items": [
+      { "item": "Hellstone", "chance": "1", "min": 55, "max": 65 },
+      { "oneOf": ["BreakerBlade", "ClockworkAssaultRifle", "LaserRifle", "FireWhip"] },
+      { "oneOf": ["WarriorEmblem", "RangerEmblem", "SorcererEmblem", "SummonerEmblem"] },
+      { "item": "rw:RedLizardHeart", "bagOnly": true }
+    ]
+  }
+}

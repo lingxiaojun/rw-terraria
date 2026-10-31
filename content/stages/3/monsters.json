@@ -1,0 +1,18 @@
+{
+  "default": {
+    "GreenLizard": { "drops": { "items+": [{ "item": "Bone", "chance": "1/2", "min": 1, "max": 2 }] } },
+    "PinkLizard": { "drops": { "items+": [{ "item": "Bone", "chance": "1/2", "min": 1, "max": 2 }] } },
+    "big_pink_lizard": { "drops": { "items+": [{ "item": "Bone", "chance": "1/2", "min": 1, "max": 2 }] } },
+    "BlueLizard": { "drops": { "items+": [{ "item": "Bone", "chance": "1/2", "min": 1, "max": 2 }] } },
+    "WhiteLizard": { "drops": { "items+": [{ "item": "Bone", "chance": "1/2", "min": 1, "max": 2 }] } },
+    "YellowLizard": { "drops": { "items+": [{ "item": "Bone", "chance": "1/2", "min": 1, "max": 2 }] } },
+    "Salamander": { "drops": { "items+": [{ "item": "Bone", "chance": "1/2", "min": 1, "max": 2 }] } },
+    "CyanLizard": { "drops": { "items+": [{ "item": "Bone", "chance": "1/2", "min": 1, "max": 2 }] } },
+    "BlackLizard": { "drops": { "items+": [{ "item": "Bone", "chance": "1/2", "min": 1, "max": 2 }] } },
+    "RedLizard": { "drops": { "items+": [{ "item": "Bone", "chance": "1/2", "min": 1, "max": 3 }] } },
+    "BigSpider": { "drops": { "items+": [{ "item": "Bone", "chance": "1/3", "min": 1, "max": 2 }] } }
+  },
+  "GW": {
+    "Leech": { "hitBuff": { "buff": 20, "time": 300, "chance": "1/3" } }
+  }
+}

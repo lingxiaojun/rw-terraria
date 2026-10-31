@@ -1,0 +1,17 @@
+{
+  "name": "利维坦",
+  "body": {"from": "BigEel"},
+  "stage": 6, "bestiary": {"region": "SL"},
+  "life": 2615,
+  "defense": 21,
+  "knockbackResist": 0.0,
+  "damage": {"default": 112},
+  "drops": {
+    "value": 3460,
+    "items": [
+      {"item": "SharkFin", "chance": "1", "min": 1, "max": 3},
+      { "pool": "weapons", "chance": "1/6" },
+      { "pool": "accessories", "chance": "1/6" }
+    ]
+  }
+}

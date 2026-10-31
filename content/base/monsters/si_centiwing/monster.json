@@ -1,0 +1,24 @@
+{
+  "body": { "from": "Centiwing", "segments": 25, "speed": 2.5 },
+  "stage": 6, "bestiary": {"region": "SI"},
+  "life": 16000,
+  "defense": 18,
+  "knockbackResist": 0.0,
+  "damage": { "shock": 110, "arc": 70, "default": 60 },
+  "plates": { "life": 260 },
+  "chase": { "time": [1.5, 2.5] },
+  "grab": { "reach": 14, "pull": 6, "repel": 12, "recover": 1.0, "cooldown": 2.0 },
+  "dive": { "range": [12, 22], "windup": 0.5, "speed": 1.6, "far": 40, "daze": 1.4, "cooldown": 4 },
+  "eight": { "range": 18, "reach": 16, "strikes": 2, "cooldown": 6, "sizes": { "25": 130, "21": 116, "16": 78, "12": 43 } },
+  "autotomy": { "at": [0.7, 0.45, 0.2], "keep": [21, 16, 12], "pieceLife": 80 },
+  "drops": {
+    "value": 120000,
+    "bag": "rw:SiCentiwingBag",
+    "potion": "GreaterHealingPotion",
+    "items": [
+      { "item": "HallowedBar", "chance": "1", "min": 15, "max": 30 },
+      { "item": "rw:CentiwingStaff", "chance": "1" },
+      { "item": "rw:CentiwingPlates", "bagOnly": true }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "SlimeWhip": { "tagDamage": 3 },
+  "CobWhip": { "tagDamage": 3, "buff": 365, "buffTime": 180, "buffManual": true },
+  "BlandWhip": { "tagDamage": 4 },
+  "rw:KelpWhip": { "tagDamage": 6 },
+  "CorruptWhip": { "tagDamage": 5 },
+  "MeteorWhip": { "tagDamage": 2, "effect": "starcrash" },
+  "ThornWhip": { "tagDamage": 6, "buff": 314, "buffTime": 180 },
+  "BoneWhip": { "tagDamage": 7 },
+  "SwordWhip": { "tagDamage": 9, "buff": 308, "buffTime": 180 },
+  "MaceWhip": { "tagDamage": 8, "crit": 10 },
+  "FireWhip": { "effect": "firecracker" }
+}

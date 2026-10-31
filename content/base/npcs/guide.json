@@ -1,0 +1,14 @@
+{
+  "id": "guide",
+  "npc": 22,
+  "head": 1,
+  "sprite": "Images/NPC_22",
+  "frames": 26,
+  "extraFrames": 10,
+  "life": 250,
+  "defense": 30,
+  "respawnCycles": 2,
+  "names": "GuideNames",
+  "dialogue": "guide",
+  "buttons": ["help", "craft"]
+}

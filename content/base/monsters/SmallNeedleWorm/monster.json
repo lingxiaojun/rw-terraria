@@ -1,0 +1,8 @@
+{
+  "body": { "from": "SmallNeedleWorm" },
+  "stage": 1, "bestiary": {"region": "SU"},
+  "life": 5,
+  "defense": 0,
+  "damage": { "default": 0 },
+  "critter": true
+}

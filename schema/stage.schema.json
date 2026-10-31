@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "阶段 stages/<n>/stage.json",
+  "description": "阶段 = 业力上限等级；文件夹名即阶段号。本文件的字段只属于本阶段，不继承。",
+  "type": "object",
+  "properties": {
+    "regions": { "type": "array", "items": { "type": "string" }, "description": "从本阶段起可进入的区域；列出顺序也是图鉴里区域的顺序。" },
+    "gates": {
+      "type": "object",
+      "description": "{区域: [门]}：经这些门进入该区域需要本阶段，未列出的门用区域的阶段。",
+      "patternProperties": { "^_": {} },
+      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+    },
+    "lineageMax": { "type": "array", "items": { "type": "string" }, "description": "从本阶段起放开的血统生物。" }
+  }
+}

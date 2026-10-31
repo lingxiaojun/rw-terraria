@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{15BE0B63-DD45-48E3-AB97-65191429E700}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RwTerraria", "src\RwTerraria\RwTerraria.csproj", "{1AB94D02-8B6E-45B1-AC65-11D1144B79FB}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{8FBB63A2-95D3-46B3-9C27-1CE2C2D28C15}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TerraDump", "tools\TerraDump\TerraDump.csproj", "{27D12F66-7E45-4D31-9593-002496DE013B}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{1AB94D02-8B6E-45B1-AC65-11D1144B79FB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1AB94D02-8B6E-45B1-AC65-11D1144B79FB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1AB94D02-8B6E-45B1-AC65-11D1144B79FB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1AB94D02-8B6E-45B1-AC65-11D1144B79FB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{27D12F66-7E45-4D31-9593-002496DE013B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{27D12F66-7E45-4D31-9593-002496DE013B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{27D12F66-7E45-4D31-9593-002496DE013B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{27D12F66-7E45-4D31-9593-002496DE013B}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{1AB94D02-8B6E-45B1-AC65-11D1144B79FB} = {15BE0B63-DD45-48E3-AB97-65191429E700}
+		{27D12F66-7E45-4D31-9593-002496DE013B} = {8FBB63A2-95D3-46B3-9C27-1CE2C2D28C15}
+	EndGlobalSection
+EndGlobal

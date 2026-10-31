@@ -1,0 +1,9 @@
+{
+  "name": "夜客",
+  "body": {"from": "Yeek"},
+  "stage": 6, "bestiary": {"region": "OE"},
+  "life": 5,
+  "defense": 0,
+  "damage": {"default": 0},
+  "critter": true
+}

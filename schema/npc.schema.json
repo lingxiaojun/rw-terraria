@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "城镇 NPC base/npcs/<id>.json",
+  "description": "一个城镇 NPC，或 kind 为 shop 的独立商店（由剧情动作 shop 打开）。各阶段的 npcs.json 里同名对象叠加到这里。",
+  "type": "object",
+  "properties": {
+    "id": { "type": "string" },
+    "kind": { "const": "shop", "description": "独立商店，不是 NPC。" },
+    "disabled": { "type": "boolean" },
+    "moveInWhen": { "$ref": "story.schema.json#/$defs/when", "description": "入住阶段到了之外还要满足的条件，如 {\"boss\": \"spider_queen\"}。" },
+    "npc": { "type": "integer", "description": "泰拉 NPC 类型号，也是入住顺序。" },
+    "head": { "type": "integer", "description": "泰拉头像号。" },
+    "sprite": { "type": "string", "description": "贴图路径（Images/...）。" },
+    "frames": { "type": "integer" },
+    "extraFrames": { "type": "integer" },
+    "life": { "type": "integer" },
+    "defense": { "type": "integer" },
+    "respawnCycles": { "type": "integer", "description": "死亡后过几个周期重新入住。" },
+    "names": { "type": "string", "description": "泰拉名字表的键。" },
+    "dialogue": { "type": "string", "description": "base/dialogue/ 下的文件名。" },
+    "buttons": { "type": "array", "items": { "enum": ["shop", "heal", "help", "craft", "reforge"] } },
+    "healMultiplier": { "type": "array", "items": { "type": "number" }, "description": "护士：按阶段 1、2、… 的治疗价格倍率（超出的阶段取最后一项，最终阶段固定 60）。" },
+    "shop": { "$ref": "#/$defs/shop" }
+  },
+  "$defs": {
+    "shop": {
+      "type": "array",
+      "description": "货物；各阶段用 shop+ 上架、shop- 按物品或 bossDrops 下架。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "item": { "$ref": "common.schema.json#/$defs/item" },
+          "price": { "type": "integer", "description": "铜币；不写用物品价值。" },
+          "bossDrops": { "type": "string", "description": "卖该 Boss 的全部掉落，价格 = 物品价值 × priceMult。" },
+          "priceMult": { "type": "number" },
+          "before": { "description": "插到该条目（物品或 bossDrops id）之前。" },
+          "when": { "$ref": "story.schema.json#/$defs/when" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "body": { "from": "SmallCentipede" },
+  "stage": 1, "bestiary": {"region": "SU"},
+  "life": 20,
+  "defense": 0,
+  "damage": { "shock": 16, "default": 8 },
+  "drops": {
+    "value": 50,
+    "items": []
+  }
+}

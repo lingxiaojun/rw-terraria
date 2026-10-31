@@ -1,0 +1,12 @@
+{
+  "id": "hi_vulture",
+  "stage": 2,
+  "monster": "hi_vulture",
+  "region": "HI",
+  "room": "HI_B03",
+  "kind": "main",
+  "capAfter": 3,
+  "trigger": "enter",
+  "spawn": [96, 10],
+  "arena": { "allowPlace": [19, 215] }
+}

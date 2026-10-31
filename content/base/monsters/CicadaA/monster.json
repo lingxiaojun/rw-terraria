@@ -1,0 +1,13 @@
+{
+  "body": { "from": "CicadaA" },
+  "stage": 1, "bestiary": {"region": "SU"},
+  "life": 40,
+  "defense": 2,
+  "damage": {
+    "default": 12
+  },
+  "drops": {
+    "value": 150,
+    "items": []
+  }
+}

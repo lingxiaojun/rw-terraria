@@ -1,0 +1,14 @@
+{
+  "id": "wizard",
+  "npc": 108,
+  "head": 10,
+  "sprite": "Images/NPC_108",
+  "frames": 23,
+  "extraFrames": 7,
+  "life": 250,
+  "defense": 15,
+  "respawnCycles": 2,
+  "names": "WizardNames",
+  "dialogue": "wizard",
+  "buttons": ["shop"]
+}

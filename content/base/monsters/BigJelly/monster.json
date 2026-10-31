@@ -1,0 +1,17 @@
+{
+  "name": "巨大水母",
+  "body": {"from": "BigJelly"},
+  "stage": 6,
+  "life": 230,
+  "defense": 15,
+  "knockbackResist": 0.9,
+  "damage": {"default": 54},
+  "drops": {
+    "value": 640,
+    "items": [
+      {"item": "Glowstick", "chance": "1/2", "min": 1, "max": 3},
+      { "pool": "weapons", "chance": "1/16" },
+      { "pool": "accessories", "chance": "1/16" }
+    ]
+  }
+}

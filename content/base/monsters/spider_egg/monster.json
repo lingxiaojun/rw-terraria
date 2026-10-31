@@ -1,0 +1,9 @@
+{
+  "body": { "from": "terra", "npc": 1, "aiStyle": 900, "width": 26, "height": 30, "frames": 2, "alpha": 255, "noGravity": true, "noTileCollide": true },
+  "stage": 3,
+  "life": 150,
+  "defense": 0,
+  "knockbackResist": 0.0,
+  "damage": { "default": 0 },
+  "drops": { "value": 0, "common": false, "items": [] }
+}

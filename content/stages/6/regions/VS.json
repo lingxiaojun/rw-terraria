@@ -1,0 +1,6 @@
+{
+  "requires": "msc",
+  "pylons": [{"room": "VS_B16"}, {"room": "VS_C08"}, {"room": "VS_H02"}, {"room": "VS_C02"}, {"room": "VS_B10"}],
+  "lifeCrystals": 0,
+  "ores": []
+}

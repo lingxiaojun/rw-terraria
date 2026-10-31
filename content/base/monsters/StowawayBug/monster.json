@@ -1,0 +1,16 @@
+{
+  "name": "偷渡虫",
+  "body": {"from": "StowawayBug"},
+  "stage": 3,
+  "life": 90,
+  "defense": 6,
+  "knockbackResist": 0.0,
+  "damage": {"grab": 39, "hit": 29, "default": 39},
+  "drops": {
+    "value": 380,
+    "items": [
+      { "pool": "weapons", "chance": "1/16" },
+      { "pool": "accessories", "chance": "1/16" }
+    ]
+  }
+}

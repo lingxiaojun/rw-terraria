@@ -1,0 +1,14 @@
+{
+  "id": "merchant",
+  "npc": 17,
+  "head": 2,
+  "sprite": "Images/NPC_17",
+  "frames": 25,
+  "extraFrames": 9,
+  "life": 250,
+  "defense": 15,
+  "respawnCycles": 2,
+  "names": "MerchantNames",
+  "dialogue": "merchant",
+  "buttons": ["shop"]
+}

@@ -1,0 +1,13 @@
+{
+  "moveIn": ["goblin"],
+  "goblin": {
+    "shop+": [
+      {"item": "RocketBoots", "price": 50000},
+      {"item": "Ruler", "price": 1000},
+      {"item": "TinkerersWorkshop", "price": 100000},
+      {"item": "GrapplingHook", "price": 20000},
+      {"item": "Toolbelt", "price": 100000},
+      {"item": "SpikyBall", "price": 80}
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "body": { "from": "KingVulture" },
+  "stage": 2, "bestiary": {"region": "HI"},
+  "life": 2800,
+  "defense": 14,
+  "knockbackResist": 0.0,
+  "damage": { "peck": 30, "ram": 50, "bite": 45, "dive": 50, "tusk": 40, "default": 40 },
+  "knockback": { "peck": 0.6, "ram": 1.6, "bite": 1.0, "dive": 1.6, "tusk": 1.0 },
+  "peck": { "reachFactor": 0.8, "telegraph": 0.4, "count": [3, 4], "interval": [0.95, 0.85], "extend": [0.15, 0.12], "retractTo": 0.65, "gain": 0.55, "margin": 12, "standoff": 0.75, "recovery": 0.5, "cooldown": 0.6 },
+  "ram": { "range": 400, "minDist": 110, "maxDy": 90, "grip": 0.3, "puff": 0.25, "puffKick": 2, "speed": 14, "maxTime": 0.9, "biteRange": 60, "bite": 0.18, "reachFactor": 0.8, "brake": 0.2, "recovery": 0.6, "cooldown": 2.5 },
+  "takeoff": { "highDy": 90, "highTime": 0.5, "groundTime": 6, "idleTime": 2, "climb": 0.8, "rise": 160 },
+  "hover": { "side": 220, "height": 170 },
+  "land": { "afterMoves": 2, "afterTime": 6, "dist": 200, "slack": 100, "maxDy": 120, "hover": 50, "near": 70, "brake": 0.75, "timeout": 2.5, "smashPad": 12 },
+  "dive": { "range": [120, 520], "weight": 1.5, "count": [1, 3], "telegraph": 0.6, "lock": 0.15, "again": 0.4, "recoil": 0.25, "speed": 18, "overshoot": 160, "maxTime": 1, "brake": 0.3, "recovery": 0.6, "cooldown": 2 },
+  "tusk": { "range": [250, 1650], "maxRange": 1650, "weight": 1, "laserWidth": 3, "track": [0.8, 0.6], "lock": 0.25, "second": 0.95, "impact": 12, "latchPause": 0.4, "reelSpeed": 320, "reelTo": 70, "bite": 0.4, "maxHold": 3, "struggle": 6, "breakDamage": 0.04, "stagger": 0.6, "losBreak": 0.6, "immune": 1, "wallHold": 0.5, "retract": 0.4, "reelTimeout": 2.5, "cooldown": 3 },
+  "feathers": { "range": [150, 600], "weight": 1, "flaps": [2, 3], "upstroke": 0.75, "downstroke": 0.15, "flapBoost": 2.5, "proj": 38, "count": 5, "spread": 33, "speed": 7, "damage": 12, "hitbox": [14, 14], "recovery": 0.5, "cooldown": 3 },
+  "drops": {
+    "value": 15000,
+    "bag": "rw:HiVultureBag",
+    "potion": "LesserHealingPotion",
+    "items": [
+      { "item": "ShadowScale", "chance": "1", "min": 15, "max": 25 },
+      { "item": "DemoniteOre", "chance": "1", "min": 30, "max": 60 },
+      { "item": "Feather", "chance": "1", "min": 3, "max": 6 },
+      { "item": "CloudinaBottle", "chance": "1" },
+      { "item": "rw:VultureFeatherCape", "bagOnly": true }
+    ]
+  }
+}

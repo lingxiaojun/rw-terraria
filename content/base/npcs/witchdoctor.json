@@ -1,0 +1,14 @@
+{
+  "id": "witchdoctor",
+  "npc": 228,
+  "head": 18,
+  "sprite": "Images/NPC_228",
+  "frames": 26,
+  "extraFrames": 10,
+  "life": 250,
+  "defense": 15,
+  "respawnCycles": 2,
+  "names": "WitchDoctorNames",
+  "dialogue": "witchdoctor",
+  "buttons": ["shop"]
+}

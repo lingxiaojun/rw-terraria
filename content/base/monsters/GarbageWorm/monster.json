@@ -1,0 +1,12 @@
+{
+  "body": { "from": "GarbageWorm" },
+  "stage": 2, "bestiary": {"region": "HI"},
+  "life": 100,
+  "defense": 6,
+  "knockbackResist": 0.0,
+  "damage": { "default": 22 },
+  "drops": {
+    "value": 200,
+    "items": []
+  }
+}

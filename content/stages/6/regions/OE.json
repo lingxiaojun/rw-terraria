@@ -1,0 +1,6 @@
+{
+  "requires": "msc",
+  "pylons": [{"room": "OE_RUIN14"}, {"room": "OE_PUMP02"}, {"room": "OE_JUNGLE01"}, {"room": "OE_RAIL03"}],
+  "lifeCrystals": 0,
+  "ores": []
+}

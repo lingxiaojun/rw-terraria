@@ -1,0 +1,15 @@
+{
+  "body": { "from": "BlueLizard" },
+  "stage": 2, "bestiary": {"region": "HI"},
+  "life": 60,
+  "defense": 4,
+  "knockbackResist": 0.8,
+  "damage": { "default": 27 },
+  "drops": {
+    "value": 200,
+    "items": [
+      { "pool": "weapons", "chance": "1/16" },
+      { "pool": "accessories", "chance": "1/16" }
+    ]
+  }
+}

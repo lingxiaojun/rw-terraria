@@ -1,0 +1,12 @@
+{
+	"id": "rwterraria",
+	"name": "rw-terraria-test",
+	"authors": "patatachip8",
+	"description": "[Test build] Only a full playthrough has been verified. Balance, sprites and drops are not tuned yet, and some side quests and story are unfinished.<LINE><LINE>Brings Terraria's characters, mechanics and a selection of its items, bosses and NPCs into Rain World, with new Rain World story, bosses, items and gear.<LINE>Requires Terraria 1.4.5 or newer (Steam or GOG) installed on the same PC. Rain Meadow is optional, for online play.<LINE><LINE>【测试版】仅完成全流程跑通测试；数值、贴图、掉落等尚未调配，部分支线和剧情尚未完成。<LINE><LINE>把泰拉瑞亚的角色、机制、部分物品/Boss/NPC 搬进雨世界，并添加属于雨世界的剧情、Boss、物品装备。<LINE>需要同一台电脑上装有泰拉瑞亚 1.4.5 或更新（Steam 或 GOG）。联机另需 Rain Meadow（可选）。",
+	"version": "0.0.0",
+	"target_game_version": "v1.11.8",
+	"tags": ["Game Modes"],
+	"requirements": [],
+	"requirements_names": [],
+	"checksum_override_version": false
+}

@@ -1,0 +1,21 @@
+{
+  "body": { "from": "terra", "npc": 163, "aiStyle": 3, "width": 50, "height": 20, "frames": 8 },
+  "ai": {
+    "wall": { "npc": 238, "aiStyle": 40, "width": 36, "height": 36, "frames": 4, "noGravity": true, "addHeight": 10 },
+    "spit": 18
+  },
+  "stage": 6, "bestiary": {"region": "SH"},
+  "life": 350,
+  "defense": 40,
+  "knockbackResist": 0.25,
+  "damage": { "default": 90, "wall": 100 },
+  "hitBuff": { "buff": 70, "time": 240, "chance": "1/10" },
+  "blood": 18,
+  "drops": {
+    "value": 500,
+    "items": [
+      { "item": "SpiderFang", "chance": "1/2", "expertChance": "9/10", "min": 1, "max": 3 },
+      { "item": "PoisonStaff", "chance": "1/40" }
+    ]
+  }
+}

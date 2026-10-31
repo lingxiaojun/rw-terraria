@@ -1,0 +1,11 @@
+{
+  "moveIn": ["armsdealer", "demolitionist", "nurse"],
+  "armsdealer": {"shop+": [{"item": "MusketBall", "price": 7}, {"item": "FlintlockPistol", "price": 50000}, {"item": "Minishark", "price": 350000}, {"item": "IllegalGunParts", "price": 200000}]},
+  "demolitionist": {
+    "shop+": [
+      {"item": "Grenade", "price": 75},
+      {"item": "Bomb", "price": 300},
+      {"item": "Dynamite", "price": 2000}
+    ]
+  }
+}

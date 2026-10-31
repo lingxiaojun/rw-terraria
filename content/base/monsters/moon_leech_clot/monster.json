@@ -1,0 +1,11 @@
+{
+  "standalone": false,
+  "body": { "from": "terra", "npc": 401, "aiStyle": 82, "width": 30, "height": 30, "frames": 1, "noGravity": true, "noTileCollide": true },
+  "stage": 6, "bestiary": {"region": "SB"},
+  "life": 400,
+  "defense": 0,
+  "knockbackResist": 0,
+  "damage": { "default": 0 },
+  "blood": 5,
+  "drops": { "value": 0, "common": false }
+}

@@ -1,0 +1,11 @@
+{
+  "body": { "from": "terra", "npc": 210, "aiStyle": 5, "width": 12, "height": 12, "frames": 4, "noGravity": true },
+  "stage": 3, "bestiary": {"region": "CC"},
+  "life": 20,
+  "defense": 5,
+  "knockbackResist": 0.5,
+  "damage": { "default": 20 },
+  "difficulty": { "expert": { "life": 0.6, "damage": 0.6 } },
+  "blood": 150,
+  "drops": { "value": 0, "common": false, "items": [] }
+}

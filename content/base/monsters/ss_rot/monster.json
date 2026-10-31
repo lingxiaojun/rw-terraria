@@ -1,0 +1,8 @@
+{
+  "stage": 6,
+  "life": 600,
+  "defense": 0,
+  "knockbackResist": 0.0,
+  "damage": {},
+  "drops": { "value": 0 }
+}

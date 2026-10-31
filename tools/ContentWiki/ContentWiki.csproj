@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 内容百科：离线汇总 content 与本机原版数据，生成网页；仅开发用，不随 mod 部署 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.5" />
+    <Reference Include="System.Drawing" />
+    <!-- 与游戏共用：分层合并、物品名换算、XNB 贴图解码 -->
+    <Compile Include="..\..\src\RwTerraria\Core\ContentLayers.cs" Link="Shared\ContentLayers.cs" />
+    <Compile Include="..\..\src\RwTerraria\Core\ItemRefs.cs" Link="Shared\ItemRefs.cs" />
+    <Compile Include="..\..\src\RwTerraria\Core\ModStamp.cs" Link="Shared\ModStamp.cs" />
+    <Compile Include="..\..\src\RwTerraria\VanillaData\XnbReader.cs" Link="Shared\XnbReader.cs" />
+    <Compile Include="..\..\src\RwTerraria\VanillaData\LzxDecoder.cs" Link="Shared\LzxDecoder.cs" />
+  </ItemGroup>
+</Project>

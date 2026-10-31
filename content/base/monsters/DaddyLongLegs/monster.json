@@ -1,0 +1,16 @@
+{
+  "body": { "from": "DaddyLongLegs" },
+  "stage": 4, "bestiary": {"region": "UW"},
+  "life": 940,
+  "defense": 16,
+  "knockbackResist": 0.0,
+  "damage": { "default": 64 },
+  "drops": {
+    "value": 2500,
+    "items": [
+      { "item": "rw:BlueDeadFungus", "chance": "1/3", "min": 2, "max": 4 },
+      { "pool": "weapons", "chance": "1/6" },
+      { "pool": "accessories", "chance": "1/6" }
+    ]
+  }
+}

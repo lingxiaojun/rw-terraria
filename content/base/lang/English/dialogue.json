@@ -1,0 +1,17 @@
+{
+  "dialogue.fp.mainStructure": "my main structure",
+  "dialogue.playerName": "Slugcat",
+  "death.source.Rain.1": "{name} was swept away by the downpour.",
+  "death.source.Rain.2": "{name} didn't make it back to a shelter before the rain.",
+  "death.source.Rain.3": "{name} was pounded into the ground by the rain.",
+  "death.source.WormGrass.1": "{name} was dragged underground by the wormgrass.",
+  "death.source.WormGrass.2": "{name} became food for the wormgrass.",
+  "death.source.Explosion.1": "{name} was blown to pieces.",
+  "death.source.VoidSea.1": "{name} dissolved into the void sea.",
+  "death.source.VoidSea.2": "{name} sank into the golden depths of the void sea.",
+  "death.name.Spear": "Spear",
+  "death.name.ExplosiveSpear": "Explosive Spear",
+  "death.name.Rock": "Rock",
+  "death.name.ScavengerBomb": "Scavenger Bomb",
+  "death.name.DaddyCorruption": "the Rot"
+}

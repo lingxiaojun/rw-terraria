@@ -1,0 +1,13 @@
+{
+  "id": "su_lizard",
+  "stage": 1,
+  "monster": "su_lizard",
+  "region": "SU",
+  "room": "SU_B08",
+  "kind": "main",
+  "capAfter": 2,
+  "trigger": "enter",
+  "den": 2,
+  "spawn": [37, 5],
+  "arena": { "allowPlace": [19, 215] }
+}

@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "全局设置 base/game.json",
+  "description": "不分阶段的全局设置。",
+  "type": "object",
+  "properties": {
+    "hardmodeOres": {
+      "type": "object",
+      "description": "最终阶段的困难矿；有基础矿时按 share 混入，无基础矿时以普通密度乘 share 生成。",
+      "required": ["regions", "share", "oreVeinSpacing", "ores"],
+      "properties": {
+        "regions": { "$ref": "common.schema.json#/$defs/strings" },
+        "share": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+        "oreVeinSpacing": { "type": "integer", "minimum": 1 },
+        "ores": { "$ref": "region.schema.json#/$defs/ores", "minItems": 1 }
+      },
+      "additionalProperties": false
+    },
+    "startCap": { "type": "integer", "description": "开局业力上限（阶段）。" },
+    "maxCap": { "type": "integer", "description": "业力上限最高值（≤ 10）。" },
+    "growth": {
+      "type": "object",
+      "description": "怪每个等效级的默认成长量，怪的 growth 可逐项覆盖。",
+      "properties": {
+        "life": { "type": "number", "description": "血量倍率增量。" },
+        "damage": { "type": "number", "description": "伤害倍率增量。" },
+        "defense": { "type": "number", "description": "防御加值。" }
+      }
+    },
+    "growthSteps": { "type": "array", "items": { "type": "number" }, "description": "阶段 1..maxStage 各自的等效成长级数。" },
+    "defaultTier": { "type": "integer", "description": "没有任何 stage.json 列出的区域的阶段。" },
+    "bossRespawnCycles": { "type": "integer", "description": "Boss 打败后重生的周期数缺省值。" },
+    "denNoPlaceRadius": { "type": "integer", "description": "巢穴口周围不可放置的小格半径。" },
+    "placedBreak": {
+      "type": "object",
+      "description": "主动攻击玩家的生物对玩家放置方块的处理（不攻击的一律小型，只被挡；Boss 本体除外）。体型看雨世界模板 bodySize，蜥蜴一律中型。放置方块在寻路数据里，会绕行；中、大型追玩家而绕不过去时，规划凿穿放置方块的最省路线（凿一格的代价按预兆秒数内该生物能走的格数折算），走到缺口前打碎，逐块推进。",
+      "properties": {
+        "medium": { "type": "number", "description": "bodySize ≥ 此值为中型：走到规划的缺口前站定预兆，再打碎缺口格。" },
+        "large": { "type": "number", "description": "bodySize > 此值为大型：身体碰到放置方块即打碎，规划的缺口也不预兆直接打碎。" },
+        "telegraph": { "type": "number", "description": "中型打碎前的预兆秒数。" },
+        "unreachable": { "type": "number", "description": "泰拉身体（没有雨世界寻路）朝前撞着放置方块持续多少秒才预兆打碎。" },
+        "remember": { "type": "number", "description": "中、大型最近一次真实看见玩家后多少秒内，视线只被放置方块挡住时仍记得玩家位置（不算看见）。" },
+        "reach": { "type": "number", "description": "中型前方的检测与打碎距离（雨世界 px）。" },
+        "pad": { "type": "number", "description": "大型身体外扩的接触距离（雨世界 px）。" }
+      }
+    },
+    "poleLife": { "type": "integer", "description": "杆子每格生命。" },
+    "rotSpray": {
+      "type": "object",
+      "description": "改装环境改造枪：bottlesPerSecond 按住喷时每秒耗几瓶腐化溶液；range 喷流射程（雨世界格，穿墙）；growthSeconds 一格腐化喷几秒死去（变灰）；crumbleSeconds 死后几秒开始崩解；recoverSlowdown 没喷死的恢复比喷慢几倍；bodyDps 长腿菌本体每秒掉的泰拉生命（无视防御）；tentacleDps 触手每秒受的雨世界伤害（再按体型折减，触手血量 1）。",
+      "properties": { "bottlesPerSecond": { "type": "number" }, "range": { "type": "number" }, "growthSeconds": { "type": "number" }, "crumbleSeconds": { "type": "number" }, "recoverSlowdown": { "type": "number" }, "bodyDps": { "type": "number" }, "tentacleDps": { "type": "number" } }
+    },
+    "balance": {
+      "type": "object",
+      "description": "环境/未知来源伤害。",
+      "properties": {
+        "unknownDamage": { "type": "integer", "description": "没有登记来源的伤害（按成长与难度缩放）。" },
+        "explosion": { "type": "integer", "description": "无主爆炸满额伤害，按雨世界伤害值 0~1 缩放。" },
+        "fall": { "type": "integer", "description": "雨世界摔死速度（>60）折算的一次受击。" },
+        "zapCoil": { "type": "integer", "description": "电击线圈（雨世界碰到即死）的一次受击，不随阶段与难度变。" },
+        "rainPerSecond": { "type": "number", "description": "rainDeath 饱和时每秒掉血，按 rainDeath² 缩放。" },
+        "drown": { "type": "integer", "description": "呼吸耗尽后每 7 泰拉帧扣的量。" },
+        "thrown": { "type": "object", "description": "投掷物按雨世界实物类型的伤害，不论谁扔的。", "additionalProperties": { "type": "integer" } },
+        "immuneTicks": { "type": "integer" }, "immuneTicksLight": { "type": "integer" }, "immuneTicksLong": { "type": "integer" },
+        "breathCooldown": { "type": "integer" }, "dotInterval": { "type": "integer" },
+        "gravity": { "type": "number" }, "maxFall": { "type": "number" }, "jumpSpeed": { "type": "number" }, "jumpHeight": { "type": "integer" },
+        "wetGravity": { "type": "number" }, "wetMaxFall": { "type": "number" }, "wetJumpSpeed": { "type": "number" }, "wetMove": { "type": "number" }, "wetJumpHeight": { "type": "integer" },
+        "safeFallTiles": { "type": "integer" }, "fallDamagePerTile": { "type": "integer" },
+        "knockbackX": { "type": "number" }, "knockbackY": { "type": "number" },
+        "slideSpeed": { "type": "number" }, "slideDownSpeed": { "type": "number" }, "wallJumpX": { "type": "number" },
+        "externalMoveTolerance": { "type": "number" },
+        "manaCrystalStep": { "type": "integer" }, "manaBaseMax": { "type": "integer" }, "manaCrystalCap": { "type": "integer" }
+      }
+    },
+    "refreshCycles": { "$ref": "common.schema.json#/$defs/range", "description": "地形刷新间隔周期数 [最小, 最大]。" },
+    "lifeFruitRegrow": { "$ref": "common.schema.json#/$defs/range", "description": "生命果摘下后再结果的周期数。" },
+    "voidSea": {
+      "type": "object",
+      "description": "虚空之海（SB_L01 往下的流体）与深处的金色效果。",
+      "properties": {
+        "lifePerSecond": { "type": "number", "description": "身处流体时每秒失去的最大生命比例，无视防御。" },
+        "depthsFilter": { "type": "number", "description": "深处（带 VoidMelt 特效的房间，含虚空之海）的金色效果对泰拉人保留的强度：全屏金色、关卡图融化模糊、金色光团；1 为完整保留。" }
+      }
+    },
+    "rain": {
+      "type": "object",
+      "description": "致死雨与溺水对生物（小动物除外）的持续伤害：每秒失去最大生命的比例，无视防御；雨按 rainDeath² 缩放（露天满雨为 1），溺水按满额。",
+      "properties": {
+        "lifePerSecond": { "type": "number", "description": "普通生物的比例。" },
+        "bossLifePerSecond": { "type": "number", "description": "Boss 本体（含月亮领主的头与手）的比例。" }
+      }
+    },
+    "meteorite": {
+      "type": "object",
+      "description": "陨石：从 stage 起在冬眠成功时判定，第一次必落、之后按 chance；上一颗没挖完不落。",
+      "properties": {
+        "stage": { "type": "integer" },
+        "chance": { "type": "number" },
+        "regions": { "$ref": "common.schema.json#/$defs/strings", "description": "落在这些区域里开天窗、地面连续的房间。" },
+        "blocks": { "$ref": "common.schema.json#/$defs/range", "description": "每颗的陨石块数。" }
+      }
+    },
+    "hive": {
+      "type": "object",
+      "description": "蜂巢被泰拉攻击打破（满的空的都算；雨世界里放蜂只是空了、不掉落）。",
+      "properties": {
+        "drops": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "item": { "$ref": "common.schema.json#/$defs/item" }, "min": { "type": "integer" }, "max": { "type": "integer" } }
+          }
+        },
+        "regrow": { "$ref": "common.schema.json#/$defs/range", "description": "打破后再长出的周期数。" }
+      }
+    },
+    "difficulty": {
+      "type": "object",
+      "description": "各难度（classic / expert / master）的倍率；怪的 difficulty 再叠在 life / damage 上。",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "life": { "type": "number" },
+          "damage": { "type": "number" },
+          "knockback": { "type": "number" },
+          "defense": { "type": "number" },
+          "bossLife": { "type": "number", "description": "Boss 本体没写 difficulty 时用。" },
+          "bossDamage": { "type": "number" },
+          "money": { "type": "number" }
+        }
+      }
+    }
+  }
+}

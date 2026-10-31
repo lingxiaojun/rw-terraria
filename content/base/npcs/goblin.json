@@ -1,0 +1,14 @@
+{
+  "id": "goblin",
+  "npc": 107,
+  "head": 9,
+  "sprite": "Images/NPC_107",
+  "frames": 25,
+  "extraFrames": 9,
+  "life": 250,
+  "defense": 15,
+  "respawnCycles": 2,
+  "names": "GoblinTinkererNames",
+  "dialogue": "goblin",
+  "buttons": ["shop", "reforge"]
+}

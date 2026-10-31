@@ -1,0 +1,13 @@
+{
+  "name": "海水蛭",
+  "body": {"from": "SeaLeech"},
+  "stage": 3, "bestiary": {"region": "SL"},
+  "life": 20,
+  "defense": 0,
+  "knockbackResist": 1.0,
+  "damage": {"grab": 14, "default": 14},
+  "drops": {
+    "value": 60,
+    "items": []
+  }
+}

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "迭代器对话 base/dialogue/fp.json、moon.json",
+  "description": "一个迭代器的全部台词与进度。五块卵石：每次进房取第一个满足 when、不是 manual、没有 via 的分支，离开再进来重谈。仰望皓月：对话照雨世界原版流程，只用 names、lines 与 manual 分支 file<编号>（整段换掉原版对话文件）、rot_cleared（清完腐化后第一次送来五块卵石的神经元）。",
+  "type": "object",
+  "properties": {
+    "enabled": { "type": "boolean", "description": "false 恢复雨世界原有的对话。" },
+    "states": {
+      "type": "object",
+      "description": "剧情线：线名 → 按推进顺序排列的状态。条件 state / reached 与动作 state 引用；进入某状态记时间戳 <线>.<状态>（见 cyclesSince）。",
+      "additionalProperties": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+    },
+    "names": {
+      "type": "object",
+      "description": "仰望皓月对玩家的称呼（即 <PlayerName>）：traveler 中立、friend 喜欢、archaeologist 喜欢且带来过 5 颗以上珍珠、tormentor 讨厌。",
+      "additionalProperties": { "$ref": "common.schema.json#/$defs/text" }
+    },
+    "lines": {
+      "type": "object",
+      "description": "仰望皓月：原版英文句子 → 替换文本（可用 <PlayerName>、<CapPlayerName>）。",
+      "additionalProperties": { "$ref": "common.schema.json#/$defs/text" }
+    },
+    "branches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "string" },
+          "when": { "$ref": "story.schema.json#/$defs/when" },
+          "manual": { "type": "boolean", "description": "不参与挑选，由代码按 id 开始（如五块卵石的 defeatBranch、被攻击）或由动作 branch 接上。" },
+          "via": { "const": "overseer", "description": "五块卵石：部署后跟着玩家的那只监视者到了玩家房间时远程传话（HUD 对话框）；说完执行 then。" },
+          "resume": { "$ref": "common.schema.json#/$defs/text", "description": "远程传话中断后重讲前先说的一句。" },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "一项只写一种：say 说一句（wait 前等、linger 说完停留；{名字} 由代码代入，如 {rotLeft}）；wait 等 n 帧；still 等五块卵石停稳后再等 n；do 执行动作；aim 五块卵石举手蓄力说一句（delay、after，落空不伤人）；image 五块卵石投出扫描图 time 帧（content/base/story/fp/<名字>_a.png、_b.png，没有时用雨世界扫描图）；mark 给印记的念力 n 帧后落空；scan 远程传话时的大扫描帧数（只在部署点房间播放）。都可带 when（say、do 轮到该行时判断，看得到前面动作的结果；其余在开始对话时判断）；远程传话的 para 标段落开头，中断后从所在段落重讲。",
+              "properties": {
+                "say": { "$ref": "common.schema.json#/$defs/text" },
+                "wait": { "type": "number" },
+                "linger": { "type": "number" },
+                "still": { "type": "number" },
+                "do": { "$ref": "story.schema.json#/$defs/actions" },
+                "aim": { "$ref": "common.schema.json#/$defs/text" },
+                "delay": { "type": "number" },
+                "after": { "type": "number" },
+                "image": { "type": "string" },
+                "time": { "type": "number" },
+                "mark": { "type": "number" },
+                "scan": { "type": "number" },
+                "para": { "type": "boolean" },
+                "when": { "$ref": "story.schema.json#/$defs/when" }
+              }
+            }
+          },
+          "then": { "$ref": "story.schema.json#/$defs/actions", "description": "说完后执行的动作。" }
+        }
+      }
+    },
+    "npc": {
+      "type": "object",
+      "description": "fp.json：试炼后右键五块卵石打开的对话框与商店。",
+      "properties": {
+        "shop": { "type": "string", "description": "商店 id（base/npcs 里 kind 为 shop）。" },
+        "lines": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/text" } }
+      }
+    }
+  }
+}

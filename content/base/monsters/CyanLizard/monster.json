@@ -1,0 +1,16 @@
+{
+  "body": { "from": "CyanLizard" },
+  "stage": 3, "bestiary": {"region": "CC"},
+  "life": 175,
+  "defense": 7,
+  "knockbackResist": 0.8,
+  "damage": { "default": 46 },
+  "drops": {
+    "value": 650,
+    "items": [
+      { "item": "rw:CompressedAirSac", "chance": "1/10", "expertChance": "1/8" },
+      { "pool": "weapons", "chance": "1/16" },
+      { "pool": "accessories", "chance": "1/16" }
+    ]
+  }
+}

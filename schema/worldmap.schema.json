@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "世界图 world/worldmap.json",
+  "type": "object",
+  "properties": {
+    "regions": {
+      "type": "object",
+      "description": "区域代码 → 晶塔世界图上的位置 [x, y]（屏幕比例，左上原点）。",
+      "additionalProperties": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+    },
+    "hide": { "type": "array", "items": { "type": "string" }, "description": "世界图上不显示的区域。" },
+    "backgrounds": {
+      "type": "object",
+      "description": "区域代码 → 全屏地图背景 Images/MapBG{n} 的 n；default 兜底。",
+      "additionalProperties": { "type": "integer" }
+    }
+  }
+}

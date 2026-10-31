@@ -1,0 +1,16 @@
+{
+  "body": { "from": "WhiteLizard" },
+  "stage": 2, "bestiary": {"region": "HI"},
+  "life": 85,
+  "defense": 5,
+  "knockbackResist": 0.8,
+  "damage": { "default": 33 },
+  "drops": {
+    "value": 300,
+    "items": [
+      { "item": "rw:MimicMembrane", "chance": "1/10", "expertChance": "1/8" },
+      { "pool": "weapons", "chance": "1/16" },
+      { "pool": "accessories", "chance": "1/16" }
+    ]
+  }
+}

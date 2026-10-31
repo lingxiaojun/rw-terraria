@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "共用定义",
+  "description": "各 schema 引用的公共类型，不对应任何文件。",
+  "$defs": {
+    "text": {
+      "description": "一句文本：按语言写 {\"zh\": …, \"en\": …}（键为泰拉文化名前两个字母，缺译回落 en、zh），<LINE> 换行；写字符串时是文本键。",
+      "oneOf": [
+        { "type": "string" },
+        { "type": "object", "required": ["zh", "en"], "additionalProperties": { "type": "string" } }
+      ]
+    },
+    "item": {
+      "type": ["integer", "string"],
+      "description": "物品：泰拉 ItemID 常量名（如 Aglet）、自定义 rw:<名>（如 rw:Spear），或编号。"
+    },
+    "items": { "type": "array", "items": { "$ref": "#/$defs/item" } },
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "range": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "[最小, 最大]。" },
+    "rgba": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 4, "description": "[r, g, b] 或 [r, g, b, a]，0-255。" },
+    "chance": { "type": ["string", "number"], "description": "概率，写 \"1/3\" 或小数。" },
+    "tile": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2, "description": "房间里的泰拉格坐标 [x, y]（左上原点）。" }
+  }
+}

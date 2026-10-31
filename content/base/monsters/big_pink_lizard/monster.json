@@ -1,0 +1,16 @@
+{
+  "body": { "from": "PinkLizard", "scale": 1.15, "tint": [0.62, 0.18, 1.0] },
+  "spawn": [{ "replaces": "PinkLizard", "regions": ["SU"], "chance": 0.1 }],
+  "stage": 1, "bestiary": {"region": "SU"},
+  "life": 100,
+  "defense": 6,
+  "knockbackResist": 0.7,
+  "damage": { "default": 24 },
+  "drops": {
+    "value": 350,
+    "items": [
+      { "pool": "weapons", "chance": "1/12" },
+      { "pool": "accessories", "chance": "1/12" }
+    ]
+  }
+}
