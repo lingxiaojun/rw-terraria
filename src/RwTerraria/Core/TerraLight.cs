@@ -2,8 +2,7 @@ using UnityEngine;
 
 namespace RwTerraria.Core
 {
-    // 泰拉贴图按满亮度画，再按房间暗度（扣除光源照亮）向调色板黑色压暗；夜视时暗度 ×0.8。世界物体另走 Object。
-    // 黑暗减益（blind）：泰拉全局亮度 1.2 降为 1，整个画面乘 1/1.2（Senses 盖层）。
+    // 泰拉贴图按满亮度画，再按房间暗度向调色板黑色压暗。
     internal static class TerraLight
     {
         private const float NightVisionDark = 0.8f;
@@ -40,15 +39,13 @@ namespace RwTerraria.Core
         internal static Color Tint(Room room, RoomCamera rCam, Vector2 roomPos) =>
             Color.Lerp(Color.white, rCam.currentPalette.blackColor, Mathf.Min(0.72f, 0.6f * Darkness(room, roomPos)));
 
-        // 世界物体（家具、掉落物等）仿雨世界物体 ApplyPalette：Lerp(底色, 调色板黑色, 暗度) 并混入雾色。
-        // 精灵颜色只能与贴图相乘，雾色与前景深度处的调色板色只取色相；底压让亮房间里的物体也沉进调色板，被光源照到的部分减免。
+        // 精灵颜色只能与贴图相乘，雾色只取色相。
         private const float BaseDark = 0.3f, MaxDark = 0.85f, ItemBaseDark = 0.12f, ItemMaxDark = 0.6f, HueMix = 0.3f, FogMix = 0.3f;
         private const int ObjectDepth = 5;
         private static int _frame = -1;
         private static RoomCamera _cam;
         private static Color _ambient;
 
-        /// <summary>item：掉落物，压暗上限更低以免找不到。</summary>
         internal static Color Object(Room room, RoomCamera rCam, Vector2 roomPos, bool item = false)
         {
             RoomPalette p = rCam.currentPalette;

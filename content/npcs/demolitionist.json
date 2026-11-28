@@ -1,0 +1,24 @@
+{
+  "npc": 38,
+  "head": 4,
+  "sprite": "Images/NPC_38",
+  "frames": 25,
+  "extraFrames": 9,
+  "life": 250,
+  "defense": 15,
+  "names": "DemolitionistNames",
+  "buttons": ["shop"],
+  "shop": [
+    {"item": "Grenade", "price": 200},
+    {"item": "Bomb", "price": 300},
+    {"item": "Dynamite", "price": 2000}
+  ],
+  "dislikes": ["goblin"],
+  "lines": [
+    "LegacyDialog.105",
+    "LegacyDialog.106",
+    "LegacyDialog.107",
+    "LegacyDialog.108",
+    "LegacyDialog.109"
+  ]
+}

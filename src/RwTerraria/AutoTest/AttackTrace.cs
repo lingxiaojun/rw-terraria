@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace RwTerraria.AutoTest
@@ -7,7 +6,7 @@ namespace RwTerraria.AutoTest
     internal static class AttackTrace
     {
         private sealed class Held { internal bool On; }
-        private static readonly ConditionalWeakTable<DaddyTentacle, Held> Tentacles = new ConditionalWeakTable<DaddyTentacle, Held>();
+        private static readonly GameTable<DaddyTentacle, Held> Tentacles = new GameTable<DaddyTentacle, Held>();
 
         internal static void Enable()
         {

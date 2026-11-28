@@ -6,8 +6,7 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 主菜单“TERRARIA”按钮：在主菜单上叠一层泰拉式的单人 / 多人 → 选角色 → 选世界 → 开始；打开期间雨世界主菜单不更新。
-    // 联机房间菜单里也叠这一层：房主选角色和世界后开局，其他人选角色后加入。新建世界复用开局设置面板（多一行名称），新建角色用泰拉的建角面板。
+    // 主菜单“TERRARIA”按钮：叠一层泰拉式选角色、选世界菜单，打开期间雨世界主菜单不更新。
     internal static class TerraMenu
     {
         internal static bool IsOpen => _menu != null;
@@ -15,8 +14,9 @@ namespace RwTerraria.UI
         internal static TerraMenuView View { get; private set; }
         internal static NewGameView WorldView { get; private set; }
         internal static CharacterCreationView CharView { get; private set; }
-        /// <summary>刚结档的世界：回到主菜单后打开本菜单并显示其统计。</summary>
-        internal static WorldInfo ShowEnded;
+        private static WorldInfo _endedWorld;
+        private static CharacterData _endedChar;
+        private static EndingScene _ending;
 
         private static Menu.Menu _menu;
         private static FContainer _layer, _cursorLayer, _hostHidden;
@@ -33,28 +33,33 @@ namespace RwTerraria.UI
             {
                 orig(self, manager, showRegionSpecificBkg);
                 Log.Info($"main menu created #{self.GetHashCode()}");
-                // 配方与可获得物品表要算几秒：进游戏前算好，免得第一次掉落或开合成界面时卡住（联机时会因此掉线）
+                // 配方表要算几秒：进游戏前算好，免得第一次掉落或开合成时卡住（联机会因此掉线）
                 if (!VanillaDataSys.VanillaData.Busy && VanillaDataSys.VanillaData.Problem == null) VanillaDataSys.Recipe.EnsureLoaded();
+                TmlExport.Settle();
+                TmlExport.Refresh();
+                if (_endedWorld != null && _ending == null) _ending = new EndingScene(_endedWorld, _endedChar);
                 Vector2 size = self.mainMenuButtons[0].size;
                 var b = new SimpleButton(self, self.pages[0], "TERRARIA", "RWTERRARIA", Vector2.zero, size);
                 self.AddMainMenuButton(b, () => Open(self), self.mainMenuButtons.Count - 1);
             };
             On.Menu.MainMenu.Update += (orig, self) =>
             {
+                if (_ending != null) return;
                 if (self != _menu) orig(self);
                 Tick(self);
-                if (ShowEnded != null && _waiting == null && !IsOpen && self.manager.upcomingProcess == null)
+                if (_endedWorld != null && _waiting == null && !IsOpen && self.manager.upcomingProcess == null)
                 {
                     Open(self);
-                    ShowStats(ShowEnded);
-                    ShowEnded = null;
+                    _endedWorld = null;
+                    _endedChar = null;
                 }
             };
             On.Menu.Menu.GrafUpdate += (orig, self, timeStacker) =>
             {
                 orig(self, timeStacker);
+                if (_ending != null && self is MainMenu && !_ending.Draw(Mathf.Min(Time.unscaledDeltaTime, 0.1f), Input.GetMouseButtonDown(0) || Input.anyKeyDown)) _ending = null;
                 if (self != _menu) return;
-                // 雨世界对话框盖在本层之上：它开着时本层停住（不读输入，免得点击穿透）、泰拉光标收起，用对话框自己的光标
+                // 雨世界对话框开着时本层停住，免得点击穿透。
                 bool dialog = self.manager.dialog != null;
                 if (!dialog)
                 {
@@ -67,9 +72,8 @@ namespace RwTerraria.UI
                 Vector2 f = TerraInput.MouseScreen;
                 _cursor.Draw(new Vector2(f.x, Ui.H - f.y), !dialog);
             };
-            // 泰拉光标在画时（本菜单开着、或游戏里有泰拉界面），对话框以外的菜单（宿主菜单、Rain Meadow 常驻的聊天层）不显示雨世界光标
             _cursorHook = new MonoMod.RuntimeDetour.Hook(typeof(Menu.Menu).GetProperty("ShowCursor").GetGetMethod(),
-                (System.Func<System.Func<Menu.Menu, bool>, Menu.Menu, bool>)((orig, self) => orig(self) && (self is Dialog || !IsOpen && TerraHud.Current == null)));
+                (System.Func<System.Func<Menu.Menu, bool>, Menu.Menu, bool>)((orig, self) => orig(self) && _ending == null && (self is Dialog || !IsOpen && TerraHud.Current == null)));
             On.Menu.Menu.ShutDownProcess += (orig, self) =>
             {
                 if (self is MainMenu) Log.Info($"main menu shut down #{self.GetHashCode()}{(self == _menu ? " (terraria menu open)" : "")}");
@@ -89,10 +93,15 @@ namespace RwTerraria.UI
             }
         }
 
+        internal static void ShowEnding(WorldInfo w, CharacterData c)
+        {
+            _endedWorld = w;
+            _endedChar = c;
+        }
+
         internal static void Open(Menu.Menu m)
         {
             if (IsOpen || _waiting != null) return;
-            // 以下对话框用雨世界自己的，不依赖泰拉的贴图与字体
             if (VanillaDataSys.VanillaData.Busy)
             {
                 _waiting = TextDialog(m, Lang.Get("menu.loadingData"), false);
@@ -125,7 +134,7 @@ namespace RwTerraria.UI
             }
         }
 
-        // 宿主菜单里除背景场景外的一切（按钮、标题、其他模组加的元素）移进隐藏容器，关闭时按原顺序放回，免得透过半透明面板看到
+        // 宿主菜单元素移进隐藏容器，免得透过半透明面板看到。
         private static void HideHost(Menu.Menu m)
         {
             var keep = new HashSet<FNode>();
@@ -173,7 +182,7 @@ namespace RwTerraria.UI
             _hostHidden.RemoveFromContainer();
             _layer.RemoveFromContainer();
             _cursorLayer.RemoveFromContainer();
-            // 宿主菜单停更期间按键状态停在打开前：记成已按住，免得关闭本菜单的那次点击被它当成新按下、松开时点中底下的雨世界按钮
+            // 按键状态记成已按住，免得关闭本菜单的那次点击松开时点中底下的雨世界按钮。
             _menu.holdButton = true;
             _menu = null;
             View = null;
@@ -198,7 +207,7 @@ namespace RwTerraria.UI
 
         internal static void OpenWorldView()
         {
-            NewGameView.Choice = Progression.WorldChoice.Default;
+            NewGameView.Choice = Progression.Difficulty.Classic;
             _worldName = new TextInput { Text = "" };
             _layer.RemoveAllChildren();
             var c = new FContainer();
@@ -237,7 +246,7 @@ namespace RwTerraria.UI
         private static void CreateWorld()
         {
             WorldInfo w = WorldStore.Create(_worldName.Text.Trim(), NewGameView.Choice);
-            Log.Info($"terraria menu: world '{w.Name}' created ({w.Options})");
+            Log.Info($"terraria menu: world '{w.Name}' created");
             Play(SoundID.MENU_Button_Standard_Button_Pressed);
             CloseSubView();
             View.Selected(w);

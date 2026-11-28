@@ -1,11 +1,21 @@
 <Project>
+  <!-- 只有一种构建：开发、测试、发布都用 Release -->
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+  </PropertyGroup>
   <!-- 本机覆盖：复制 LocalPaths.props.example 为 LocalPaths.props（已 gitignore） -->
   <Import Project="$(MSBuildThisFileDirectory)LocalPaths.props" Condition="Exists('$(MSBuildThisFileDirectory)LocalPaths.props')" />
-  <!-- 未覆盖时取 Steam 库清单里装有雨世界（appid 312520）的那个库 -->
-  <PropertyGroup Condition="'$(RainWorldDir)' == ''">
+  <!-- 未覆盖时取 Steam 库清单里装有雨世界（appid 312520）、tModLoader（appid 1281930）的那个库 -->
+  <PropertyGroup Condition="'$(RainWorldDir)' == '' Or '$(TmlDir)' == ''">
     <_SteamDir>$([MSBuild]::GetRegistryValue('HKEY_CURRENT_USER\Software\Valve\Steam', 'SteamPath'))</_SteamDir>
     <_SteamLibs Condition="'$(_SteamDir)' != '' And Exists('$(_SteamDir)\steamapps\libraryfolders.vdf')">$([System.IO.File]::ReadAllText('$(_SteamDir)\steamapps\libraryfolders.vdf'))</_SteamLibs>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RainWorldDir)' == ''">
     <_RwLib>$([System.Text.RegularExpressions.Regex]::Replace($(_SteamLibs), '(?s)^.*"path"\s+"([^"]+)"[^{}]*"apps"\s*\{[^}]*"312520".*$', '$1').Replace('\\', '\'))</_RwLib>
     <RainWorldDir Condition="'$(_RwLib)' != '' And Exists('$(_RwLib)\steamapps\common\Rain World\RainWorld.exe')">$(_RwLib)\steamapps\common\Rain World</RainWorldDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TmlDir)' == ''">
+    <_TmlLib>$([System.Text.RegularExpressions.Regex]::Replace($(_SteamLibs), '(?s)^.*"path"\s+"([^"]+)"[^{}]*"apps"\s*\{[^}]*"1281930".*$', '$1').Replace('\\', '\'))</_TmlLib>
+    <TmlDir Condition="'$(_TmlLib)' != '' And Exists('$(_TmlLib)\steamapps\common\tModLoader\tMLMod.targets')">$(_TmlLib)\steamapps\common\tModLoader</TmlDir>
   </PropertyGroup>
 </Project>

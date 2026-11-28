@@ -1,0 +1,11 @@
+{
+  "region": "HI",
+  "room": "HI_B03",
+  "resident": true,
+  "home": "sky",
+  "kind": "main",
+  "trigger": "enter",
+  "spawn": [80, 20],
+  "arena": { "allowPlace": [19, 215] },
+  "onDefeat": [{ "familyFear": "Vultures", "value": 0.5 }]
+}

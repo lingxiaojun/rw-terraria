@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using RwTerraria.Items;
 using RwTerraria.VanillaDataSys;
@@ -8,13 +7,10 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    /// <summary>
-    /// 玩家泰拉属性，每 tick 首次读取时重算，顺序：重置 → 增益 → 装备 → 套装 → 收尾。
-    /// 字段与泰拉同名同义（泰拉单位，帧）；常用字段有具名成员，其余按名字存取（Num / Flag）。
-    /// </summary>
+    /// <summary>玩家泰拉属性（字段与泰拉同名同义），每 tick 首次读取时重算。</summary>
     internal sealed class PlayerStats
     {
-        private static readonly ConditionalWeakTable<Player, PlayerStats> Table = new ConditionalWeakTable<Player, PlayerStats>();
+        private static readonly GameTable<Player, PlayerStats> Table = new GameTable<Player, PlayerStats>();
 
         internal static PlayerStats Of(Player p)
         {
@@ -25,8 +21,6 @@ namespace RwTerraria.PlayerSys
 
         internal static void Invalidate(Player p) => Table.GetValue(p, x => new PlayerStats(x))._tick = int.MinValue;
 
-        /// <summary>克苏鲁护盾在任何难度都生效。</summary>
-        internal const int EocShield = 3097;
         internal const int AccessoryBase = 5;
 
         private readonly Player _p;
@@ -54,26 +48,21 @@ namespace RwTerraria.PlayerSys
         internal const float BaseMaxRunSpeed = 3f, BaseRunAcceleration = 0.08f;
         internal float MoveSpeed, MaxRunSpeed, AccRunSpeed, RunAcceleration, RunSlowdown;
         internal float JumpSpeedBoost;
-        internal int ExtraFall, SpikedBoots, DashType;
-        internal bool JumpBoost, AccFlipper, ShadowArmor;
-        internal bool JumpCloud, JumpFart, JumpSail, JumpGas;
+        internal int ExtraFall, SpikedBoots;
+        internal bool JumpBoost, AccFlipper;
+        internal bool JumpGas;
+        internal int GasCharges => JumpGas ? (Flag("lizardSet") ? 2 : 1) : 0;
 
-        internal int WingsLogic, WingTimeMax, RocketBoots;
+        internal int WingsLogic, WingTimeMax;
         internal bool AutoJump;
 
         internal int FishingSkill;
-        internal bool AccFishingLine, AccTackleBox;
 
         internal readonly HashSet<int> BuffImmune = new HashSet<int>();
         internal readonly HashSet<int> NpcTypeNoAggro = new HashSet<int>();
-        internal string SetBonus;
 
         private readonly Dictionary<string, float> _v = new Dictionary<string, float>();
         private readonly List<KeyValuePair<int, int>> _addBuffs = new List<KeyValuePair<int, int>>();
-        private readonly List<int> _delBuffs = new List<int>();
-        private bool _wolfAccLast;
-
-        internal bool Merman;
 
         private sealed class Field
         {
@@ -91,6 +80,7 @@ namespace RwTerraria.PlayerSys
             void I(string n, Func<PlayerStats, int> g, Action<PlayerStats, int> s) => d[n] = new Field { Get = x => g(x), Set = (x, v) => s(x, Mathf.RoundToInt(v)) };
             I("statDefense", x => x.Defense, (x, v) => x.Defense = v);
             I("lifeRegen", x => x.LifeRegen, (x, v) => x.LifeRegen = v);
+            F("endurance", x => x.Endurance, (x, v) => x.Endurance = v);
             I("statManaMax2", x => x.ManaMaxBonus, (x, v) => x.ManaMaxBonus = v);
             B("noKnockback", x => x.NoKnockback, (x, v) => x.NoKnockback = v);
             B("longInvince", x => x.LongInvince, (x, v) => x.LongInvince = v);
@@ -115,6 +105,8 @@ namespace RwTerraria.PlayerSys
             F("minionKB", x => x.MinionKB, (x, v) => x.MinionKB = v);
             F("pickSpeed", x => x.PickSpeed, (x, v) => x.PickSpeed = v);
             I("maxMinions", x => x.MaxMinions, (x, v) => x.MaxMinions = v);
+            I("maxTurrets", x => x.MaxTurrets, (x, v) => x.MaxTurrets = v);
+            F("summonerWeaponSpeedBonus", x => x.SummonerWeaponSpeedBonus, (x, v) => x.SummonerWeaponSpeedBonus = v);
             B("autoReuseGlove", x => x.AutoReuseGlove, (x, v) => x.AutoReuseGlove = v);
             B("kbGlove", x => x.KbGlove, (x, v) => x.KbGlove = v);
             F("moveSpeed", x => x.MoveSpeed, (x, v) => x.MoveSpeed = v);
@@ -122,19 +114,11 @@ namespace RwTerraria.PlayerSys
             F("jumpSpeedBoost", x => x.JumpSpeedBoost, (x, v) => x.JumpSpeedBoost = v);
             I("extraFall", x => x.ExtraFall, (x, v) => x.ExtraFall = v);
             I("spikedBoots", x => x.SpikedBoots, (x, v) => x.SpikedBoots = v);
-            I("dashType", x => x.DashType, (x, v) => x.DashType = v);
             B("jumpBoost", x => x.JumpBoost, (x, v) => x.JumpBoost = v);
             B("accFlipper", x => x.AccFlipper, (x, v) => x.AccFlipper = v);
-            B("shadowArmor", x => x.ShadowArmor, (x, v) => x.ShadowArmor = v);
-            B("hasJumpOption_Cloud", x => x.JumpCloud, (x, v) => x.JumpCloud = v);
-            B("hasJumpOption_Fart", x => x.JumpFart, (x, v) => x.JumpFart = v);
-            B("hasJumpOption_Sail", x => x.JumpSail, (x, v) => x.JumpSail = v);
             I("wingTimeMax", x => x.WingTimeMax, (x, v) => x.WingTimeMax = v);
-            I("rocketBoots", x => x.RocketBoots, (x, v) => x.RocketBoots = v);
             B("autoJump", x => x.AutoJump, (x, v) => x.AutoJump = v);
             I("fishingSkill", x => x.FishingSkill, (x, v) => x.FishingSkill = v);
-            B("accFishingLine", x => x.AccFishingLine, (x, v) => x.AccFishingLine = v);
-            B("accTackleBox", x => x.AccTackleBox, (x, v) => x.AccTackleBox = v);
             return d;
         }
 
@@ -175,7 +159,6 @@ namespace RwTerraria.PlayerSys
         {
             _v.Clear();
             _addBuffs.Clear();
-            _delBuffs.Clear();
             _v["tileRangeX"] = 5f;
             _v["tileRangeY"] = 3f;
             _v["tileSpeed"] = _v["wallSpeed"] = 1f;
@@ -200,37 +183,33 @@ namespace RwTerraria.PlayerSys
             RunAcceleration = BaseRunAcceleration;
             RunSlowdown = 0.2f;
             JumpSpeedBoost = 0f;
-            ExtraFall = SpikedBoots = DashType = 0;
-            JumpBoost = AccFlipper = ShadowArmor = false;
-            JumpCloud = JumpFart = JumpSail = JumpGas = false;
-            WingsLogic = WingTimeMax = RocketBoots = 0;
+            ExtraFall = SpikedBoots = 0;
+            JumpBoost = AccFlipper = false;
+            JumpGas = false;
+            WingsLogic = WingTimeMax = 0;
             AutoJump = false;
             FishingSkill = 0;
-            AccFishingLine = AccTackleBox = false;
             BuffImmune.Clear();
             NpcTypeNoAggro.Clear();
-            SetBonus = null;
         }
 
-        /// <summary>冰冻、蛛网、石化，另加雨世界控制效果的眩晕：不能移动、使用物品、右键交互、钩爪、快捷治疗 / 魔力 / 增益与坐骑。</summary>
         internal bool CCed => Flag("frozen") || Flag("webbed") || Flag("stoned") || PlayerHold.For(_p).Stunned;
 
-        internal bool CanUseItems => !Flag("cursed") && !Flag("noItems") && !(PlayerMount.For(_p).Def?.DontHoldItems ?? false);
+        internal bool CanUseItems => !Flag("cursed") && !Flag("noItems") && !EchoPowers.Floating(_p);
 
-        internal bool Expert => Progression.WorldOptions.Of(_p.abstractCreature.world?.game).Difficulty != Progression.Difficulty.Classic;
+        /// <summary>活着且不是残魂（联机倒地时 Player.dead 仍为假）。</summary>
+        internal bool CanInteract => !_p.dead && !PlayerHealth.For(_p).Dead && !EchoPowers.Lingering(_p);
 
-        internal bool Master => Progression.WorldOptions.Of(_p.abstractCreature.world?.game).Difficulty == Progression.Difficulty.Master;
+        internal bool Expert => Progression.WorldOptions.Of(_p.abstractCreature.world?.game) != Progression.Difficulty.Classic;
 
-        /// <summary>饰品栏下标 i 是否可用：第 6 格为恶魔之心栏，第 7 格为大师栏。</summary>
-        internal static bool AccessorySlotUsable(Player p, int i)
-        {
-            if (i < AccessoryBase) return true;
-            var o = Progression.WorldOptions.Of(p.abstractCreature.world?.game);
-            if (i == AccessoryBase) return o.Difficulty != Progression.Difficulty.Classic && DemonHeart.Used;
-            return i == AccessoryBase + 1 && o.Difficulty == Progression.Difficulty.Master;
-        }
+        internal bool Master => Progression.WorldOptions.Of(_p.abstractCreature.world?.game) == Progression.Difficulty.Master;
 
-        private bool Grants(ItemDef d) => !d.ExpertOnly || Expert || d.EquipType == EocShield;
+        /// <summary>第 6 格为大师栏。</summary>
+        internal static bool AccessorySlotUsable(Player p, int i) =>
+            i < AccessoryBase || Progression.WorldOptions.Of(p.abstractCreature.world?.game) == Progression.Difficulty.Master;
+
+        /// <summary>雨世界物品（含借原版专家物品数据的）不分难度。</summary>
+        internal bool Grants(ItemDef d) => !d.ExpertOnly || d.Rw != null || Expert;
 
         private void Recompute()
         {
@@ -245,13 +224,10 @@ namespace RwTerraria.PlayerSys
             ArmorSet set = ArmorSet.Complete(inv.Armor[0]?.Type ?? 0, inv.Armor[1]?.Type ?? 0, inv.Armor[2]?.Type ?? 0);
             if (set != null)
             {
-                SetBonus = set.TextKey;
                 Apply(set.Effects);
+                if (set.TextKey == RwItems.LizardSetKey) SetFlag("lizardSet", true);
             }
-            if (Flag("shadowDodge") && !Flag("onHitDodge")) _delBuffs.Add(ShadowDodgeBuff);
             AfterEquips();
-            Transformations();
-            foreach (int b in _delBuffs) buffs.Remove(b);
             foreach (KeyValuePair<int, int> b in _addBuffs) buffs.Add(b.Key, b.Value);
             buffs.RemoveImmune(BuffImmune);
         }
@@ -292,43 +268,6 @@ namespace RwTerraria.PlayerSys
 
         internal bool ShouldFloatInWater => Flag("canFloatInWater") && !TerraInput.IsHeld(TerraAction.Down);
 
-        private void Transformations()
-        {
-            MountDef mount = PlayerMount.For(_p).Def;
-            Merman = Flag("accMerman") && Wet && !(mount?.Slime ?? false) && mount?.Type != MountDef.Rat;
-            if (Merman)
-            {
-                AccFlipper = true;
-                _addBuffs.Add(new KeyValuePair<int, int>(MerfolkBuff, 2));
-            }
-            if (Flag("wolfAcc") && !Merman && !Day && !Flag("wereWolf")) _addBuffs.Add(new KeyValuePair<int, int>(WerewolfBuff, 60));
-            _wolfAccLast = Flag("wolfAcc");
-        }
-
-        private const int WerewolfBuff = 28, MerfolkBuff = 34, ShadowDodgeBuff = 59;
-
-        /// <summary>依赖运行状态的增益现算；返回 false 时用导出的操作。</summary>
-        internal bool ApplyRuntimeBuff(int type)
-        {
-            switch (type)
-            {
-                case WerewolfBuff:
-                    if (!Day && _wolfAccLast && !Merman)
-                    {
-                        LifeRegen++;
-                        SetFlag("wereWolf", true);
-                        MeleeCrit += 2;
-                        MeleeDamage += 0.051f;
-                        MeleeSpeed += 0.051f;
-                        Defense += 3;
-                        MoveSpeed += 0.05f;
-                    }
-                    else _delBuffs.Add(type);
-                    return true;
-            }
-            return false;
-        }
-
         private void GrantArmorBenefits(ItemDef d)
         {
             EquipData.EquipDef e = EquipData.Equip(d.EquipType);
@@ -344,42 +283,40 @@ namespace RwTerraria.PlayerSys
         {
             switch (d.Type)
             {
+                case RwItems.LizardSkullShield:
+                    SetFlag("skullShield", true);
+                    return;
                 case RwItems.MimicMembrane:
                     SetFlag("mimicMembrane", true);
                     return;
                 case RwItems.CompressedAirSac:
                     JumpGas = true;
                     return;
-                case RwItems.DischargeRing:
-                    SetFlag("dischargeRing", true);
-                    return;
                 case RwItems.VultureFeatherCape:
-                    Endurance += 0.17f;
+                    SetFlag("featherCape", true);
+                    NoFallDmg = true;
                     return;
                 case RwItems.SpiderGland:
                     SetFlag("spiderGland", true);
                     return;
-                case RwItems.CentiwingPlates:
-                    SetFlag("centiPlates", true);
+                case RwItems.LizardAntennae:
+                    SetFlag("lizardAntennae", true);
+                    return;
+                case RwItems.LizardWhiskers:
+                    SetFlag("lizardWhiskers", true);
+                    return;
+                case RwItems.LizardGills:
+                    SetFlag("lizardGills", true);
                     return;
             }
             Apply(EquipData.Equip(d.EquipType)?.Func);
-        }
-
-        internal bool Day
-        {
-            get
-            {
-                RainCycle rc = _p.abstractCreature.world?.rainCycle;
-                return rc == null || rc.TimeUntilRain > 0;
-            }
         }
 
         private void AfterEquips()
         {
             if (Flag("manaSick")) MagicDamage *= 1f - Num("manaSickReduction");
             bool shield = Combat.PlayerShield.For(_p).Raised;
-            if (shield) Defense += Combat.PlayerShield.RaisedDefense;
+            if (shield) Defense += Combat.PlayerShield.RaisedDefense(_p);
             if (Defense < 0) Defense = 0;
             if (Flag("slowOgreSpit")) MoveSpeed /= 3f;
             else if (Flag("dazed")) MoveSpeed /= 3f;
@@ -389,6 +326,10 @@ namespace RwTerraria.PlayerSys
             if (PickSpeed < 0.3f) PickSpeed = 0.3f;
             SetNum("tileSpeed", 1f / Mathf.Min(3f, Num("tileSpeed")));
             SetNum("wallSpeed", 1f / Mathf.Min(3f, Num("wallSpeed")));
+            // 吃蘑菇时整个游戏放慢，泰拉人随肾上腺素补回部分速度，相对变快
+            float rush = _p.Adrenaline;
+            MoveSpeed *= 1f + 0.2f * rush;
+            MeleeSpeed += 0.2f * rush;
             SummonerWeaponSpeedBonus = AttackSpeedToUseTime(MeleeSpeed + SummonerWeaponSpeedBonus);
             MeleeSpeed = AttackSpeedToUseTime(MeleeSpeed);
             if (Flag("burned")) MoveSpeed *= 0.5f;
@@ -416,11 +357,6 @@ namespace RwTerraria.PlayerSys
         internal void Jump(ref int height, ref float speed, bool boosts = true)
         {
             if (boosts) JumpBoosts(ref height, ref speed);
-            if (Flag("sticky"))
-            {
-                height /= 10;
-                speed /= 5f;
-            }
             if (Flag("dazed"))
             {
                 height /= 5;
@@ -436,11 +372,6 @@ namespace RwTerraria.PlayerSys
                 height = Mathf.Max(height, 20);
                 speed = Mathf.Max(speed, 6.51f);
             }
-            if (Flag("wereWolf"))
-            {
-                height += 2;
-                speed += 0.2f;
-            }
             speed += boost;
         }
 
@@ -454,32 +385,33 @@ namespace RwTerraria.PlayerSys
             if (Items.Ammo.IsArrow(d.UseAmmo) || Items.Ammo.IsArrow(d.Ammo))
             {
                 float mult = Num("rangedMultDamage");
-                return (RangedDamage / mult + Num("arrowDamageAdditiveStack")) * mult;
+                return (RangedDamage / mult + Num("arrowDamageAdditiveStack")) * mult * Num("arrowDamage");
             }
             return RangedDamage;
         }
 
-        internal float ItemScale(ItemDef d) => d == null ? 1f : d.Melee && Flag("meleeScaleGlove") ? d.Scale * 1.1f : d.Scale;
+        internal float ItemScale(ItemDef d) => d == null ? 1f : d.Scale;
 
         internal int WeaponDamage(ItemDef d) => d == null || d.Damage <= 0 ? d?.Damage ?? 0 : (int)(d.Damage * DamageMultiplier(d) + 5E-06f);
 
         /// <summary>暴击率（%），已含手持物品暴击；非手持物品的提示需另加其自身、减去手持的。</summary>
         internal int WeaponCrit(ItemDef d) => d == null ? 0 : d.Melee ? MeleeCrit : d.Ranged ? RangedCrit : d.Magic ? MagicCrit : 0;
 
-        internal float SwingKnockback(float kb) => kb * (1f + (KbGlove ? 1f : 0f));
+        internal float SwingKnockback(float kb) => kb * (1f + (KbGlove ? 1f : 0f) + (Flag("kbBuff") ? 0.5f : 0f));
 
         internal float WeaponKnockback(ItemDef d, float kb)
         {
             if (d == null) return kb;
             if (d.Summon) kb += MinionKB;
             if (d.Melee && KbGlove) kb *= 2f;
+            if (Flag("kbBuff")) kb *= 1.5f;
             return kb;
         }
 
         internal int ItemAnimation(ItemDef d)
         {
             if (d.Melee) return Mathf.Max(1, (int)(d.UseAnimation * MeleeSpeed));
-            if (d.Summon && Projectiles.WhipTags.ScalesWithAttackSpeed(d.Type)) return Mathf.Max(1, (int)(d.UseAnimation * SummonerWeaponSpeedBonus * Num("whipUseTimeMultiplier")));
+            if (d.Summon && Projectiles.WhipTags.ScalesWithAttackSpeed(d.Type)) return Mathf.Max(1, (int)(d.UseAnimation * SummonerWeaponSpeedBonus));
             if (d.CreateTile >= 0) return Mathf.Max(1, (int)(d.UseAnimation * TileSpeed));
             if (d.CreateWall >= 0) return Mathf.Max(1, (int)(d.UseAnimation * WallSpeed));
             bool extra = d.AutoReuse && d.ReuseDelay == 0 && d.UseTime <= d.UseAnimation && d.Shoot > 0 && d.UseStyle == 5;

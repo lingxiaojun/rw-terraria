@@ -47,11 +47,29 @@ namespace RwTerraria.WorldSys
             _game = null; _world = null; _catalog = null; _regions = null; _links = null;
         }
 
+        // 雨世界的 GetAbstractRoom(string) 每比一间房都新建两个小写串，这里每帧都查，改为不分配的比较
+        private static bool HasRoom(World world, string room)
+        {
+            foreach (AbstractRoom r in world.abstractRooms)
+                if (string.Equals(r.name, room, System.StringComparison.OrdinalIgnoreCase)) return true;
+            return room == "OFFSCREEN";
+        }
+
+        // 原版 OverWorld.GetRegion 每比一个区域都新建两个小写字符串，每帧要查的地方用这个
+        internal static bool HasRegion(RainWorldGame game, string region)
+        {
+            Region[] all = game?.overWorld?.regions;
+            if (all == null) return false;
+            foreach (Region r in all)
+                if (string.Equals(r.name, region, System.StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
         internal static string LocationError(RainWorldGame game, string region, string room)
         {
-            if (game?.overWorld?.GetRegion(region) == null) return "regionMissing";
+            if (!HasRegion(game, region)) return "regionMissing";
             if (game.world?.region?.name == region)
-                return game.world.GetAbstractRoom(room) == null || game.world.DisabledMapRooms.Contains(room) ? "roomMissing" : null;
+                return !HasRoom(game.world, room) || game.world.DisabledMapRooms.Contains(room) ? "roomMissing" : null;
             MapCatalog catalog = For(game);
             catalog.Tick();
             MapRegion target = catalog.Region(region);
@@ -66,7 +84,7 @@ namespace RwTerraria.WorldSys
             MapCatalog catalog = For(game);
             if (_regions != null) return _regions;
             catalog.Complete();
-            var hide = new HashSet<string>(ContentDb.Strs(ContentDb.Read("world/worldmap.json"), "hide"));
+            var hide = new HashSet<string>(ContentDb.Strs(ContentDb.Read("worldmap.json"), "hide"));
             _regions = catalog.Regions.FindAll(r => r.Rooms.Count > 0 && !hide.Contains(r.Code));
             return _regions;
         }

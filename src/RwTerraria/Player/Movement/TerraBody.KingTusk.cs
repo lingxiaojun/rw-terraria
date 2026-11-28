@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 王秃鹫鱼叉钩的线，照雨世界 KingTusks：绕墙角的绳总长超过线长时，超出量 × 弹性分给两端——扎墙全给人物，扎生物按质量比（越重越不动）。
+    // 王秃鹫鱼叉钩的线。
     internal sealed partial class TerraBody
     {
         private void SolveTusks(in Controls c)
@@ -19,7 +19,7 @@ namespace RwTerraria.PlayerSys
                 if (p.Ai[0] == 3f && chunk == null) continue;
                 Vector2 player = Mir(_pos + half), anchor = chunk != null ? p.Host.ToTerra(chunk.pos) : p.Center;
                 k.Rope.Update(t, player, anchor);
-                k.Reel(c.Up, c.Down);
+                bool payOut = k.Reel(c.Up, c.Down);
                 float excess = k.Rope.TotalLength - k.Length;
                 if (excess <= 0f) continue;
                 k.Strain();
@@ -31,10 +31,11 @@ namespace RwTerraria.PlayerSys
                     chunk.pos += r;
                     chunk.vel += r;
                 }
-                Vector2 corr = (k.Rope.AConnect - player).normalized * (excess * playerShare * k.Elasticity);
-                Vector2 moved = TerraCollision.TileCollision(_t, _pos, new Vector2(corr.x, _mirrored ? -corr.y : corr.y), W, H, false, false, out _, out _, out _);
-                _pos += moved;
-                _vel = Vector2.ClampMagnitude(_vel + moved, RotMaxSpeed);
+                Vector2 n = (k.Rope.AConnect - player).normalized;
+                if (_mirrored) n.y = -n.y;
+                Vector2 moved = MoveStepped(n * Mathf.Min(excess * playerShare * k.Elasticity, MaxRopePull));
+                RopeVelocity(n, payOut ? -KingTusk.ReelSpeed : Vector2.Dot(moved, n));
+                _vel = Vector2.ClampMagnitude(_vel, RotMaxSpeed);
                 _fallStart = TerraCollision.Cell(_pos.y);
             }
         }

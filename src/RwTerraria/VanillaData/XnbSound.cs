@@ -51,7 +51,7 @@ namespace RwTerraria.VanillaDataSys
             s.Channels = BitConverter.ToUInt16(fmt, 2);
             s.SampleRate = BitConverter.ToInt32(fmt, 4);
             int align = BitConverter.ToUInt16(fmt, 12), bits = BitConverter.ToUInt16(fmt, 14);
-            if (tag == TagExtensible && fmt.Length >= 26) tag = BitConverter.ToUInt16(fmt, 24); // SubFormat GUID 的前两字节即格式号
+            if (tag == TagExtensible && fmt.Length >= 26) tag = BitConverter.ToUInt16(fmt, 24);
             if (s.Channels < 1) throw new InvalidDataException("no channels");
             switch (tag)
             {
@@ -77,7 +77,7 @@ namespace RwTerraria.VanillaDataSys
             for (int i = 0, p = 0; i < o.Length; i++, p += bytes)
                 switch (bytes)
                 {
-                    case 1: o[i] = (d[p] - 128) / 128f; break; // 8 位为无符号
+                    case 1: o[i] = (d[p] - 128) / 128f; break;
                     case 2: o[i] = (short)(d[p] | d[p + 1] << 8) / 32768f; break;
                     case 3: o[i] = (d[p] << 8 | d[p + 1] << 16 | d[p + 2] << 24) / 2147483648f; break;
                     default: o[i] = (d[p] | d[p + 1] << 8 | d[p + 2] << 16 | d[p + 3] << 24) / 2147483648f; break;

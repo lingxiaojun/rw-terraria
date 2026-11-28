@@ -16,14 +16,17 @@ namespace RwTerraria.Core
         /// <summary>0 不显示，1 小地图，2 覆盖地图。</summary>
         internal static int MapStyle = 1;
 
-        /// <summary>隐藏的信息饰品行（InfoIcon 编号）。</summary>
+        internal static bool SmartStack;
+        internal static bool CraftFromNearbyChests = true;
+
+        internal static bool CraftingModern = true;
+
         internal static readonly HashSet<int> HiddenInfo = new HashSet<int>();
 
         internal static string FilePath { get; private set; }
 
         internal static string DefaultPath => Path.Combine(Path.Combine(Application.persistentDataPath, "rwterraria"), "settings.json");
 
-        /// <summary>先恢复默认；path 不存在则保持默认。</summary>
         internal static void Load(string path)
         {
             FilePath = path;
@@ -31,6 +34,9 @@ namespace RwTerraria.Core
             DeveloperEnabled = false;
             DeveloperX = 16f; DeveloperY = 90f;
             MapStyle = 1;
+            SmartStack = false;
+            CraftFromNearbyChests = true;
+            CraftingModern = true;
             HiddenInfo.Clear();
             ResetBindings();
             if (path == null || !File.Exists(path)) return;
@@ -43,9 +49,14 @@ namespace RwTerraria.Core
                 if (root.TryGetValue("developerY", out object dy)) DeveloperY = Convert.ToSingle(dy);
                 if (root.TryGetValue("pauseOnFocusLoss", out object f)) PauseOnFocusLoss = Convert.ToBoolean(f);
                 if (root.TryGetValue("mapStyle", out object ms)) MapStyle = Mathf.Clamp(Convert.ToInt32(ms), 0, 2);
+                if (root.TryGetValue("smartStack", out object ss)) SmartStack = Convert.ToBoolean(ss);
+                if (root.TryGetValue("craftFromNearbyChests", out object cn)) CraftFromNearbyChests = Convert.ToBoolean(cn);
+                if (root.TryGetValue("craftingModern", out object cm)) CraftingModern = Convert.ToBoolean(cm);
                 if (root.TryGetValue("hideInfo", out object hi) && hi is List<object> hidden)
                     foreach (object o in hidden) HiddenInfo.Add(Convert.ToInt32(o));
                 if (root.TryGetValue("bindings", out object b) && b is Dictionary<string, object> binds)
+                {
+                    var saved = new HashSet<TerraAction>();
                     foreach (var kv in binds)
                     {
                         if (!TryParse(kv.Key, out TerraAction action) || !(kv.Value is List<object> list)) continue;
@@ -54,7 +65,10 @@ namespace RwTerraria.Core
                             if (TryParse(Convert.ToString(o), out KeyCode k)) keys.Add(k);
                         if (keys.Count == 0) continue;
                         TerraInput.Bindings[action] = keys.ToArray();
+                        saved.Add(action);
                     }
+                    TerraInput.SettleNew(saved);
+                }
                 Log.Info($"settings loaded from {path}");
             }
             catch (Exception e)
@@ -75,7 +89,7 @@ namespace RwTerraria.Core
             }
             var hide = new List<object>();
             foreach (int i in HiddenInfo) hide.Add(i);
-            var root = new Dictionary<string, object> { ["pauseOnFocusLoss"] = PauseOnFocusLoss, ["mapStyle"] = MapStyle, ["hideInfo"] = hide, ["bindings"] = binds };
+            var root = new Dictionary<string, object> { ["pauseOnFocusLoss"] = PauseOnFocusLoss, ["mapStyle"] = MapStyle, ["smartStack"] = SmartStack, ["craftFromNearbyChests"] = CraftFromNearbyChests, ["craftingModern"] = CraftingModern, ["hideInfo"] = hide, ["bindings"] = binds };
             root["developerEnabled"] = DeveloperEnabled;
             root["developerX"] = DeveloperX; root["developerY"] = DeveloperY;
             try

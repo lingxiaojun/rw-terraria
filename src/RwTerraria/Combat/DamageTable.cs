@@ -4,7 +4,7 @@ using ObjType = AbstractPhysicalObject.AbstractObjectType;
 
 namespace RwTerraria.Combat
 {
-    /// <summary>玩家受到的非生物来源伤害的默认值。</summary>
+    /// <summary>伤害数值：非生物来源、生物攻击与爆炸的默认值和倍率。</summary>
     internal static class DamageTable
     {
         private static Dictionary<ObjType, int> _weapons;
@@ -24,7 +24,6 @@ namespace RwTerraria.Combat
         private static Dictionary<string, object> Balance => ContentDb.Obj(ContentDb.Game, "balance");
 
         internal static int Default => ContentDb.Int(Balance, "unknownDamage", 20);
-        internal static int Explosion => ContentDb.Int(Balance, "explosion", 40);
         internal static int Fall => ContentDb.Int(Balance, "fall", 40);
         internal static int ZapCoil => ContentDb.Int(Balance, "zapCoil", 220);
         internal static float RainPerSecond => ContentDb.Float(Balance, "rainPerSecond", 35f);
@@ -38,14 +37,8 @@ namespace RwTerraria.Combat
             return v < 0f ? Unknown(c.Template.type.value) : UnityEngine.Mathf.Max(1, UnityEngine.Mathf.RoundToInt(v));
         }
 
-        internal static int Explode(PhysicalObject source, Creature attacker, float rwDamage)
-        {
-            float @base;
-            if (attacker is Player p) @base = Items.RwItems.BlastDamage(source) * PlayerSys.PlayerStats.Of(p).RangedDamage;
-            else if (attacker != null) @base = ForCreature(attacker, "explosion") * Items.RwItems.BlastRatio(source);
-            else @base = Explosion;
-            return UnityEngine.Mathf.Max(1, UnityEngine.Mathf.RoundToInt(@base * UnityEngine.Mathf.Clamp01(rwDamage)));
-        }
+        /// <summary>无来源的雨世界伤害（爆炸、通电）折成泰拉伤害。</summary>
+        internal static int FromRw(float rwDamage) => UnityEngine.Mathf.Max(1, UnityEngine.Mathf.RoundToInt(100f * rwDamage));
 
         internal static float Rate(Creature c, string attack)
         {
@@ -53,11 +46,7 @@ namespace RwTerraria.Combat
             Dictionary<string, int> d = h.Damage;
             int v;
             if (d == null || !(d.TryGetValue(attack, out v) || d.TryGetValue("default", out v))) return -1f;
-            RainWorldGame game = c.abstractCreature.world?.game;
-            MonsterDef m = MonsterDefs.Of(c);
-            float grow = MonsterDefs.DamageGrowth(c);
-            float diff = MonsterDefs.DifficultyScale(m, "damage", h.Boss, game);
-            return v * grow * diff;
+            return v * Progression.WorldOptions.Scale("damage", 1f, c.abstractCreature.world?.game);
         }
 
         internal static int ForThrown(Creature thrower, ObjType type)
@@ -71,16 +60,8 @@ namespace RwTerraria.Combat
 
         internal static int Unknown(string source)
         {
-            if (Reported.Add(source)) Log.Warn($"DamageTable: no entry for '{source}', using default {Default} (scaled)");
-            return Scaled(Default);
-        }
-
-        internal static int Scaled(int baseDamage)
-        {
-            RainWorldGame game = Progression.Stages.CurrentGame;
-            int grow = Progression.Stages.GrowthStep(Progression.Stages.Tier(game)) - Progression.Stages.GrowthStep(1);
-            float s = (1f + Progression.Stages.GrowthDefault("damage") * grow) * Progression.WorldOptions.Scale("damage", 1f, game);
-            return UnityEngine.Mathf.Max(1, UnityEngine.Mathf.RoundToInt(baseDamage * s));
+            if (Reported.Add(source)) Log.Warn($"DamageTable: no entry for '{source}', using default {Default} (scaled by difficulty)");
+            return UnityEngine.Mathf.Max(1, UnityEngine.Mathf.RoundToInt(Default * Progression.WorldOptions.Scale("damage", 1f)));
         }
     }
 }

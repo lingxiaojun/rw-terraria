@@ -1,12 +1,11 @@
-using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace RwTerraria.Bosses
 {
-    // 非生物 Boss 的受击替身：一只不更新、不绘制、不碰撞的生物，每 tick 摆到要打的位置。
+    // 非生物 Boss 的受击替身：一只隐形生物，每 tick 摆到要打的位置。
     internal static class BossProxy
     {
-        private static readonly ConditionalWeakTable<Creature, object> All = new ConditionalWeakTable<Creature, object>();
+        private static readonly GameTable<Creature, object> All = new GameTable<Creature, object>();
         private static bool _spawning;
 
         internal static bool Is(Creature c) => c != null && All.TryGetValue(c, out _);
@@ -24,13 +23,24 @@ namespace RwTerraria.Bosses
             }
             finally { _spawning = false; }
             if (c == null) return null;
-            All.Add(c, null);
+            Hide(c);
             c.abstractCreature.saveCreature = false;
-            foreach (var layer in room.physicalObjects) layer.Remove(c);
-            if (c.graphicsModule != null) { room.drawableObjects.Remove(c.graphicsModule); c.graphicsModule = null; }
             foreach (BodyChunk ch in c.bodyChunks) ch.rad = radius;
             Place(c, pos, pos);
             return c;
+        }
+
+        internal static void Hide(Creature c)
+        {
+            if (Is(c) || c.room == null) return;
+            All.Add(c, null);
+            foreach (var layer in c.room.physicalObjects) layer.Remove(c);
+            if (c.graphicsModule == null) return;
+            foreach (RoomCamera cam in c.room.game.cameras)
+                foreach (RoomCamera.SpriteLeaser sl in cam.spriteLeasers)
+                    if (sl.drawableObject == c.graphicsModule) sl.CleanSpritesAndRemove();
+            c.room.drawableObjects.Remove(c.graphicsModule);
+            c.graphicsModule = null;
         }
 
         internal static void Place(Creature c, Vector2 a, Vector2 b)
@@ -43,7 +53,6 @@ namespace RwTerraria.Bosses
             }
         }
 
-        // 挂 TubeWorm 钩：代打用 TubeWorm 做身体，拦住它的更新与绘制。会话内挂，随会话摘。
         internal static void Enable()
         {
             On.TubeWorm.Update += (orig, self, eu) =>
@@ -55,6 +64,21 @@ namespace RwTerraria.Bosses
             {
                 if (_spawning || Is(self)) return;
                 orig(self);
+            };
+            // 爆炸只扫 physicalObjects，结算时把交战中的替身临时放回去
+            On.Explosion.Update += (orig, self, eu) =>
+            {
+                Room room = self.room;
+                var added = new System.Collections.Generic.List<Creature>();
+                if (room != null)
+                    foreach (AbstractCreature ac in room.abstractRoom.creatures)
+                        if (ac.realizedCreature is Creature c && Is(c) && BossDirector.Fighting(c) && c.room == room)
+                        {
+                            room.physicalObjects[c.collisionLayer].Add(c);
+                            added.Add(c);
+                        }
+                try { orig(self, eu); }
+                finally { foreach (Creature c in added) room.physicalObjects[c.collisionLayer].Remove(c); }
             };
         }
     }

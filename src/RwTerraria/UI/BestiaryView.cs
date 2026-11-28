@@ -10,18 +10,16 @@ using Entry = RwTerraria.Creatures.Bestiary.Entry;
 
 namespace RwTerraria.UI
 {
-    // 图鉴：物品栏旁的图鉴按钮打开，物品栏键或“返回”关闭并回到物品栏。
-    // 怪的图：泰拉怪播放帧图；雨世界生物有 base/monsters/<怪 id>/bestiary.png 帧条（横排 StripFrames 帧，AutoTest.BestiaryRecorder 录制）时播放，否则用雨世界生物图标。
+    // 图鉴页：泰拉式怪播帧动画，雨世界生物用图标。
     internal sealed class BestiaryView : HUD.HudPart
     {
-        internal const int StripFrames = 24;
         private const float Slot = 72f, InfoW = 230f, PortraitW = 193f, PortraitH = 112f;
         private static readonly Color Border = new Color32(89, 116, 213, 255);
         private static readonly Color InfoBack = new Color32(73, 94, 171, 255);
         private static readonly Color LineBack = new Color(63f / 255f * 0.7f, 82f / 255f * 0.7f, 151f / 255f * 0.7f, 0.7f);
         private static readonly Color StatBack = new Color32(43, 56, 101, 255);
         private static readonly Color Gold = new Color(1f, 231f / 255f, 69f / 255f);
-        private static readonly HashSet<TerraAction> Block = new HashSet<TerraAction>
+        internal static readonly HashSet<TerraAction> Block = new HashSet<TerraAction>
         {
             TerraAction.Left, TerraAction.Right, TerraAction.Up, TerraAction.Down, TerraAction.Jump, TerraAction.UseItem, TerraAction.Interact,
             TerraAction.Grapple, TerraAction.SmartCursor, TerraAction.SmartSelect, TerraAction.Map,
@@ -55,7 +53,9 @@ namespace RwTerraria.UI
         private static bool ButtonShown(Player p) =>
             PlayerInventory.For(p).Open && !p.dead && !FullMap.IsOpen && p.room != null && !p.room.game.GamePaused;
 
-        private static Rect ButtonRect => new Rect(498f, 278f + ((TerraHud.ShopOpen?.Invoke() ?? false) ? 168f : 0f), 30f, 30f);
+        private static Rect ButtonRect => new Rect(498f + (TerraHud.ChestOrShopOpen ? 5f : 0f), 278f + (TerraHud.ChestOrShopOpen ? 168f : 0f) + (TerraHud.Renaming ? 24f : 0f), 30f, 30f);
+
+        internal static bool ButtonHovered;
 
         internal static void Tick(Player p)
         {
@@ -75,18 +75,26 @@ namespace RwTerraria.UI
             if (TerraInput.PressedRaw(TerraAction.UseItem)) v._click = true;
         }
 
+        internal static bool OpenAt(string monster)
+        {
+            BestiaryView v = Current;
+            Entry e = Bestiary.All.Find(x => x.Monster == monster);
+            if (v == null || e == null) return false;
+            v._selected = e;
+            v.Show(true);
+            return true;
+        }
+
         private void Show(bool on)
         {
             if (on == _open) return;
             _open = on;
-            TerraInput.Blocked = on ? Block : null;
             if (on) TerraHud.Current?.CloseInventory(true);
             else TerraHud.Current?.OpenInventory(true);
             _click = false;
             _buttonHover = false;
             _lastHover = null;
             Audio.TerraSound.PlayUi(on ? Audio.TerraSoundID.MenuTick : Audio.TerraSoundID.MenuClose);
-            AutoTest.Runner.Trace("bestiary " + (on ? "open" : "closed"));
         }
 
 
@@ -98,30 +106,21 @@ namespace RwTerraria.UI
             _ui.Begin();
             if (_open && _player.room != null)
             {
+                ButtonHovered = false;
                 DrawBook(m);
-                string h = _open ? _ui.Hover : null;
+                string h = _ui.Hover;
                 if (h != _lastHover && h != null && h != "bar") Audio.TerraSound.PlayUi(Audio.TerraSoundID.MenuTick);
                 _lastHover = h;
             }
             else
             {
+                _panel.Hide();
                 bool was = _buttonHover;
-                _buttonHover = ButtonShown(_player) && ButtonRect.Contains(m);
+                _buttonHover = ButtonHovered = ButtonShown(_player) && ButtonRect.Contains(m);
                 if (_buttonHover && !was) Audio.TerraSound.PlayUi(Audio.TerraSoundID.MenuTick);
-                if (ButtonShown(_player)) DrawButton();
+                if (ButtonShown(_player)) Ui.FramedButton(_ui.Sprite("button"), "Images/UI/Bestiary", ButtonRect, _buttonHover);
             }
             _ui.End();
-        }
-
-        private void DrawButton()
-        {
-            const string tex = "Images/UI/Bestiary";
-            Vector2 size = Textures.Size(tex);
-            int fw = (int)size.x / 2;
-            Rect r = ButtonRect;
-            FSprite s = _ui.Sprite("button");
-            FAtlasElement e = Textures.Part(tex, _buttonHover ? fw : 0, 0, fw - 2, (int)size.y - 2);
-            Ui.Stretch(s, e, Mathf.Round(r.center.x - (fw - 2) / 2f), Mathf.Round(r.center.y - (size.y - 2f) / 2f), fw - 2, size.y - 2f, Color.white);
         }
 
         private void DrawBook(Vector2 m)
@@ -228,9 +227,9 @@ namespace RwTerraria.UI
             if (_selected == null) return;
             Entry e = _selected;
             bool known = Bestiary.Unlocked(e);
-            MonsterDef def = MonsterDefs.Get(e.Monster, e.Region, e.Stage > 0 ? e.Stage : 0);
+            MonsterDef def = MonsterDefs.Get(e.Monster, e.Region);
             RainWorldGame game = _player.room.game;
-            bool expert = Progression.WorldOptions.Of(game).Difficulty != Progression.Difficulty.Classic;
+            bool expert = Progression.WorldOptions.Of(game) != Progression.Difficulty.Classic;
 
             if (r.Contains(m)) _scroll -= Mathf.RoundToInt(Input.mouseScrollDelta.y * 20f);
             float top = r.y + 12f, bottom = r.yMax - 8f, x = r.x + 12f, w = r.width - 24f;
@@ -251,7 +250,7 @@ namespace RwTerraria.UI
                     y = Separator("sep2", x, y, w, top, bottom);
                     y = Flavor(flavor, x, y, w, top, bottom);
                 }
-                List<KeyValuePair<int, string>> drops = Drops(def, expert);
+                List<KeyValuePair<int, string>> drops = Drops(def, expert, Progression.WorldOptions.Of(game) == Progression.Difficulty.Master);
                 if (drops.Count > 0) y = Separator("sep3", x, y, w, top, bottom);
                 for (int i = 0; i < drops.Count; i++, y += 36f)
                 {
@@ -267,7 +266,7 @@ namespace RwTerraria.UI
                     {
                         ItemDef d = ItemDef.Get(drops[i].Key);
                         tip = UiStrings.Name(new ItemStack(drops[i].Key));
-                        tipColor = d != null ? UiStrings.RareColor(d.Rare) : Color.white;
+                        tipColor = d != null ? UiStrings.RareColor(d.ShownRare) : Color.white;
                     }
                 }
             }
@@ -286,12 +285,10 @@ namespace RwTerraria.UI
         private float Stats(MonsterDef def, Entry e, float x, float y, float w, float top, float bottom, RainWorldGame game)
         {
             if (!Visible(y, 109f, top, bottom)) return y + 113f;
-            bool boss = false;
-            foreach (Bosses.BossDef bd in Bosses.BossDirector.Defs) if (bd.Monster == e.Monster) boss = true;
-            int life = Mathf.Max(1, Mathf.RoundToInt(def.Stats.Life * MonsterDefs.DifficultyScale(def, "life", boss, game)));
+            int life = Mathf.Max(1, Mathf.RoundToInt(def.Stats.Life * Progression.WorldOptions.Scale("life", 1f, game)));
             int dmg = 0;
             foreach (int v in def.Damage.Values) dmg = Mathf.Max(dmg, v);
-            dmg = Mathf.RoundToInt(dmg * MonsterDefs.DifficultyScale(def, "damage", boss, game));
+            dmg = Mathf.RoundToInt(dmg * Progression.WorldOptions.Scale("damage", 1f, game));
             float kb = def.Stats.KnockBackResist;
             string kbText = TerraLang.Get(kb > 0.8f ? "BestiaryInfo.KnockbackHigh" : kb > 0.4f ? "BestiaryInfo.KnockbackMedium" : kb > 0f ? "BestiaryInfo.KnockbackLow" : "BestiaryInfo.KnockbackNone");
             Stat("hp", "Images/UI/Bestiary/Stat_HP", x + 3f, y, life.ToString(), 1f);
@@ -329,28 +326,18 @@ namespace RwTerraria.UI
             return y + h + 4f;
         }
 
-        // 每件一行，“(数量) 概率”；概率按世界难度，宝藏袋难度下只列袋
-        private static List<KeyValuePair<int, string>> Drops(MonsterDef def, bool expert)
+        private static List<KeyValuePair<int, string>> Drops(MonsterDef def, bool expert, bool master)
         {
             var list = new List<KeyValuePair<int, string>>();
             DropEntry d = def.Drops;
             if (d == null) return list;
+            if (master && d.Relic > 0) list.Add(new KeyValuePair<int, string>(d.Relic, "100%"));
             if (expert && d.Bag > 0) { list.Add(new KeyValuePair<int, string>(d.Bag, "100%")); return list; }
             foreach (DropRule r in d.Rules)
             {
                 float chance = expert ? r.ExpertChance : r.Chance;
                 string stack = r.Min != r.Max ? $"({r.Min}-{r.Max}) " : r.Min > 1 ? $"({r.Min}) " : "";
-                if (r.OneOf != null)
-                {
-                    int pick = expert ? r.ExpertPick : r.Pick;
-                    foreach (int item in r.OneOf) list.Add(new KeyValuePair<int, string>(item, stack + Percent(chance * Mathf.Min(pick, r.OneOf.Length) / r.OneOf.Length, chance < 0.001f ? 4 : 2)));
-                }
-                else if (r.Item > 0)
-                {
-                    float c = r.Alt > 0 ? chance / 2f : chance;
-                    list.Add(new KeyValuePair<int, string>(r.Item, stack + Percent(c, c < 0.001f ? 4 : 2)));
-                    if (r.Alt > 0) list.Add(new KeyValuePair<int, string>(r.Alt, stack + Percent(c, c < 0.001f ? 4 : 2)));
-                }
+                if (r.Item > 0) list.Add(new KeyValuePair<int, string>(r.Item, stack + Percent(chance, chance < 0.001f ? 4 : 2)));
             }
             return list;
         }
@@ -389,53 +376,17 @@ namespace RwTerraria.UI
             return Backgrounds[region] = e;
         }
 
-        // animate 为假时停在第 0 帧；portrait 时可放大到 2 倍
         private void Creature(string id, Entry e, Rect box, bool animate, bool portrait)
         {
-            MonsterBody body = MonsterDefs.Get(e.Monster, e.Region, e.Stage > 0 ? e.Stage : 0)?.Body;
+            MonsterBody body = MonsterDefs.Get(e.Monster, e.Region)?.Body;
             FSprite main = _ui.Sprite(id), tint = _ui.Sprite(id + "Tint");
             tint.isVisible = false;
-            using (MonsterSprites.Use(e.Monster))
-            {
-                if (body?.Terra != null) { TerraFrames(main, tint, body.Terra, box, animate, portrait); return; }
-                if (Strip(main, e.Monster, box, animate)) return;
-                CreatureIcon.Symbol(main, e.Monster, body, box, portrait ? 2f : 1.5f);
-            }
+            if (body?.Terra != null) { TerraFrames(main, tint, body.Terra, box, animate, portrait); return; }
+            CreatureIcon.Symbol(main, e.Monster, body, box, portrait ? 2f : 1.5f);
         }
 
         private void TerraFrames(FSprite main, FSprite tint, TerraSpec s, Rect box, bool animate, bool portrait) =>
             CreatureIcon.Terra(main, tint, s, box, animate ? (int)(_time * 8f) % s.Frames : 0, (portrait ? 2f : 1f) * s.Scale);
-
-        private static readonly Dictionary<string, FAtlasElement> Strips = new Dictionary<string, FAtlasElement>();
-
-        internal static void Forget(string monster)
-        {
-            if (Strips.TryGetValue(monster, out FAtlasElement e) && e != null) Futile.atlasManager.UnloadAtlas(e.atlas.name);
-            Strips.Remove(monster);
-        }
-
-        private bool Strip(FSprite s, string monster, Rect box, bool animate)
-        {
-            if (!Strips.TryGetValue(monster, out FAtlasElement whole))
-            {
-                string path = ContentDb.PathOf(Bestiary.StripPath(monster));
-                if (File.Exists(path))
-                {
-                    var tex = new Texture2D(1, 1, TextureFormat.ARGB32, false) { filterMode = FilterMode.Point };
-                    tex.LoadImage(File.ReadAllBytes(path));
-                    whole = Futile.atlasManager.LoadAtlasFromTexture("rwterraria_bestiary_strip_" + monster, tex, false).elements[0];
-                }
-                Strips[monster] = whole;
-            }
-            if (whole == null) return false;
-            Vector2 size = whole.atlas.textureSize;
-            int fw = Mathf.Max(1, (int)size.x / StripFrames), fh = (int)size.y;
-            int f = animate ? (int)(_time * 20f) % StripFrames : 0;
-            FAtlasElement el = whole.atlas.CreateUnnamedElement(f * fw, 0, fw, fh);
-            CreatureIcon.Fit(s, el, new Vector2(fw, fh), box, 1f, Color.white);
-            return true;
-        }
-
 
         private void ItemIcon(string id, int type, Vector2 center)
         {
@@ -494,7 +445,6 @@ namespace RwTerraria.UI
         public override void ClearSprites()
         {
             TerraHud.Captures.Remove(Capturing);
-            if (_open) TerraInput.Blocked = null;
             if (Current == this) Current = null;
             _root.RemoveFromContainer();
         }

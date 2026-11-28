@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>空间（y 向下）的几何工具。</summary>
+    /// <summary>泰拉坐标（y 向下）的几何工具。</summary>
     internal static class Geom
     {
         internal static Vector2 Dir(float angle) => new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
@@ -35,63 +35,43 @@ namespace RwTerraria.Projectiles
             return (t - from) / (to - from);
         }
 
-        internal static float Remap(float v, float fromMin, float fromMax, float toMin, float toMax, bool clamped = true) =>
-            Mathf.LerpUnclamped(toMin, toMax, LerpValue(fromMin, fromMax, v, clamped));
-
         internal static Vector2 ClosestPointInRect(Rect r, Vector2 p) => new Vector2(Mathf.Clamp(p.x, r.xMin, r.xMax), Mathf.Clamp(p.y, r.yMin, r.yMax));
 
-        internal static Vector2 RandomInRect(Rect r) => new Vector2(r.xMin + Random.value * r.width, r.yMin + Random.value * r.height);
-
-        internal static Vector2 RandomCircular(float rx, float ry)
-        {
-            float a = Random.value * Mathf.PI * 2f, r = Mathf.Sqrt(Random.value);
-            return new Vector2(Mathf.Cos(a) * rx * r, Mathf.Sin(a) * ry * r);
-        }
-
-        internal static float RandDir() => Random.value * 2f - 1f;
-
-        internal static bool FitsInCone(Vector2 p, Vector2 center, float length, float rotation, float maxAngle)
-        {
-            Vector2 d = p - center;
-            float a = Angle(Rotate(d, -rotation));
-            return a >= -maxAngle && a <= maxAngle && d.magnitude < length;
-        }
-
-        internal static bool ConeAccurate(Rect r, Vector2 center, float length, float rotation, float maxAngle) =>
-            FitsInCone(ClosestPointInRect(r, center + Dir(rotation) * length), center, length, rotation, maxAngle)
-            || FitsInCone(new Vector2(r.xMin, r.yMin), center, length, rotation, maxAngle)
-            || FitsInCone(new Vector2(r.xMax, r.yMin), center, length, rotation, maxAngle)
-            || FitsInCone(new Vector2(r.xMin, r.yMax), center, length, rotation, maxAngle)
-            || FitsInCone(new Vector2(r.xMax, r.yMax), center, length, rotation, maxAngle);
-
+        // 线段不穿过矩形时，最近点对必落在线段端点或矩形角上
         internal static bool LineHits(Rect r, Vector2 a, Vector2 b, float width)
+        {
+            if (Crosses(r, a, b)) return true;
+            float half = width * 0.5f;
+            float d = Mathf.Min(Mathf.Min((ClosestPointInRect(r, a) - a).sqrMagnitude, (ClosestPointInRect(r, b) - b).sqrMagnitude),
+                Mathf.Min(Mathf.Min(SegmentDist2(a, b, r.min), SegmentDist2(a, b, r.max)),
+                    Mathf.Min(SegmentDist2(a, b, new Vector2(r.xMin, r.yMax)), SegmentDist2(a, b, new Vector2(r.xMax, r.yMin)))));
+            return d <= half * half;
+        }
+
+        private static bool Crosses(Rect r, Vector2 a, Vector2 b)
+        {
+            float t0 = 0f, t1 = 1f;
+            for (int i = 0; i < 2; i++)
+            {
+                float d = b[i] - a[i], lo = r.min[i], hi = r.max[i];
+                if (Mathf.Abs(d) < 1e-6f)
+                {
+                    if (a[i] < lo || a[i] > hi) return false;
+                    continue;
+                }
+                float u = (lo - a[i]) / d, v = (hi - a[i]) / d;
+                t0 = Mathf.Max(t0, Mathf.Min(u, v));
+                t1 = Mathf.Min(t1, Mathf.Max(u, v));
+                if (t0 > t1) return false;
+            }
+            return true;
+        }
+
+        private static float SegmentDist2(Vector2 a, Vector2 b, Vector2 p)
         {
             Vector2 ab = b - a;
             float len2 = ab.sqrMagnitude;
-            float half = width * 0.5f;
-            Vector2 c = r.center;
-            float t = len2 < 1e-6f ? 0f : Mathf.Clamp01(Vector2.Dot(c - a, ab) / len2);
-            for (int i = 0; i < 4; i++)
-            {
-                Vector2 p = a + ab * t;
-                Vector2 q = ClosestPointInRect(r, p);
-                t = len2 < 1e-6f ? 0f : Mathf.Clamp01(Vector2.Dot(q - a, ab) / len2);
-            }
-            Vector2 near = a + ab * t;
-            return (ClosestPointInRect(r, near) - near).sqrMagnitude <= half * half;
-        }
-
-        internal static float LineRectDistance(Rect r, Vector2 a, Vector2 b)
-        {
-            if (r.Contains(a) || r.Contains(b)) return 0f;
-            float m = float.MaxValue;
-            foreach (Vector2 corner in new[] { new Vector2(r.xMin, r.yMin), new Vector2(r.xMax, r.yMin), new Vector2(r.xMin, r.yMax), new Vector2(r.xMax, r.yMax) })
-            {
-                Vector2 ab = b - a;
-                float t = ab.sqrMagnitude < 1e-6f ? 0f : Mathf.Clamp01(Vector2.Dot(corner - a, ab) / ab.sqrMagnitude);
-                m = Mathf.Min(m, Vector2.Distance(corner, a + ab * t));
-            }
-            return m;
+            return ((len2 < 1e-6f ? a : a + ab * Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2)) - p).sqrMagnitude;
         }
 
         internal static Rect Centered(Vector2 c, Vector2 size) => new Rect(c - size * 0.5f, size);

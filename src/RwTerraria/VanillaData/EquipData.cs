@@ -5,7 +5,7 @@ using RwTerraria.Core;
 
 namespace RwTerraria.VanillaDataSys
 {
-    /// <summary>泰拉装备、套装、增益的效果表，由导出器在空白玩家上执行泰拉代码比对字段得到。</summary>
+    /// <summary>泰拉装备、套装、增益的效果表，导出器在空白玩家上执行泰拉代码比对字段得到。</summary>
     internal static class EquipData
     {
         internal enum OpKind : byte { Set, Add, Mul, ArrayOn, ArrayOff, AddBuff }
@@ -20,7 +20,6 @@ namespace RwTerraria.VanillaDataSys
 
         internal sealed class EquipDef
         {
-            /// <summary>穿在任何栏位都生效（含防御、lifeRegen）。</summary>
             internal Op[] Armor;
             internal Op[] Func;
         }
@@ -29,7 +28,7 @@ namespace RwTerraria.VanillaDataSys
         {
             internal int Type;
             internal string Key;
-            internal bool Debuff, MeleeBuff, VanityPet, LightPet, IsWellFed, IsFedState, TimeLeftDoesNotDecrease, ExtendedByDifficulty, NoTimeDisplay;
+            internal bool Debuff, MeleeBuff, VanityPet, LightPet, IsWellFed, IsFedState, TimeLeftDoesNotDecrease, ExtendedByDifficulty, NoTimeDisplay, NoSave;
             /// <summary>大于 0 时重复添加按时间累加到此上限。</summary>
             internal int AddCap;
             internal Op[] Effects;
@@ -66,13 +65,19 @@ namespace RwTerraria.VanillaDataSys
             return _defaults.TryGetValue(field, out float v) ? v : 0f;
         }
 
-        private static readonly Wing Centiwing = new Wing { FlyTime = 110, Speed = 7.5f, Accel = 1.5f, HoverSpeed = -1f, HoverAccel = 1f };
-        private static readonly Wing Miros = new Wing { FlyTime = 180, Speed = 6.5f, Accel = 1.5f, Hover = true, HoverSpeed = 12f, HoverAccel = 12f };
+        private static readonly Dictionary<int, Wing> ModWings = new Dictionary<int, Wing>();
 
         internal static Wing WingStats(int slot)
         {
-            if (slot == Items.RwItems.CentiwingWings) return Centiwing;
-            if (slot == Items.RwItems.MirosWings) return Miros;
+            if (slot >= Items.RwItems.FirstId)
+            {
+                if (ModWings.TryGetValue(slot, out Wing known)) return known;
+                Dictionary<string, object> w = null;
+                foreach (object e in Items.RwItems.Entries.Values)
+                    if (Core.ContentDb.Int(e as Dictionary<string, object>, "id", 0) == slot) w = Core.ContentDb.Obj(e as Dictionary<string, object>, "wing");
+                return ModWings[slot] = w == null ? default : new Wing { FlyTime = Core.ContentDb.Int(w, "flyTime", 0), Speed = Core.ContentDb.Float(w, "speed", 0f), Accel = Core.ContentDb.Float(w, "accel", 1f),
+                    Hover = Core.ContentDb.Bool(w, "hover"), HoverSpeed = Core.ContentDb.Float(w, "hoverSpeed", -1f), HoverAccel = Core.ContentDb.Float(w, "hoverAccel", 1f) };
+            }
             Load();
             return slot > 0 && slot < _wings.Length ? _wings[slot] : default;
         }
@@ -119,6 +124,7 @@ namespace RwTerraria.VanillaDataSys
                         TimeLeftDoesNotDecrease = VanillaData.Bool(b, "TimeLeftDoesNotDecrease"),
                         ExtendedByDifficulty = VanillaData.Bool(b, "BuffTimeIsExtendedWithGameDifficulty"),
                         NoTimeDisplay = VanillaData.Bool(b, "buffNoTimeDisplay"),
+                        NoSave = VanillaData.Bool(b, "buffNoSave"),
                         AddCap = VanillaData.Int(b, "addCap"),
                         Effects = Ops(b, "effects"),
                     };
@@ -126,8 +132,17 @@ namespace RwTerraria.VanillaDataSys
             Dictionary<string, object> df = VanillaData.Dict("fieldDefaults");
             if (df != null)
                 foreach (KeyValuePair<string, object> kv in df) _defaults[kv.Key] = Convert.ToSingle(kv.Value, CultureInfo.InvariantCulture);
-            // 原创增益：断节杖的召唤增益照星尘龙（188），名字与图标见 BuffDisplay
-            _buffs[Items.RwItems.CentiwingStaff] = new BuffDef { Type = Items.RwItems.CentiwingStaff, NoTimeDisplay = true };
+            foreach (int b in new[] { Items.RwItems.CentiwingStaff, Items.RwItems.SpiderSwarmStaff })
+                _buffs[b] = new BuffDef { Type = b, NoTimeDisplay = true };
+            _buffs[Items.RwItems.MushroomBrew] = new BuffDef { Type = Items.RwItems.MushroomBrew, Effects = new[] {
+                new Op { Field = "moveSpeed", Kind = OpKind.Add, Value = 0.5f }, new Op { Field = "meleeSpeed", Kind = OpKind.Add, Value = 0.2f } } };
+            _buffs[Items.RwItems.WormGrassWard] = new BuffDef { Type = Items.RwItems.WormGrassWard };
+            _buffs[PlayerSys.EchoPowers.Stance] = new BuffDef { Type = PlayerSys.EchoPowers.Stance, NoSave = true };
+            _buffs[PlayerSys.EchoPowers.Transcendent] = new BuffDef { Type = PlayerSys.EchoPowers.Transcendent, NoSave = true, NoTimeDisplay = true };
+            _buffs[PlayerSys.EchoPowers.StillTime] = new BuffDef { Type = PlayerSys.EchoPowers.StillTime, NoSave = true };
+            _buffs[PlayerSys.EchoPowers.Linger] = new BuffDef { Type = PlayerSys.EchoPowers.Linger, NoSave = true, NoTimeDisplay = true };
+            foreach (int b in new[] { PlayerSys.EchoPowers.StanceCooldown, PlayerSys.EchoPowers.BlinkCooldown, PlayerSys.EchoPowers.OfferCooldown, PlayerSys.EchoPowers.StillCooldown })
+                _buffs[b] = new BuffDef { Type = b, Debuff = true, NoSave = true };
             List<object> wl = VanillaData.List("wings");
             if (wl != null)
             {
@@ -190,7 +205,18 @@ namespace RwTerraria.VanillaDataSys
         internal static List<ArmorSet> Containing(int item)
         {
             Load();
-            return item > 0 && _containing.TryGetValue(item, out List<ArmorSet> l) ? l : null;
+            return item > 0 && _containing.TryGetValue(Items.CentiItems.SetPart(item), out List<ArmorSet> l) ? l : null;
+        }
+
+        internal static void Add(ArmorSet s)
+        {
+            Load();
+            foreach (int part in new[] { s.Head, s.Body, s.Legs })
+            {
+                if (part == 0) continue;
+                if (!_containing.TryGetValue(part, out List<ArmorSet> l)) _containing[part] = l = new List<ArmorSet>();
+                if (!l.Exists(x => x.TextKey == s.TextKey)) l.Add(s);
+            }
         }
 
         internal static ArmorSet Complete(int head, int body, int legs)
@@ -208,7 +234,8 @@ namespace RwTerraria.VanillaDataSys
         internal int Needed => (Head != 0 ? 1 : 0) + (Body != 0 ? 1 : 0) + (Legs != 0 ? 1 : 0);
 
         internal int Found(int head, int body, int legs) =>
-            (Head != 0 && head == Head ? 1 : 0) + (Body != 0 && body == Body ? 1 : 0) + (Legs != 0 && legs == Legs ? 1 : 0);
+            (Head != 0 && Items.CentiItems.SetPart(head) == Head ? 1 : 0) + (Body != 0 && Items.CentiItems.SetPart(body) == Body ? 1 : 0)
+            + (Legs != 0 && Items.CentiItems.SetPart(legs) == Legs ? 1 : 0);
 
         private static void Load()
         {

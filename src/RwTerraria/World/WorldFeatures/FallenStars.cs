@@ -1,14 +1,14 @@
 using System.Collections.Generic;
 using RwTerraria.Core;
 using RwTerraria.Items;
+using RwTerraria.PlayerSys;
 using RwTerraria.Progression;
 using RwTerraria.Projectiles;
 using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    // 坠落之星：区域配置 starfall 的区域入夜后，在玩家所在房间从顶上开天的列落下；冬眠结算时地上的全部消失。
-    // 入夜只看全局时刻（周期结束后过黄昏，同 Phenomena.Night），不要求房间带 DayNight 效果：雨世界高墙的房间都没有该效果。
+    // 坠落之星：入夜后（只看全局时刻，有的房间没有 DayNight 效果）在玩家所在的有雨房间落下，冬眠结算时消失。
     internal static class FallenStars
     {
         internal const int StarProj = 12, Item = 75, Damage = 1000;
@@ -31,9 +31,18 @@ namespace RwTerraria.WorldSys
 
         internal static int Rate(Room room)
         {
-            string region = room?.world?.region?.name;
-            return region == null ? 0 : ContentDb.Int(Stages.Region(region), "starfall", 0);
+            if (room?.world?.region == null || !Rains(room)) return 0;
+            return ContentDb.Int(ContentDb.Game, "starfall", 0);
         }
+
+        private static bool Rains(Room room)
+        {
+            RoomRain.DangerType t = room.roomSettings.DangerType;
+            return room.roomRain?.rainReach != null && t != RoomRain.DangerType.None && t != RoomRain.DangerType.Flood;
+        }
+
+        private static int Reach(Room room, float x) =>
+            room.roomRain.rainReach[Mathf.Clamp(room.GetTilePosition(new Vector2(x * TerraScale.Px, 0f)).x, 0, room.TileWidth - 1)];
 
         private static void Tick(Player p)
         {
@@ -64,13 +73,12 @@ namespace RwTerraria.WorldSys
             float px = p.mainBodyChunk.pos.x / TerraScale.Px;
             for (int tries = 0; tries < 8; tries++)
             {
-                float x = Random.Range(0, 15) == 0 ? px + Random.Range(-640f, 640f) : Random.Range(16f, g.Width * 16f - 16f);
-                int sx = Mathf.FloorToInt(x / 16f);
-                if (sx < 1 || sx >= g.Width - 1 || g.Solid(sx, g.Height - 1) || g.Solid(sx, g.Height - 2)) continue;
+                float x = Random.Range(0, 15) == 0 ? px + Random.Range(-640f, 640f) : Random.Range(1f, g.Width - 1f) * TerraTiles.Tile;
+                int sx = Mathf.FloorToInt(x / TerraTiles.Tile);
+                if (sx < 1 || sx >= g.Width - 1 || g.Solid(sx, g.Height - 1) || g.Solid(sx, g.Height - 2) || Reach(p.room, x) >= p.room.TileHeight - 1) continue;
                 float vx = Random.Range(-100, 101), vy = Random.Range(0, 200) + 100;
                 Vector2 v = new Vector2(vx, vy) * (12f / Mathf.Sqrt(vx * vx + vy * vy));
-                Proj s = ProjectileHost.For(p).Spawn(StarProj, new Vector2(x, 10f), v, Damage, 10f, 0, null);
-                if (s != null) AutoTest.Runner.Trace($"star falls in {p.room.abstractRoom.name} at x {x:0}");
+                Proj s = ProjectileHost.For(p).Spawn(StarProj, new Vector2(x, 10f), v, Damage, 10f, null);
                 return s;
             }
             return null;
@@ -88,17 +96,16 @@ namespace RwTerraria.WorldSys
         }
     }
 
-    /// <summary>伤害 &gt; 500 的落星（天上落下的）掉坠落之星；星星炮的不掉。</summary>
+    /// <summary>伤害 &gt; 500 的是天上落下的星，星星炮的不掉。</summary>
     [ProjTypes(FallenStars.StarProj)]
     internal sealed class FallenStarDrop : ProjType
     {
         internal override bool OnKill(Proj p)
         {
             FineGrid g = FineGrid.For(p.Room);
-            if (p.Damage > 500 && g != null && p.Center.x >= 0f && p.Center.y >= 0f && p.Center.x < g.Width * 16f && p.Center.y < g.Height * 16f)
+            if (p.Damage > 500 && g != null && p.Center.x >= 0f && p.Center.y >= 0f && p.Center.x < g.Width * TerraTiles.Tile && p.Center.y < g.Height * TerraTiles.Tile)
             {
                 WorldItem.Spawn(p.Room, p.Center, FallenStars.Item, 1);
-                AutoTest.Runner.Trace($"fallen star lands at ({p.Center.x:0},{p.Center.y:0})");
             }
             return false;
         }

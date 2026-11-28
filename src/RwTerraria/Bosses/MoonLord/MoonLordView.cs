@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using RwTerraria.Creatures;
 using RwTerraria.WorldSys;
@@ -7,21 +5,15 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.MoonLord
 {
-    /// 月亮领主的画面（每房间一个）：画心脏、双手、头与真眼的各部件，并管全屏渐白与死亡演出的爆炸。
+    /// <summary>月亮领主的画面：各部件经 PhantomLayer 合成为半透明幻影。</summary>
     internal sealed class MoonLordView : CosmeticSprite
     {
-        private const int Pool = 96;
-        private static readonly ConditionalWeakTable<Room, MoonLordView> InRoom = new ConditionalWeakTable<Room, MoonLordView>();
+        private const int Pool = 320, Strips = 6, White = Pool, Image = Pool + 1;
+        private const float Phantom = 0.62f;
+        private static readonly GameTable<Room, MoonLordView> InRoom = new GameTable<Room, MoonLordView>();
 
-        private sealed class Blast
-        {
-            internal Vector2 Pos;
-            internal int Counter, Speed;
-        }
-
-        private readonly List<Blast> _blasts = new List<Blast>();
-        private float _white, _lastWhite, _requested, _acc;
-        private int _used;
+        private float _white, _lastWhite, _requested, _acc, _glitch, _glitchWant;
+        private int _used, _tick, _stutter, _part;
 
         internal static MoonLordView For(Room room)
         {
@@ -29,7 +21,6 @@ namespace RwTerraria.Bosses.MoonLord
             if (InRoom.TryGetValue(room, out MoonLordView v) && !v.slatedForDeletetion) return v;
             InRoom.Remove(room);
             v = new MoonLordView();
-            MonsterSprites.Bind(v, "moon_lord");
             InRoom.Add(room, v);
             room.AddObject(v);
             return v;
@@ -41,27 +32,35 @@ namespace RwTerraria.Bosses.MoonLord
             if (v != null) v._requested = Mathf.Max(v._requested, Mathf.Min(1f, light));
         }
 
-        internal static void AddExplosion(Room room, Vector2 at) => For(room)?._blasts.Add(new Blast { Pos = at, Speed = Random.Range(2, 4) });
+        internal static void RequestGlitch(Room room, float t)
+        {
+            MoonLordView v = For(room);
+            if (v != null) v._glitchWant = Mathf.Clamp01(t);
+        }
 
         public override void Update(bool eu)
         {
             base.Update(eu);
             if (room == null) return;
             _lastWhite = _white;
-            for (_acc += TerraScale.FramesPerTick; _acc >= 1f; _acc -= 1f)
-            {
-                _white = Mathf.MoveTowards(_white, _requested, 0.02f);
-                foreach (Blast b in _blasts) b.Counter++;
-            }
+            for (_acc += TerraScale.FramesPerTick; _acc >= 1f; _acc -= 1f) _white = Mathf.MoveTowards(_white, _requested, 0.02f);
             _requested = 0f;
-            _blasts.RemoveAll(b => b.Counter >= b.Speed * 7);
+            _glitch = _glitchWant;
+            if (++_tick >= _stutter)
+            {
+                _tick = 0;
+                _stutter = Random.Range(2, 7);
+                _seed = Random.Range(0, int.MaxValue);
+            }
         }
 
         public override void InitiateSprites(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam)
         {
-            sLeaser.sprites = new FSprite[Pool + 1];
+            sLeaser.sprites = new FSprite[Pool + 2];
             for (int i = 0; i < Pool; i++) sLeaser.sprites[i] = new FSprite("pixel") { isVisible = false };
-            sLeaser.sprites[Pool] = new FSprite("Futile_White") { isVisible = false, anchorX = 0f, anchorY = 0f };
+            sLeaser.sprites[White] = new FSprite("Futile_White") { isVisible = false, anchorX = 0f, anchorY = 0f };
+            _ = PhantomLayer.Stage;
+            sLeaser.sprites[Image] = new FSprite(PhantomLayer.Element) { isVisible = false, anchorX = 0f, anchorY = 0f };
             AddToContainer(sLeaser, rCam, null);
         }
 
@@ -71,10 +70,11 @@ namespace RwTerraria.Bosses.MoonLord
             for (int i = 0; i < sLeaser.sprites.Length; i++)
             {
                 sLeaser.sprites[i].RemoveFromContainer();
-                (i == Pool ? bloom : back).AddChild(sLeaser.sprites[i]);
+                (i == White ? bloom : i == Image ? back : (FContainer)PhantomLayer.Stage).AddChild(sLeaser.sprites[i]);
             }
         }
 
+        private int _seed;
         private FSprite[] _sprites;
         private Vector2 _cam;
         private float _roomH;
@@ -86,6 +86,7 @@ namespace RwTerraria.Bosses.MoonLord
             _cam = camPos;
             _rCam = rCam;
             _used = 0;
+            _part = 0;
             if (room != null && !slatedForDeletetion)
             {
                 _roomH = FineGrid.For(room).Height * 10f;
@@ -99,15 +100,16 @@ namespace RwTerraria.Bosses.MoonLord
                     if (head != null) DrawHead(head, timeStacker);
                     foreach (TerraCreature e in MoonLordParts.Of(core, MoonLordParts.FreeEye)) DrawEye(e, timeStacker);
                 }
-                foreach (Blast b in _blasts)
-                {
-                    Vector2 size = Textures.Size("Images/Misc/MoonExplosion/Explosion");
-                    int fh = (int)size.y / 7, f = Mathf.Min(6, b.Counter / b.Speed);
-                    Put("Images/Misc/MoonExplosion/Explosion", new RectInt(0, fh * f, (int)size.x, fh), b.Pos, new Vector2(size.x, fh) / 2f, 0f, 1f, false, new Color(1f, 1f, 1f, 0.5f));
-                }
             }
             for (int i = _used; i < Pool; i++) sLeaser.sprites[i].isVisible = false;
-            FSprite white = sLeaser.sprites[Pool];
+            PhantomLayer.Sync(_used > 0);
+            FSprite image = sLeaser.sprites[Image];
+            image.isVisible = _used > 0;
+            image.alpha = Phantom * (1f - _glitch * _glitch);
+            image.SetPosition(0f, 0f);
+            image.width = rCam.sSize.x;
+            image.height = rCam.sSize.y;
+            FSprite white = sLeaser.sprites[White];
             float w = Mathf.Lerp(_lastWhite, _white, timeStacker);
             white.isVisible = w > 0.001f;
             white.color = new Color(1f, 1f, 1f, w);
@@ -121,8 +123,28 @@ namespace RwTerraria.Bosses.MoonLord
 
         private Color Lit(Vector2 terra) => Color.Lerp(TerraLight.Tint(room, _rCam, TerraScale.ToRoom(terra, _roomH)), Color.white, 0.3f);
 
-        // 同 XNA Draw：origin 为（翻转后）图里的像素，rot 顺时针为正
         private void Put(string asset, RectInt? src, Vector2 at, Vector2 origin, float rot, float scale, bool flip, Color color)
+        {
+            var rng = new System.Random(_seed + _part++ * 7919);
+            if (_glitch > 0f && rng.NextDouble() < 0.25f * _glitch) color.a *= 0.3f;
+            if (_glitch <= 0f || rng.NextDouble() > 0.1f + 0.4f * _glitch)
+            {
+                Sprite(asset, src, at, origin, rot, scale, flip, color);
+                return;
+            }
+            Vector2 full = Textures.Size(asset);
+            RectInt r = src ?? new RectInt(0, 0, (int)full.x, (int)full.y);
+            int h = Mathf.Max(1, r.height / Strips);
+            for (int y = 0; y < r.height; y += h)
+            {
+                var strip = new RectInt(r.x, r.y + y, r.width, Mathf.Min(h, r.height - y));
+                float shift = rng.NextDouble() < 0.6 ? 0f : ((float)rng.NextDouble() - 0.5f) * 40f * _glitch;
+                Sprite(asset, strip, at + new Vector2(shift, 0f), origin - new Vector2(0f, y), rot, scale, flip, color);
+            }
+        }
+
+        // origin 为（翻转后）图里的像素，rot 顺时针为正。
+        private void Sprite(string asset, RectInt? src, Vector2 at, Vector2 origin, float rot, float scale, bool flip, Color color)
         {
             if (_used >= Pool) return;
             string el = Textures.Element(asset, src);

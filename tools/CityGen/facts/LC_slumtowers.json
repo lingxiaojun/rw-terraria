@@ -1,0 +1,1 @@
+{"room": "LC_slumtowers", "w": 66, "h": 123, "gravity": 1.0, "cams": [[-43.0, 67.0], [-43.0, 830.0], [-41.0, 1593.0]], "pipes": [["RoomExit", 59, 106, 65, 106], ["RegionTransportation", 53, 73, 60, 73], ["CreatureHole", 10, 16, 10, 10], ["CreatureHole", 12, 16, 12, 12], ["RoomExit", 14, 16, 14, 6]]}

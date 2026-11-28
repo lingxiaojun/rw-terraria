@@ -1,0 +1,40 @@
+{
+  "region": "LC",
+  "room": "LC_FINAL",
+  "kind": "minor",
+  "solo": true,
+  "trigger": "custom",
+  "noRespawn": true,
+  "spawn": [135, 27],
+  "phaseFloor": true,
+  "phases": [
+    { "name": "3 shells", "untilLife": 0.7, "throw": 1.6, "defense": 10, "gear": ["spear", "spear", "explosive"] },
+    { "name": "2 shells", "untilLife": 0.55, "throw": 1.4, "defense": 7, "leapEvery": 6, "gear": ["spear", "explosive", "bomb", "flare"] },
+    { "name": "1 shell", "untilLife": 0.4, "throw": 1.2, "defense": 4, "leapEvery": 5, "gear": ["spear", "explosive", "bomb", "flare"] },
+    { "name": "bare", "throw": 0.9, "defense": -8, "leapEvery": 4, "gear": ["spear", "electric", "explosive", "bomb"] }
+  ],
+  "throne": {
+    "hallX": 52,
+    "hallSeconds": 5,
+    "grace": 3,
+    "maxApproach": 8,
+    "groundBelow": 18,
+    "yieldLife": 0.15,
+    "carried": 2,
+    "rearmSeconds": 1.5,
+    "throwRange": 70,
+    "huntBeyond": 25,
+    "bombMin": 8,
+    "breakStun": 80,
+    "flareBuff": 80,
+    "flareFrames": 150,
+    "flareRange": 20,
+    "shockBuffs": [32, 144],
+    "shockFrames": 90,
+    "ceremony": 4,
+    "footAt": 128,
+    "usurperAfter": 3,
+    "usurperChance": 0.25,
+    "usurpers": 2
+  }
+}

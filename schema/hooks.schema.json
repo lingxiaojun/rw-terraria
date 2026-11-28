@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "钩爪 base/items/hooks.json",
+  "title": "钩爪 items/hooks.json",
   "description": "钩爪物品 → 按弹幕类型的钩爪参数（泰拉 px、帧）。",
   "type": "object",
   "patternProperties": { "^_": {} },
@@ -14,13 +14,8 @@
       "maxOut": { "type": "integer", "description": "同时在外的钩子数，缺省 999。" },
       "maxLatched": { "type": "integer", "description": "同时钩住的钩子数，缺省 3。" },
       "chain": { "type": "string", "description": "链条贴图（Images/...），缺省 Images/Chain。" },
-      "chainStart": { "type": "number", "description": "链条从钩子中心沿指向玩家的方向偏移多少起画，缺省 0。" },
       "chainStep": { "type": "number", "description": "每节节距，缺省贴图高。" },
-      "chainStop": { "type": "number", "description": "剩余距离小于它时停画，缺省 25。" },
-      "hold": { "type": "boolean", "description": "静止钩：钩住后不拉人，玩家悬停。" },
-      "rope": { "type": "boolean", "description": "菌体绳索：保留绳长和惯性，上下伸缩，达到附着上限后按钩爪键仅释放旧绳。" },
-      "altProj": { "type": "integer", "description": "双钩：已有本钩弹幕在外时改射的弹幕。" },
-      "altChain": { "type": "string", "description": "altProj 的链条贴图。" }
+      "rope": { "type": "boolean", "description": "菌体绳索：保留绳长和惯性，上下伸缩，达到附着上限后按钩爪键仅释放旧绳。" }
     }
   }
 }

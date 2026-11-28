@@ -1,14 +1,14 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Text;
 using RwTerraria.Core;
 using RwTerraria.Items;
+using RwTerraria.PlayerSys;
 using RwTerraria.Progression;
 using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    // 蛛网：按存档种子在区域配置的房间墙角生成，打掉的记存档标记；Boss 吐的临时蛛网到时消失、不记存档。
+    // 蛛网：按存档种子在墙角生成，打掉的记存档；Boss 吐的临时蛛网不记。
     internal static class Cobwebs
     {
         internal const int Tile = 51, Item = 150, Dust = 30;
@@ -23,7 +23,7 @@ namespace RwTerraria.WorldSys
             internal CosmeticSprite View;
         }
 
-        private static readonly ConditionalWeakTable<Room, Webs> Table = new ConditionalWeakTable<Room, Webs>();
+        private static readonly GameTable<Room, Webs> Table = new GameTable<Room, Webs>();
 
         internal static void Enable()
         {
@@ -46,7 +46,7 @@ namespace RwTerraria.WorldSys
 
         internal static void Generate(Room room)
         {
-            if (!(room.game.session is StoryGameSession) || Aftermath.Closed(room.game) || Table.TryGetValue(room, out _)) return;
+            if (!(room.game.session is StoryGameSession) || Table.TryGetValue(room, out _)) return;
             string region = room.world?.region?.name, name = room.abstractRoom.name;
             Dictionary<string, object> cfg = region == null ? null : ContentDb.Obj(Stages.Region(region), "cobwebs");
             if (cfg == null || room.abstractRoom.shelter || room.abstractRoom.gate) return;
@@ -88,7 +88,6 @@ namespace RwTerraria.WorldSys
             }
             foreach (int i in Broken(room.game, name, w.Epoch)) w.Cells.Remove(i);
             if (w.Cells.Count > 0) room.AddObject(w.View = new CobwebView(w));
-            AutoTest.Runner.Trace($"cobwebs {name} epoch {w.Epoch}: {w.Cells.Count} cells");
         }
 
         internal static void AddTemporary(Room room, int sx, int sy, int w, int h, int life)
@@ -109,7 +108,6 @@ namespace RwTerraria.WorldSys
                 }
             webs.Dirty = true;
             if (webs.View == null || webs.View.slatedForDeletetion) room.AddObject(webs.View = new CobwebView(webs));
-            AutoTest.Runner.Trace($"temporary cobweb {n} cells at ({sx},{sy}) for {life} ticks");
         }
 
         private static void Expire(Room room, Webs w)
@@ -161,6 +159,23 @@ namespace RwTerraria.WorldSys
             return r;
         }
 
+        internal static string MergeElsewhere(RainWorldGame game, string key, string value)
+        {
+            if (!key.StartsWith(BrokenFlag) || value == null) return value;
+            string room = key.Substring(BrokenFlag.Length);
+            string[] parts = value.Split(':');
+            if (parts.Length != 2 || !int.TryParse(parts[0], out int epoch)) return value;
+            var all = new List<int>(Broken(game, room, epoch));
+            foreach (string s in parts[1].Split('.'))
+                if (int.TryParse(s, out int i) && !all.Contains(i)) all.Add(i);
+            Room r = game.world?.GetAbstractRoom(room)?.realizedRoom;
+            if (r != null && Table.TryGetValue(r, out Webs w) && w.Epoch == epoch)
+                foreach (int i in all) if (w.Cells.Remove(i)) w.Dirty = true;
+            var b = new StringBuilder().Append(epoch).Append(':');
+            for (int k = 0; k < all.Count; k++) b.Append(k > 0 ? "." : "").Append(all[k]);
+            return b.ToString();
+        }
+
         internal static bool Break(Room room, int sx, int sy)
         {
             if (!At(room, sx, sy)) return false;
@@ -180,11 +195,10 @@ namespace RwTerraria.WorldSys
             broken.Add(i);
             for (int k = 0; k < broken.Count; k++) b.Append(k > 0 ? "." : "").Append(broken[k]);
             SaveFlags.SetValue(room.game, BrokenFlag + name, b.ToString());
-            Vector2 c = new Vector2(sx * 16f + 8f, (g.Height - 1 - sy) * 16f + 8f);
+            Vector2 c = new Vector2(sx * TerraTiles.Tile + 8f, (g.Height - 1 - sy) * TerraTiles.Tile + 8f);
             WorldItem.Spawn(room, c, Item, 1);
             TileFeedback.For(room).SpawnDust(sx, sy, Dust, 6);
             Audio.TerraSound.Play(Audio.TerraSoundID.Grass, room, TerraScale.ToRoom(c - new Vector2(8f, 8f), g.Height * 10f));
-            AutoTest.Runner.Trace($"cobweb broken ({sx},{sy}) in {name} -> drop {Item}");
             return true;
         }
 
@@ -192,8 +206,8 @@ namespace RwTerraria.WorldSys
         {
             if (In(room) == null || box.width <= 0f) return;
             FineGrid g = FineGrid.For(room);
-            int i0 = Mathf.FloorToInt(box.xMin / 16f), i1 = Mathf.FloorToInt(box.xMax / 16f);
-            int j0 = Mathf.FloorToInt(box.yMin / 16f), j1 = Mathf.FloorToInt(box.yMax / 16f);
+            int i0 = Mathf.FloorToInt(box.xMin / TerraTiles.Tile), i1 = Mathf.FloorToInt(box.xMax / TerraTiles.Tile);
+            int j0 = Mathf.FloorToInt(box.yMin / TerraTiles.Tile), j1 = Mathf.FloorToInt(box.yMax / TerraTiles.Tile);
             for (int i = i0; i <= i1; i++)
                 for (int j = j0; j <= j1; j++)
                     Break(room, i, g.Height - 1 - j);
@@ -204,11 +218,11 @@ namespace RwTerraria.WorldSys
             sx = sy = -1;
             if (In(room) == null) return false;
             FineGrid g = FineGrid.For(room);
-            for (int i = Mathf.FloorToInt(box.xMin / 16f); i <= Mathf.FloorToInt(box.xMax / 16f); i++)
-                for (int j = Mathf.FloorToInt(box.yMin / 16f); j <= Mathf.FloorToInt(box.yMax / 16f); j++)
+            for (int i = Mathf.FloorToInt(box.xMin / TerraTiles.Tile); i <= Mathf.FloorToInt(box.xMax / TerraTiles.Tile); i++)
+                for (int j = Mathf.FloorToInt(box.yMin / TerraTiles.Tile); j <= Mathf.FloorToInt(box.yMax / TerraTiles.Tile); j++)
                 {
                     if (!At(room, i, g.Height - 1 - j)) continue;
-                    if (box.xMax > i * 16f && box.xMin < i * 16f + 16f && box.yMax > j * 16f && box.yMin < j * 16f + 16.01f)
+                    if (box.xMax > i * TerraTiles.Tile && box.xMin < i * TerraTiles.Tile + TerraTiles.Tile && box.yMax > j * TerraTiles.Tile && box.yMin < j * TerraTiles.Tile + 16.01f)
                     {
                         sx = i;
                         sy = g.Height - 1 - j;
@@ -272,12 +286,13 @@ namespace RwTerraria.WorldSys
                 FineGrid g = FineGrid.For(room);
                 if (_w.Dirty || g.EditedTiles.Count != _edited) { _edited = g.EditedTiles.Count; Rebuild(g); }
                 Vector2 cam = new Vector2(Mathf.Floor(camPos.x), Mathf.Floor(camPos.y));
+                Rect view = TerraScale.ViewRect(rCam);
                 int n = 0;
                 foreach (var c in _cells)
                 {
                     if (n >= Pool) break;
                     float x = c.sx * 10f, y = c.sy * 10f;
-                    if (x < cam.x - 20f || y < cam.y - 20f || x > cam.x + 1420f || y > cam.y + 820f) continue;
+                    if (x < view.xMin - 20f || y < view.yMin - 20f || x > view.xMax + 20f || y > view.yMax + 20f) continue;
                     FSprite sp = sLeaser.sprites[n++];
                     sp.element = Futile.atlasManager.GetElementWithName(c.el);
                     sp.SetPosition(new Vector2(x, y + 10f) - cam);

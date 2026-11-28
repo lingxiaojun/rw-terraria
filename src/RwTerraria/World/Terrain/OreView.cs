@@ -1,18 +1,17 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
+using RwTerraria.PlayerSys;
 using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    // 矿物图画在关卡图之上、裂纹之下；按同种矿四邻取帧，16px 帧缩到 10px。
-    // 深处的矿按 tileShine 概率偶尔闪光；洞穴探险时画出的矿全亮并冒闪光粉尘。放置的陨石块同样画。
+    // 矿物图画在关卡图之上、裂纹之下。
     internal sealed class OreView : CosmeticSprite
     {
         private const int Pool = 256, SparklePool = 32, Cap = 7, MaxDrawDepth = 4, SparkleMin = 3, SparkleMax = 6;
         private const float Falloff = 0.56f;
 
-        private static readonly ConditionalWeakTable<Room, OreView> Table = new ConditionalWeakTable<Room, OreView>();
+        private static readonly GameTable<Room, OreView> Table = new GameTable<Room, OreView>();
 
         private struct Cell
         {
@@ -126,7 +125,7 @@ namespace RwTerraria.WorldSys
             RoomCamera cam = room.game.cameras[0];
             if (cam.room != room) { _sparkles.Clear(); return; }
             bool spelunker = PlayerSys.Senses.Spelunker(room);
-            Rect view = TerraScale.ViewRect(cam, 1f);
+            Rect view = TerraScale.ViewRect(cam);
             for (_frameAcc += TerraScale.FramesPerTick; _frameAcc >= 1f; _frameAcc -= 1f)
             {
                 if (spelunker)
@@ -135,7 +134,7 @@ namespace RwTerraria.WorldSys
                         if (c.D > MaxDrawDepth) continue;
                         float x = c.Sx * 10f, y = c.Sy * 10f;
                         if (x < view.xMin - 10f || y < view.yMin - 10f || x > view.xMax || y > view.yMax) continue;
-                        PlayerSys.Senses.TreasureSparkle(room, new Vector2(c.Sx * 16f, (_grid.Height - 1 - c.Sy) * 16f));
+                        PlayerSys.Senses.TreasureSparkle(room, new Vector2(c.Sx * TerraTiles.Tile, (_grid.Height - 1 - c.Sy) * TerraTiles.Tile));
                     }
                 for (int i = _sparkles.Count - 1; i >= 0; i--)
                 {
@@ -198,7 +197,7 @@ namespace RwTerraria.WorldSys
         {
             if (slatedForDeletetion || room == null || !Refresh()) { base.DrawSprites(sLeaser, rCam, timeStacker, camPos); return; }
             Vector2 cam = new Vector2(Mathf.Floor(camPos.x), Mathf.Floor(camPos.y));
-            Rect view = TerraScale.ViewRect(rCam, timeStacker);
+            Rect view = TerraScale.ViewRect(rCam);
             bool spelunker = PlayerSys.Senses.Spelunker(room);
             int n = 0;
             foreach (Cell c in _cells)
@@ -271,7 +270,7 @@ namespace RwTerraria.WorldSys
                                         if (wt <= 0f) continue;
                                         int sxp = fx * 18 + x, syp = fy * 18 + y;
                                         if (sxp >= src.width || syp >= src.height) continue;
-                                        // 源帧左上原点，Unity 贴图第 0 行在底部
+                                        // Unity 贴图第 0 行在底部
                                         Color32 c = sp[(src.height - 1 - syp) * src.width + sxp];
                                         float ca = c.a / 255f * wt;
                                         r += c.r * ca; g += c.g * ca; b += c.b * ca; a += ca;

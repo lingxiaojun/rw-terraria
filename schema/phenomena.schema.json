@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "现象层刷怪 base/phenomena.json",
+  "title": "现象层刷怪 phenomena.json",
   "description": "现象层在玩家所在与相邻房间按各怪 monster.json 的 appear 刷怪；刷出的不进存档，离开实体化即销毁。距离单位为泰拉格（16 泰拉 px）。",
   "type": "object",
   "properties": {

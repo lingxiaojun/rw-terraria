@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 在仓库里构建时用 Directory.Build.props 找到的 tModLoader；在 ModSources 链接里由 tModLoader 自己构建时用它生成的 ..\tModLoader.targets -->
+  <Import Project="$(TmlDir)\tMLMod.targets" Condition="'$(TmlDir)' != ''" />
+  <Import Project="..\tModLoader.targets" Condition="'$(TmlDir)' == ''" />
+  <PropertyGroup>
+    <AssemblyName>RwTerraria</AssemblyName>
+    <TargetFramework>net8.0</TargetFramework>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <LangVersion>12.0</LangVersion>
+  </PropertyGroup>
+</Project>

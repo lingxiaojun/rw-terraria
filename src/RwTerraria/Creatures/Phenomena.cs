@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 现象层：泰拉怪在玩家所在与相邻房间按区域条件刷出，不存档、离远就消散；刷什么由怪的 appear 决定，参数见 base/phenomena.json。
+    // 现象层：泰拉怪在玩家所在与相邻房间按区域条件刷出，不存档、离远就消散。
     internal static partial class Phenomena
     {
         internal sealed class Settings
@@ -22,7 +22,6 @@ namespace RwTerraria.Creatures
             internal int Away;
         }
 
-        /// <summary>总开关：自动测试缺省关，怪物测试器里关。</summary>
         internal static bool Enabled = true;
         internal static Settings Config = Load();
         private static System.Random _rng = new System.Random();
@@ -32,7 +31,7 @@ namespace RwTerraria.Creatures
 
         internal static Settings Load()
         {
-            Dictionary<string, object> d = ContentDb.Read("base/phenomena.json");
+            Dictionary<string, object> d = ContentDb.Read("phenomena.json");
             var s = new Settings();
             if (d == null) return s;
             s.SpawnRate = Mathf.Max(1, ContentDb.Int(d, "spawnRate", s.SpawnRate));
@@ -83,7 +82,7 @@ namespace RwTerraria.Creatures
             Player p = PlayerSys.TerraPlayers.Local(game);
             if (p?.room == null || p.dead) p = null;
             Cleanup(p);
-            if (p == null || !Enabled || Progression.Aftermath.Closed(game) || Unsafe(p.room) || game.cameras[0].room != p.room) return;
+            if (p == null || !Enabled || Unsafe(p.room) || game.cameras[0].room != p.room) return;
             int rate = Meteorites.Zone(p.room) ? Mathf.Max(1, (int)(Config.SpawnRate * 0.4)) : Config.SpawnRate;
             for (_acc += TerraScale.FramesPerTick; _acc >= 1f; _acc -= 1f)
                 if (_rng.Next(rate) == 0) TrySpawn(p);

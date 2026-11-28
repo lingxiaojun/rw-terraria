@@ -4,24 +4,21 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 图鉴与开发目录共用生物贴图、原版沙盒图标及染色，避免同一只怪显示成不同外观。
+    // 图鉴与开发目录共用的生物图标，保证同一只怪外观一致。
     internal static class CreatureIcon
     {
         internal static void Draw(FSprite main, FSprite tint, string monster, MonsterBody body, Rect box)
         {
             tint.isVisible = false;
-            using (MonsterSprites.Use(monster))
-            {
-                if (Custom(main, monster, box, 1f)) return;
-                if (body?.Terra != null) { Terra(main, tint, body.Terra, box, 0, body.Terra.Scale); return; }
-                Symbol(main, monster, body, box, 1f);
-            }
+            if (Custom(main, monster, box, 1f)) return;
+            if (body?.Terra != null) { Terra(main, tint, body.Terra, box, 0, body.Terra.Scale); return; }
+            Symbol(main, monster, body, box, 1f);
         }
 
         internal static void Symbol(FSprite main, string monster, MonsterBody body, Rect box, float cap)
         {
             if (Custom(main, monster, box, cap)) return;
-            // 卵石是 Oracle，不属于生物模板，用珍珠收藏页的卵石标志。
+            // 卵石不属于生物模板，用珍珠收藏页的卵石标志。
             if (monster == "fp_trial")
             {
                 if (!Futile.atlasManager.DoesContainElementWithName("GuidancePebbles"))
@@ -45,7 +42,7 @@ namespace RwTerraria.UI
             Fit(main, el, el.sourceSize, box, cap, new Color(c.r, c.g, c.b, 1f));
         }
 
-        // DLC 未启用时模板不注册，用 MoreSlugcatsCreatures 的图标与颜色，不注册生物或启用玩法。
+        // DLC 未启用时模板未注册，只借用它的图标与颜色。
         private static (string name, Color color) InactiveSymbol(string from) => from switch
         {
             "ZoopLizard" => ("Kill_White_Lizard", new Color(0.95f, 0.73f, 0.73f)),
@@ -62,7 +59,6 @@ namespace RwTerraria.UI
             "Yeek" => ("Kill_Yeek", new Color(0.9f, 0.9f, 0.9f)),
             "BigJelly" => ("Kill_BigJellyFish", new Color(1f, 0.85f, 0.7f)),
             "TrainLizard" => ("Kill_Standard_Lizard", new Color(0.3f, 0f, 1f)),
-            "FireBug" => ("Kill_FireBug", new Color(1f, 0.47058824f, 0.47058824f)),
             "ScavengerKing" => ("Kill_ScavengerKing", global::Menu.Menu.MenuRGB(global::Menu.Menu.MenuColors.MediumGrey)),
             _ => (null, Color.white)
         };

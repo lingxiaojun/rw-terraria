@@ -4,11 +4,11 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 小地图（mapStyle 1）与覆盖地图（2），以玩家为中心；缩放为每泰拉格的像素，1 地图像素 = 2 泰拉格。
+    // 小地图与覆盖地图，以玩家为中心；1 地图像素 = 2 泰拉格。
     internal sealed class MinimapView
     {
         private const string Dir = "Images/UI/Minimap/Default/";
-        private const float Size = 240f, DefaultScale = 1.05f, FadedAlpha = 0.3f, FadeFrames = 10f, NearTiles = 2f;
+        private const float Size = 240f, DefaultScale = 1.05f, FadeFrames = 10f, NearTiles = 2f;
         private static readonly string[] Buttons = { "MinimapButton_Reset", "MinimapButton_ZoomIn", "MinimapButton_ZoomOut" };
         private static readonly Vector2[] ButtonPos = { new Vector2(150f, 240f), new Vector2(202f, 240f), new Vector2(176f, 240f) };
 
@@ -56,7 +56,7 @@ namespace RwTerraria.UI
             _hover = hover;
             if (style == 1)
             {
-                Cover = Mathf.MoveTowards(Cover, Covering(p, m) ? FadedAlpha : 1f, (1f - FadedAlpha) / FadeFrames);
+                Cover = Mathf.MoveTowards(Cover, Covering(p, m) ? Ui.FadedAlpha : 1f, (1f - Ui.FadedAlpha) / FadeFrames);
                 if (zin) Scale *= 1.025f;
                 if (zout) Scale *= 0.975f;
                 if (up) Alpha += 0.015f;
@@ -75,7 +75,6 @@ namespace RwTerraria.UI
             OverlayAlpha = Mathf.Clamp(OverlayAlpha, 0.01f, 1f);
         }
 
-        // 玩家碰撞体、光标或 2 格内的活敌对生物与小地图重叠时淡出
         private static bool Covering(Player p, Vector2 m)
         {
             Rect a = Area;
@@ -91,7 +90,7 @@ namespace RwTerraria.UI
                 float pad = c == p ? 0f : NearTiles * 20f;
                 foreach (BodyChunk b in c.bodyChunks)
                 {
-                    Vector2 s = TerraScale.RoomToScreen(cam, b.pos, 1f);
+                    Vector2 s = TerraScale.RoomToScreen(cam, b.pos);
                     s.y = Ui.H - s.y;
                     float r = (b.rad + pad) * zoom;
                     if (s.x + r > a.xMin && s.x - r < a.xMax && s.y + r > a.yMin && s.y - r < a.yMax) return true;

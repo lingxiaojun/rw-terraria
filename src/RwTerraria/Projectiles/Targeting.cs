@@ -1,11 +1,11 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
+using System.Linq;
 using RwTerraria.Combat;
 using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>雨世界生物的敌友判定。</summary>
+    /// <summary>雨世界生物的敌友判定：没在跟随的部族猫算友方，光标对准（弹幕按发射时）才打得到。</summary>
     internal static class Targeting
     {
         private sealed class Cache
@@ -14,7 +14,7 @@ namespace RwTerraria.Projectiles
             internal bool Friendly;
         }
 
-        private static readonly ConditionalWeakTable<Creature, Cache> Table = new ConditionalWeakTable<Creature, Cache>();
+        private static readonly GameTable<Creature, Cache> Table = new GameTable<Creature, Cache>();
 
         internal static bool IsFriendly(Creature c)
         {
@@ -30,37 +30,79 @@ namespace RwTerraria.Projectiles
 
         private static bool ComputeFriendly(Creature c)
         {
-            RainWorldGame game = c.room?.game ?? c.abstractCreature.world?.game;
+            RainWorldGame game = Game(c);
             if (game == null) return false;
             ArtificialIntelligence ai = c.abstractCreature.abstractAI?.RealAI;
-            if (ai?.friendTracker?.friend is Player) return true;
-            SocialMemory mem = c.abstractCreature.state?.socialMemory;
-            foreach (AbstractCreature pa in game.Players)
+            if (PlayerSys.TerraPlayers.IsTerra(ai?.friendTracker?.friend)) return true;
+            if (c is Scavenger s)
             {
-                if (pa == null) continue;
-                if (c is Lizard && mem != null && mem.GetLike(pa.ID) > 0.5f) return true;
-                if (c is Scavenger s && ScavengerFriendly(s, pa)) return true;
+                foreach (AbstractCreature pa in game.Players)
+                    if (pa != null && InConflict(s, pa)) return false;
+                return true;
             }
-            return false;
+            return PlayerSys.Riding.FriendOfAnyPlayer(c);
         }
 
-        private static bool ScavengerFriendly(Scavenger s, AbstractCreature player)
+        private static RainWorldGame Game(Creature c) => c.room?.game ?? c.abstractCreature.world?.game;
+
+        private static bool InConflict(Scavenger s, AbstractCreature player)
         {
-            if (player.realizedCreature is Player p && s.PlayerHasImmunity(p)) return true;
-            if (s.AI?.tracker == null) return false;
-            Tracker.CreatureRepresentation rep = s.AI.tracker.RepresentationForCreature(player, false);
-            if (rep?.dynamicRelationship == null || !(rep.dynamicRelationship.state is ScavengerAI.ScavengerTrackState)) return false;
-            CreatureTemplate.Relationship.Type t = rep.dynamicRelationship.currentRelationship.type;
-            if (t == CreatureTemplate.Relationship.Type.Attacks || t == CreatureTemplate.Relationship.Type.Afraid) return false;
-            return s.AI.LikeOfPlayer(rep.dynamicRelationship) > 0.5f;
+            RelationshipTracker.DynamicRelationship rel = s.AI?.tracker?.RepresentationForCreature(player, false)?.dynamicRelationship;
+            if (rel?.state is ScavengerAI.ScavengerTrackState st && rel.currentRelationship.type == CreatureTemplate.Relationship.Type.Attacks && st.taggedViolenceType == ScavengerAI.ViolenceType.Lethal) return true;
+            if (Masked(player, s)) return false;
+            ScavengerOutpost.PlayerTracker t = s.AI?.outpostModule?.outpost?.playerTrackers.Find(x => x.player == player);
+            return t != null && t.killOrder;
         }
 
-        internal static bool DontTakeDamage(Creature c) => CreatureHealth.TryGet(c, out CreatureHealth h) && h.DontTakeDamage || c.grabbedBy.Exists(g => g.grabber is Player);
+        internal static bool Masked(AbstractCreature player, Scavenger s) => player.realizedCreature is Player p && s.PlayerHasImmunity(p);
+
+        internal static bool Grudge(Scavenger s, AbstractCreature player)
+        {
+            SocialMemory mem = s.abstractCreature.state?.socialMemory;
+            return mem != null && mem.GetTempLike(player.ID) < mem.GetLike(player.ID);
+        }
+
+        internal static bool Aimed(Player p, Creature c)
+        {
+            Vector2 m = Items.ItemUser.For(p).MouseWorld;
+            Rect r = CreatureHealth.For(c).TerraRect();
+            return Vector2.Distance(m, new Vector2(Mathf.Clamp(m.x, r.xMin, r.xMax), Mathf.Clamp(m.y, r.yMin, r.yMax))) <= 16f;
+        }
+
+        internal static bool DontTakeDamage(Creature c) => CreatureHealth.TryGet(c, out CreatureHealth h) && h.DontTakeDamage || c.grabbedBy.Exists(g => PlayerSys.TerraPlayers.IsTerra(g.grabber));
+
+        internal static bool Protected(Creature c)
+        {
+            if (CreatureHealth.TryGet(c, out CreatureHealth h) && h.Parry) return true;
+            if (!(c is Scavenger s) || !IsFriendly(c)) return false;
+            RainWorldGame game = Game(c);
+            if (game == null) return true;
+            foreach (AbstractCreature pa in game.Players)
+                if (pa != null && !Masked(pa, s) && Grudge(s, pa)) return false;
+            return true;
+        }
 
         internal static IEnumerable<Creature> Hostiles(Room room)
         {
-            foreach (AbstractCreature ac in room.abstractRoom.creatures)
-                if (ac.realizedCreature is Creature c && !c.dead && c.room == room && !c.inShortcut && !IsFriendly(c) && !DontTakeDamage(c)) yield return c;
+            foreach (Creature c in All(room))
+                if (!IsFriendly(c) && !DontTakeDamage(c) && !Protected(c)) yield return c;
+        }
+
+        internal static bool Hittable(Creature c) => !DontTakeDamage(c) && (c is Scavenger || !IsFriendly(c));
+
+        internal static bool Hittable(Creature c, Player by) => Hittable(c) || by != null && !DontTakeDamage(c) && Aimable(c) && AimedFriend(by, c);
+
+        private static bool Aimable(Creature c) => Tribes.Clans.Wild(c)
+            || PlayerSys.Riding.Rideable(c) && PlayerSys.Followers.Leader(c) == null && Bosses.BossDirector.Of(c.abstractCreature) == null;
+
+        private static bool AimedFriend(Player p, Creature c) => Aimed(p, c) && !Hostiles(c.room).Any(x => Aimed(p, x));
+
+        internal static Creature[] AimedFriends(Player p) => p?.room == null ? new Creature[0] : All(p.room).Where(c => Aimable(c) && Hittable(c, p)).ToArray();
+
+        internal static IEnumerable<Creature> Hittable(Room room, ICollection<Creature> aimed = null)
+        {
+            foreach (Creature c in All(room))
+                if (Hittable(c) || aimed != null && aimed.Contains(c)) yield return c;
         }
 
         internal static IEnumerable<Creature> All(Room room, Creature exclude = null)
@@ -69,11 +111,13 @@ namespace RwTerraria.Projectiles
                 if (ac.realizedCreature is Creature c && c != exclude && !c.dead && c.room == room && !c.inShortcut) yield return c;
         }
 
-        internal static bool CanBeChasedBy(Creature c, Room room)
+        /// <summary>中立生物只在被玩家标记时追。</summary>
+        internal static bool CanBeChasedBy(Creature c, Room room, bool marked = false)
         {
             if (c == null || c.dead || c.room != room || c.inShortcut || c.slatedForDeletetion) return false;
             if (CreatureHealth.IsCritter(c) || CreatureHealth.For(c).LifeMax <= 5 || Progression.FpScenes.IsSentinel(c)) return false;
-            return !DontTakeDamage(c) && !IsFriendly(c);
+            if (!marked && (MonsterDefs.Of(c)?.Passive ?? false)) return false;
+            return !DontTakeDamage(c) && !IsFriendly(c) && !Protected(c);
         }
     }
 }

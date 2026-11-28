@@ -1,0 +1,40 @@
+{
+  "npc": 22,
+  "head": 1,
+  "sprite": "Images/NPC_22",
+  "frames": 26,
+  "extraFrames": 10,
+  "life": 250,
+  "defense": 30,
+  "names": "GuideNames",
+  "buttons": ["help", "craft"],
+  "dislikes": ["steampunker"],
+  "lines": [
+    {"say": {"zh": "哦，看来你也醒了……我已经被雨砸死两次了。", "en": "Oh, looks like you're awake too... I've been crushed by the rain twice already."}, "first": true, "when": {"slept": false}},
+    {"id": "smell", "say": {"zh": "你感不感觉空气中弥漫着熟悉的气味？", "en": "Do you feel a familiar scent in the air?"}, "once": true, "when": {"reached": {"fp": "won"}}},
+    "LegacyDialog.174"
+  ],
+  "help": [
+    {"say": {"zh": "雨会下很久，快下雨的时候得赶到那些奇怪的避难所才行！", "en": "The rain lasts a long time. When it's about to come, get to one of those strange shelters!"}, "when": {"starterTools": true}},
+    {"say": {"zh": "你也可以不去避难所：用实心方块盖好屋顶、放张床，下雨前 2 分钟内右键床就能睡。不过露天的屋顶经不住几场雨。", "en": "You can skip the shelters too: build a solid roof, add a bed, and right-click it within 2 minutes of the rain. Exposed roofs will not last long, though."}},
+    {"say": {"zh": "你可以用镐子挖开墙壁和杆子。只需把光标放到图格上并点击！", "en": "You can use your pickaxe to dig through walls and poles. Just place your cursor over the tile and click!"}, "when": {"starterTools": true}},
+    {"say": {"zh": "如果你想活下来，你需要制造武器和建造房屋。首先要挖墙收集砖石料和旧金属。", "en": "If you want to survive, you will need to create weapons and shelter. Start by digging through walls to gather masonry and scrap metal."}, "when": {"starterTools": true}},
+    {"say": {"zh": "按{InventoryKey}进入制作菜单。拥有足够的砖石料后造个工作台。只要站在它旁边，就能制作更为复杂的东西。", "en": "Press {InventoryKey} to open the crafting menu. Once you have enough masonry, make a workbench. Stand near it to craft more complex things."}, "when": {"starterTools": true}},
+    {"say": {"zh": "你可以通过放置砖块、混凝土块和金属板块来建造房屋。别忘了制作及放置背景墙。", "en": "You can build a house by placing bricks, concrete and metal plates. Don't forget to craft and place background walls."}, "when": {"starterTools": true}},
+    {"say": {"zh": "你可以试试从史莱姆身上收集一些凝胶。用旧金属和凝胶制作凝胶提灯来照明！", "en": "Try collecting some gel from slimes. Make gel lanterns out of scrap metal and gel for light!"}, "when": {"starterTools": true}},
+    {"say": "LegacyDialog.182", "when": {"starterTools": true}},
+    {"say": "LegacyDialog.183", "when": {"starterTools": true, "hasOre": false, "hasBar": false}},
+    {"say": "LegacyDialog.184", "when": {"starterTools": true, "hasOre": true, "hasBar": false}},
+    {"say": {"zh": "你可以用砖石料、旧金属和凝胶制作熔炉。请务必站在工作台旁边。旧金属也能在熔炉里熔成铁锭。", "en": "You can craft a furnace out of masonry, scrap metal and gel. Be sure to stand near a workbench. Scrap metal can also be smelted into iron bars."}, "when": {"starterTools": true, "hasBar": false}},
+    {"say": "LegacyDialog.186", "when": {"starterTools": true, "hasBar": true}},
+    {"say": {"zh": "砧子可以用铁制作，或者从商人那里购买。", "en": "Anvils can be crafted out of iron, or purchased from a merchant."}, "when": {"starterTools": true, "hasBar": true}},
+    {"say": {"zh": "每次睡一觉后外面的石头都长回来了，真奇怪", "en": "Every time I sleep, the rocks outside grow back. Strange."}, "when": {"starterTools": true, "any": [{"hasOre": true}, {"hasBar": true}]}},
+    {"say": {"zh": "各处房间里有水晶之心，可以用来提高你的最大生命值。你可以用镐来打碎它们。", "en": "There are crystal hearts in rooms all around, which can be used to increase your max life. You can smash them with a pickaxe."}, "when": {"maxLifeAtMost": 100}},
+    {"say": "LegacyDialog.191", "when": {"notNpc": ["merchant"]}},
+    {"say": "LegacyDialog.192", "when": {"notNpc": ["merchant"]}},
+    {"say": "LegacyDialog.193", "when": {"notNpc": ["merchant"]}},
+    {"say": "LegacyDialog.194", "when": {"notNpc": ["merchant"]}},
+    {"say": "GuideHelpText.Help_1065", "when": {"notNpc": ["merchant"]}},
+    "GuideHelpTextSpecific.Help_1137"
+  ]
+}

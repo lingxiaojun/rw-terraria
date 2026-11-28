@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using RwTerraria.Items;
 using RwTerraria.VanillaDataSys;
@@ -6,10 +5,10 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    /// <summary>泰拉魔力，按泰拉帧推进：施法后等待一段时间再回复（魔力越少越久），站定时等待与回复都加倍；生效上限封顶 400。</summary>
+    /// <summary>泰拉魔力，按泰拉帧推进。</summary>
     internal sealed class PlayerMana
     {
-        private static readonly ConditionalWeakTable<Player, PlayerMana> Table = new ConditionalWeakTable<Player, PlayerMana>();
+        private static readonly GameTable<Player, PlayerMana> Table = new GameTable<Player, PlayerMana>();
 
         internal static PlayerMana For(Player p) => Table.GetValue(p, x => new PlayerMana(x));
 
@@ -36,8 +35,8 @@ namespace RwTerraria.PlayerSys
         {
             ManaMax = Mathf.Min(CrystalCap, ManaMax + CrystalStep);
             Mana = Mathf.Min(ManaMax2, Mana + CrystalStep);
+            DamageNumber.OnPlayer(_p, CrystalStep.ToString(), DamageNumber.HealMana);
             Saves.CharacterStore.Current.MaxMana = ManaMax;
-            AutoTest.Runner.Trace($"mana crystal used: max mana {ManaMax}, mana {Mana}");
         }
 
         internal int ManaMax2 => PlayerStats.Of(_p).ManaMax2(ManaMax);
@@ -51,7 +50,7 @@ namespace RwTerraria.PlayerSys
             if (PlayerStats.Of(_p).Flag("silence")) return false;
             if (Mana < cost && PlayerStats.Of(_p).ManaFlower) Consumables.QuickMana(_p);
             if (Mana < cost) return false;
-            Mana -= cost;
+            Mana = d.Type == Items.RwItems.LeviathanMaw ? 0 : Mana - cost;
             if (!(PlayerStats.Of(_p).SpaceGun && PlayerStats.IsSpaceGun(d.Type))) _regenDelay = (int)_maxRegenDelay;
             return true;
         }

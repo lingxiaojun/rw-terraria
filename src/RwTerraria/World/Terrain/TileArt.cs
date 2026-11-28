@@ -1,48 +1,77 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    // 按细网格重新合成一个格（20×20px）的关卡图编码而非颜色，以跟随房间调色板。
+    // 按细网格重新合成一个格的关卡图编码（而非颜色），以跟随房间调色板。
     internal static class TileArt
     {
-        private const int RimWidth = 5, BevelWidth = 2, SourceRadius = 12, MaxDugDepth = 14;
+        private const int RimWidth = 5, BevelWidth = 2, SourceRadius = 12, MaxDugDepth = 14, FarDepth = 20;
 
         internal static void Paint(FineGrid g, LevelSnapshot s, int tx, int ty, Color32[] block)
         {
             int src = BackgroundSourceFor(g, s, tx, ty);
             bool chopped = g.RemovedBeams.Contains(g.Index(tx, ty));
+            bool floorRemoved = g.RemovedFloors.Contains(g.Index(tx, ty));
+            bool wallGone = g.RemovedWalls.Contains(g.Index(tx, ty));
             for (int py = 0; py < 20; py++)
                 for (int px = 0; px < 20; px++)
                 {
                     int rx = tx * 20 + px, ry = ty * 20 + py;
                     int sx = rx / 10, sy = ry / 10;
-                    bool cur = g.Solid(sx, sy), orig = g.OrigSolid(sx, sy);
+                    bool cur = g.PixelSolid(rx, ry), orig = g.OrigSolid(sx, sy);
                     Color32 c = s.At(rx, ry);
-                    if (cur && orig) c = Bevel(g, rx, ry, c);
-                    else if (!cur && orig) c = Rim(g, rx, ry, Background(g, s, src, rx, ry));
-                    else if (cur) c = g.Placed.TryGetValue(g.SubIndex(sx, sy), out int tile) && TerraBake.Tile(g, s, tile, rx, ry, c, out Color32 baked) ? baked : Block(g, rx, ry, c);
-                    else if (chopped && src >= 0) c = s.At(src % g.TilesW * 20 + Mod(rx, 20), src / g.TilesW * 20 + Mod(ry, 20));
-                    else if (Decorations.IsDetached(g, s, rx, ry)) c = Decorations.Fill(g, s, src, rx, ry);
-                    if (!cur) c = TerraBake.Wall(g, s, rx, ry, c);
-                    block[py * 20 + px] = c;
+                    if (cur && orig && !g.Placed.ContainsKey(g.SubIndex(sx,sy))) c = Bevel(g, rx, ry, c);
+                    else if (!cur && orig) c = Rim(g, rx, ry, Background(rx, ry));
+                    else if (cur)
+                    {
+                        c = g.Placed.TryGetValue(g.SubIndex(sx, sy), out int tile) && TerraBake.Tile(g, s, tile, rx, ry, c, out Color32 baked) ? baked : Block(g, s, rx, ry);
+                        if (ShapeEdge(g, rx, ry)) c = LevelPixel.Encode(0, 0, LevelPixel.Lit(c));
+                    }
+                    else if (floorRemoved && !LevelPixel.IsSky(c) && LevelPixel.Depth(c) < Decorations.NearDepth) c = Decorations.Fill(g, s, src, rx, ry);
+                    else if (chopped && !floorRemoved && src >= 0) c = s.At(src % g.TilesW * 20 + Mod(rx, 20), src / g.TilesW * 20 + Mod(ry, 20));
+                    else if (Decorations.IsDetached(g, s, rx, ry) || wallGone && Decorations.IsDecor(g, s, rx, ry)) c = Decorations.Fill(g, s, src, rx, ry);
+                    if (!cur && (wallGone || Decorations.WallGone(g, s, rx, ry))) c = Behind(s, src, g.TilesW, rx, ry, c);
+                    if (!cur) c = s.ShadeByPlaced(g, c, rx, ry);
+                    if (!cur) c = Rod(g, s, tx, ty, px, py, City.PlacedLook.Furniture(g, s, rx, ry, TerraBake.Wall(g, s, rx, ry, c)));
+                    block[py * 20 + px] = City.Structures.Apply(g, s, rx, ry, c);
                 }
         }
 
+        private static bool ShapeEdge(FineGrid g, int rx, int ry) =>
+            g.Shapes.ContainsKey(g.SubIndex(Cell(rx), Cell(ry))) && (!g.PixelSolid(rx + 1, ry) || !g.PixelSolid(rx - 1, ry) || !g.PixelSolid(rx, ry + 1) || !g.PixelSolid(rx, ry - 1));
+
+        private static Color32 Rod(FineGrid g, LevelSnapshot s, int tx, int ty, int px, int py, Color32 c)
+        {
+            int index=g.Index(tx,ty);
+            g.PlacedBeams.TryGetValue(index,out int rods);
+            if(g.RemovedFloors.Contains(index))rods=g.Rods(tx,ty);
+            if(rods==0)return c;
+            int junction=Items.BeamBuilding.JunctionShape(g,tx*2+px/10,ty*2+py/10);
+            if(junction!=0)return City.PlacedLook.BeamConnector(s,junction,px%10,py%10,tx*20+px,ty*20+py,c);
+            bool cross = rods == (FineGrid.VBeam | FineGrid.HBeam);
+            for (int rod = FineGrid.VBeam; rod <= FineGrid.HBeam; rod++)
+                if ((rods & rod) != 0 && City.Structures.RodPixel(s, rod == FineGrid.VBeam, cross, tx, ty, px, py, c, out Color32 r)) return r;
+            return c;
+        }
+
         private static int Cell(int v) => v >= 0 ? v / 10 : (v - 9) / 10;
-        private static bool SolidPx(FineGrid g, int rx, int ry) => g.Solid(Cell(rx), Cell(ry));
-        private static bool DugPx(FineGrid g, int rx, int ry) => !g.Solid(Cell(rx), Cell(ry)) && g.OrigSolid(Cell(rx), Cell(ry));
+        private static bool SolidPx(FineGrid g, int rx, int ry) => g.PixelSolid(rx, ry);
+        private static bool DugPx(FineGrid g, int rx, int ry) => !g.PixelSolid(rx, ry) && g.OrigSolid(Cell(rx), Cell(ry));
         private static int Mod(int v, int m) => ((v % m) + m) % m;
 
-        // 挖开处统一画成阴影，否则复制来的受光背景会亮得像没挖进去
-        private static Color32 Background(FineGrid g, LevelSnapshot s, int src, int rx, int ry)
+        private static Color32 Background(int rx, int ry) =>
+            LevelPixel.Encode(MaxDugDepth - LevelPixel.Hash(rx >> 1, ry >> 1, 5) % 3, 1, false);
+
+        private static Color32 Behind(LevelSnapshot s, int src, int tilesW, int rx, int ry, Color32 c)
         {
-            Color32 c;
+            int depth = LevelPixel.Depth(c);
+            if (depth < Decorations.NearDepth || depth >= FarDepth) return c;
             if (src >= 0)
-                c = s.At(src % g.TilesW * 20 + Mod(rx, 20), src / g.TilesW * 20 + Mod(ry, 20));
-            else
-                c = LevelPixel.Encode(12 + LevelPixel.Hash(rx / 3, ry / 3) % 4, 1, false);
-            int depth = Mathf.Min(LevelPixel.Depth(c), MaxDugDepth) - LevelPixel.Hash(rx >> 1, ry >> 1, 5) % 3;
-            return LevelPixel.WithDepth(c, depth, LevelPixel.IsSky(c) ? 1 : LevelPixel.Group(c), false);
+            {
+                Color32 far = s.At(src % tilesW * 20 + Mod(rx, 20), src / tilesW * 20 + Mod(ry, 20));
+                if (LevelPixel.Depth(far) >= FarDepth) return far;
+            }
+            return LevelPixel.Encode(FarDepth + 2 + LevelPixel.Hash(rx / 3, ry / 3, 6) % 3, 1, false);
         }
 
         private static Color32 Rim(FineGrid g, int rx, int ry, Color32 c)
@@ -65,10 +94,10 @@ namespace RwTerraria.WorldSys
             return c;
         }
 
-        private static Color32 Block(FineGrid g, int rx, int ry, Color32 orig)
+        private static Color32 Block(FineGrid g, LevelSnapshot s, int rx, int ry)
         {
             int lx = Mod(rx, 10), ly = Mod(ry, 10);
-            bool lit = LevelPixel.Lit(orig);
+            bool lit = s.PlacedLit(rx, ry);
             if ((lx == 0 && !SolidPx(g, rx - 1, ry)) || (lx == 9 && !SolidPx(g, rx + 1, ry)) ||
                 (ly == 0 && !SolidPx(g, rx, ry - 1)) || (ly == 9 && !SolidPx(g, rx, ry + 1)))
                 return LevelPixel.Encode(0, 0, lit);
@@ -80,15 +109,12 @@ namespace RwTerraria.WorldSys
 
         private static int BackgroundSourceFor(FineGrid g, LevelSnapshot s, int tx, int ty)
         {
-            int key = g.Index(tx, ty);
+            bool wall = g.NaturalWall(tx * 2, ty * 2);
+            int key = g.Index(tx, ty) * 2 + (wall ? 1 : 0);
             if (!s.BackgroundSource.TryGetValue(key, out int src))
-                s.BackgroundSource[key] = src = FindSource(g, s, tx, ty, WantsWall(g, tx, ty));
+                s.BackgroundSource[key] = src = FindSource(g, s, tx, ty, wall);
             return src;
         }
-
-        // 实心格不带 wallbehind 标记，挖开一律视为背后有墙
-        private static bool WantsWall(FineGrid g, int tx, int ty) =>
-            g.OrigTerrain(tx, ty) == Room.Tile.TerrainType.Solid || g.Room.Tiles[tx, ty].wallbehind;
 
         private static int FindSource(FineGrid g, LevelSnapshot s, int tx, int ty, bool wall)
         {

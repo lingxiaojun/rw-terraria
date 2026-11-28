@@ -6,23 +6,17 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.HiVulture
 {
-    // 秃鹫类身体上的招式宿主：雨世界骨架（翅膀触手、喷口、软脖子、獠牙）照常运行，这里只改它的目的地与触发，并提供招式用的骨架操作。
-    // 接管后：雨世界 AI 的目的地每 tick 换成 Dest；翅膀模式只由招式切换；雨世界的空中出嘴（Snap）关掉，獠牙自动发射关掉、只由獠牙招式发射，獠牙不刺玩家的雨世界身体；不丧失兴趣、不因受伤逃走。
+    // 秃鹫类身体上的招式宿主：雨世界骨架照常运行，只接管 AI 目的地、翅膀与獠牙。
     internal sealed class VultureHost : MoveBehavior
     {
-        /// <summary>雨世界 AI 本 tick 的目的地（房间 px）；null 由 AI 自己定。</summary>
         internal Vector2? Dest;
-        /// <summary>翅膀模式锁定：true 飞行、false 攀爬，别的切换（翅膀蹭地、抓不到）一概不让；null 不管。</summary>
         internal bool? Air;
         internal TuskShot Tusks;
-        /// <summary>獠牙发射瞬间的瞄准点：有值时雨世界 Tusk.AimDir 改为从獠牙自身指向它（发射方向与第一段飞行都按它）。</summary>
         internal Vector2? TuskAimAt;
-        /// <summary>本体獠牙的射程（雨世界静态 shootRange 550，只对本体的獠牙临时换掉）；0 用雨世界的值。</summary>
+        /// <summary>雨世界獠牙射程是静态值，只对本体獠牙临时替换；0 用原值。</summary>
         internal float TuskRange;
-        /// <summary>瞄准激光宽度（px）与锁定闪烁中；宽度 0 用雨世界的画法。</summary>
         internal float LaserWidth;
         internal bool LaserFlash;
-        /// <summary>Vulture.Update 整个跑完（脖子、翅膀物理之后）调用，招式在此校正姿态；null 不调。</summary>
         internal System.Action AfterBody;
 
         internal Vulture V => Body as Vulture;
@@ -64,7 +58,7 @@ namespace RwTerraria.Bosses.HiVulture
                 if (h?.Air != null && (mode == VultureTentacle.Mode.Fly) != h.Air.Value) return;
                 orig(self, mode);
             };
-            // 本体獠牙：雨世界射程与线长是静态值、出膛 10 帧即到线尾，临时换成本体的射程，并让出膛持续到飞满射程
+            // 雨世界獠牙射程与线长是静态值、出膛 10 帧即到线尾，所以临时换成本体射程并延长出膛。
             On.KingTusks.Tusk.Update += (orig, self) =>
             {
                 VultureHost h = Of(self.vulture);
@@ -73,8 +67,10 @@ namespace RwTerraria.Bosses.HiVulture
                     self.modeCounter = 9;
                 using (h.WideTusks()) orig(self);
             };
-            // 本体獠牙不刺玩家的雨世界身体：命中与拴住由獠牙招式按泰拉碰撞箱判
-            On.KingTusks.Tusk.HitThisObject += (orig, self, obj) => !(obj is Player && Of(self.vulture) != null) && orig(self, obj);
+            // Boss 獠牙对玩家的命中由招式判
+            On.KingTusks.Tusk.HitThisObject += (orig, self, obj) =>
+                !(Of(self.vulture) != null && (obj is Player || obj is Creature bc && PlayerSys.Riding.FriendOfAnyPlayer(bc)))
+                && !(PlayerSys.Followers.Leader(self.vulture) != null && obj is Creature fc && Projectiles.Targeting.IsFriendly(fc)) && orig(self, obj);
             On.KingTusks.Tusk.AimDir += (orig, self, timeStacker) =>
             {
                 VultureHost h = Of(self.vulture);
@@ -89,7 +85,6 @@ namespace RwTerraria.Bosses.HiVulture
             On.KingTusks.Update += (orig, self) =>
             {
                 VultureHost h = Of(self.vulture);
-                // 雨世界自动瞄准发射一律关掉，只由獠牙招式直接发射
                 if (h != null) self.noShootDelay = Mathf.Max(self.noShootDelay, 40);
                 orig(self);
                 if (h != null) h.Tusks?.AfterTusks(self);
@@ -121,7 +116,6 @@ namespace RwTerraria.Bosses.HiVulture
 
         internal float WireLength => TuskRange > 0f ? TuskRange * KingTusks.Tusk.maxWireLength / KingTusks.Tusk.shootRange : KingTusks.Tusk.maxWireLength;
 
-        // 雨世界激光只有 1 px、半透明且随机闪：加粗、两端不透明；锁定时黑白交替闪
         private void DrawLaser(CustomFSprite s, VultureGraphics vg)
         {
             Vector2 a = (s.vertices[0] + s.vertices[1]) * 0.5f, b = (s.vertices[2] + s.vertices[3]) * 0.5f, d = (b - a).normalized, n = new Vector2(-d.y, d.x) * (LaserWidth * 0.5f);
@@ -135,12 +129,10 @@ namespace RwTerraria.Bosses.HiVulture
             for (int i = 0; i < 4; i++) s.verticeColors[i] = new Color(c.r, c.g, c.b, i < 2 ? 1f : 0.85f);
         }
 
-
         internal void HoldModes()
         {
             Vulture v = V;
             v.dontSwitchModesCounter = Mathf.Max(v.dontSwitchModesCounter, 20);
-            // 房间顶部开口：不让身体飞出房间
             float top = v.room.PixelHeight - 40f;
             foreach (BodyChunk c in v.bodyChunks)
                 if (c.pos.y > top) { c.pos.y = top; c.vel.y = Mathf.Min(0f, c.vel.y); }
@@ -169,7 +161,7 @@ namespace RwTerraria.Bosses.HiVulture
 
         private float[] _jetRest;
 
-        /// <summary>喷口朝向 exhaust（世界方向，烟往这边喷、身体被推向反方向）；雨世界喷口角度是相对身体轴（尾 → 头）的偏角。</summary>
+        /// <summary>雨世界喷口角度是相对身体轴（尾 → 头）的偏角，exhaust 是世界方向。</summary>
         internal void AimJets(Vector2 exhaust)
         {
             Vulture.VultureThruster[] ts = V.thrusters;
@@ -197,7 +189,7 @@ namespace RwTerraria.Bosses.HiVulture
 
         internal float NeckLength => V.neck.idealLength;
 
-        // 头与身体前端之间的拉绳（雨世界 Pull 连接，缩着时 70/75）；啄时放长到伸展上限
+        // 雨世界 Pull 连接缩着时为 70/75，啄时放长到伸展上限。
         private float[] _pullRest;
 
         internal void SetReach(float reach)
@@ -220,7 +212,7 @@ namespace RwTerraria.Bosses.HiVulture
         {
             BodyChunk h = Head;
             h.vel = Vector2.Lerp(h.vel, (target - h.pos) * gain, 0.85f);
-            // 脖子各节跟着往基部到目标的连线上靠（略向上拱），否则软脖子拖着头伸不出去
+            // 软脖子会拖着头伸不出去，所以各节往基部到目标的连线上靠。
             Tentacle.TentacleChunk[] n = V.neck.tChunks;
             Vector2 b = NeckBase, dir = (target - b).normalized, perp = new Vector2(-dir.y, dir.x);
             if (perp.y < 0f) perp = -perp;
@@ -232,15 +224,15 @@ namespace RwTerraria.Bosses.HiVulture
             }
         }
 
-        internal bool HeadHit(Player p, string key)
+        internal bool HeadHit(Creature p, string key)
         {
             if (p == null) return false;
-            Rect box = PlayerBox(p);
+            Rect box = Box(p);
             BodyChunk h = Head;
             float dx = Mathf.Max(box.xMin - h.pos.x, 0f, h.pos.x - box.xMax), dy = Mathf.Max(box.yMin - h.pos.y, 0f, h.pos.y - box.yMax);
             float r = h.rad + 3f;
             if (dx * dx + dy * dy > r * r) return false;
-            HitPlayer(p, key, Center(p).x >= h.pos.x ? 1 : -1);
+            Hit(p, key, Center(p).x >= h.pos.x ? 1 : -1);
             return true;
         }
 
@@ -256,7 +248,6 @@ namespace RwTerraria.Bosses.HiVulture
             }
         }
 
-        /// <summary>身下地面的高度（翅膀撑着站时身体离地很高，不能用身体最低点）；找不到时用身体最低点。</summary>
         internal float Ground
         {
             get

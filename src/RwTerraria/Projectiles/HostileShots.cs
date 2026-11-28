@@ -12,28 +12,13 @@ namespace RwTerraria.Projectiles
             if (target?.room == null) return null;
             if (!PlayerSys.TerraPlayers.IsLocal(target)) target = PlayerSys.TerraPlayers.Local(target.room);
             if (target == null) return null;
-            int dmg = from != null ? Mathf.RoundToInt(damage * Combat.MonsterDefs.DamageGrowth(from)) : damage;
-            Proj p = ProjectileHost.For(target).Spawn(type, center, velocity, dmg * WorldOptions.HostileDamageScale, 0f, 0, null, ai0, ai1);
+            Proj p = ProjectileHost.For(target).Spawn(type, center, velocity, damage * WorldOptions.HostileDamageScale, 0f, null, ai0, ai1);
             if (p == null) return null;
             p.Friendly = false;
             p.Hostile = true;
             p.HostileSource = key + " " + Monsters.Of(from);
             p.HostileOwner = from?.abstractCreature;
             return p;
-        }
-    }
-
-    /// <summary>毒刺（蜂王）：1/3 中毒 10 秒，否则专家以上中毒 1~5 秒。</summary>
-    [ProjTypes(719)]
-    internal sealed class Stinger : ProjType
-    {
-        private const int Poisoned = 20;
-
-        internal override void OnHitPlayer(Proj p, Player pl)
-        {
-            PlayerSys.PlayerBuffs b = PlayerSys.PlayerBuffs.For(pl);
-            if (Random.Range(0, 3) == 0) b.Add(Poisoned, 600);
-            else if (WorldOptions.Difficulty != Difficulty.Classic) b.Add(Poisoned, Random.Range(60, 300));
         }
     }
 }

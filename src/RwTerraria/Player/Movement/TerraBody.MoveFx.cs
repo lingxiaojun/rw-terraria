@@ -4,12 +4,11 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 装备引起的移动粒子：跑步靴、多段跳、火箭靴、翅膀、冲刺、滑墙。
-    // 在移动帧里调用（可能处于重力镜像中），一律按真实坐标与 gravDir 生成。
+    // 装备引起的移动粒子；可能处于重力镜像中，一律按真实坐标与 gravDir 生成。
     internal sealed partial class TerraBody
     {
-        private int _bootFxTick = int.MinValue, _vanityRocket;
-        private bool _sailDash, _fairyBoots, _shadowRocket;
+        private int _bootFxTick = int.MinValue;
+        private bool _sailDash;
         private int _runSoundDelay;
 
         private void Sound(Audio.TerraSoundStyle s) => Audio.TerraSound.Play(s, _room, TerraScale.ToRoom(RealPos, RealTiles.HeightPx * TerraScale.Px));
@@ -18,44 +17,31 @@ namespace RwTerraria.PlayerSys
 
         private Vector2 RealVel => _mirrored ? new Vector2(_vel.x, -_vel.y) : _vel;
         private TileFeedback Fx => TileFeedback.For(_room);
-        private bool NoWingLight => _stats.WingsLogic != _visWings;
 
         private void RefreshBootFx()
         {
             if (_bootFxTick == TerraInput.Ticks) return;
             _bootFxTick = TerraInput.Ticks;
-            _vanityRocket = 0;
-            _sailDash = _fairyBoots = _shadowRocket = false;
+            _sailDash = false;
             PlayerInventory inv = PlayerInventory.For(_p);
             for (int i = 0; i < inv.Accessories.Length; i++)
             {
                 VanillaDataSys.ItemDef d = inv.Accessories[i]?.Def;
-                if (d == null || !d.Accessory || !PlayerStats.AccessorySlotUsable(_p, i)) continue;
-                if (d.ExpertOnly && !_stats.Expert && d.EquipType != PlayerStats.EocShield) continue;
+                if (d == null || !d.Accessory || !PlayerStats.AccessorySlotUsable(_p, i) || !_stats.Grants(d)) continue;
                 BootVisual(d.Type);
             }
-            int head = inv.Armor[0]?.Def?.HeadSlot ?? -1, body = inv.Armor[1]?.Def?.BodySlot ?? -1, legs = inv.Armor[2]?.Def?.LegSlot ?? -1;
-            _shadowRocket = head == 5 && body == 5 && legs == 5;
-            if (Ridden != null) _vanityRocket = 0;
         }
 
         private void BootVisual(int type)
         {
             switch (type)
             {
-                case 128: _vanityRocket = 1; return;
-                case 54: CancelBootRun(); return;
-                case 405:
-                case 898: CancelBootRun(); _vanityRocket = 2; return;
-                case 3200:
-                case 3990: CancelBootRun(); _sailDash = true; return;
-                case 3993: CancelBootRun(); _fairyBoots = true; _vanityRocket = 2; return;
+                case 54: _sailDash = false; return;
+                case 3200: _sailDash = true; return;
             }
         }
 
-        private void CancelBootRun() => _sailDash = _fairyBoots = false;
-
-        // 每帧最先调用：粉尘读的玩家速度
+        // 要每帧最先调用：粉尘读的是这时的玩家速度。
         private void MoveFxFrame()
         {
             TerraDust.PlayerVel = RealVel;
@@ -86,18 +72,6 @@ namespace RwTerraria.PlayerSys
                     d.Scale += Random.Range(-5, 3) * 0.1f;
                 }
             }
-            else if (_fairyBoots)
-            {
-                int type = FairyDust();
-                for (int k = 1; k < 3; k++)
-                {
-                    TerraDust d = fx.NewDustDirect(foot, W + 8, 4, type, -v.x * 0.5f, v.y * 0.5f, 0, default, k == 2 ? 1f : 1.5f);
-                    d.Velocity *= 1.5f;
-                    if (k == 2) d.Position += d.Velocity;
-                    d.NoGravity = true;
-                    d.NoLightEmittance = true;
-                }
-            }
             else
             {
                 TerraDust d = fx.NewDustDirect(foot, W + 8, 4, 16, -v.x * 0.5f, v.y * 0.5f, 50, default, 1.5f);
@@ -105,23 +79,14 @@ namespace RwTerraria.PlayerSys
             }
         }
 
-        private static int FairyDust()
+        private void DoubleJumpStartFx(ExtraJump k)
         {
-            switch (Random.Range(0, 6))
-            {
-                case 3: return 242;
-                case 4: return 64;
-                case 5: return 63;
-                default: return 61;
-            }
-        }
-
-        private void DoubleJumpStartFx(bool cloud, bool sail, bool fart)
-        {
+            if (k == ExtraJump.Sandstorm || k == ExtraJump.Blizzard) return;
             Vector2 p = RealPos, v = RealVel;
             TileFeedback fx = Fx;
             int num = _gravDir == -1 ? 0 : H;
-            if (sail)
+            bool fart = k == ExtraJump.Fart;
+            if (k == ExtraJump.Sail)
             {
                 for (int l = 0; l < 30; l++)
                 {
@@ -134,21 +99,34 @@ namespace RwTerraria.PlayerSys
                 }
                 return;
             }
-            if (!cloud && !fart) return;
             for (int i = 0; i < 10; i++)
             {
-                TerraDust d = fx.NewDustDirect(new Vector2(p.x - 34f, p.y + num - 16f), 102, 32, cloud ? 16 : 188, -v.x * 0.5f, v.y * 0.5f, 100, default, 1.5f);
+                TerraDust d = fx.NewDustDirect(new Vector2(p.x - 34f, p.y + num - 16f), 102, 32, fart ? 188 : 16, -v.x * 0.5f, v.y * 0.5f, 100, default, 1.5f);
                 d.Velocity.x = d.Velocity.x * 0.5f - v.x * 0.1f;
                 d.Velocity.y = d.Velocity.y * 0.5f - v.y * 0.3f;
             }
             TerraGore gore = TerraGore.For(_room);
             float y = p.y + num - 16f;
-            int first = cloud ? 11 : 435;
             for (int i = 0; i < 3; i++)
             {
                 float x = i == 0 ? p.x + W / 2 - 16f : i == 1 ? p.x - 36f : p.x + W + 4f;
-                TerraGore.Smoke g = gore.NewGore(new Vector2(x, y), -v, first + Random.Range(0, 3));
+                TerraGore.Smoke g = gore.NewGore(new Vector2(x, y), -v, (fart ? 435 : 11) + Random.Range(0, 3));
                 g.Velocity = new Vector2(g.Velocity.x * 0.1f - v.x * 0.1f, g.Velocity.y * 0.1f - v.y * 0.05f);
+            }
+        }
+
+        private void RocketVisuals(int rocket)
+        {
+            Vector2 p = RealPos, v = RealVel;
+            int top = (_gravDir == -1f ? 4 : H) - 10;
+            for (int i = 0; i < 2; i++)
+            {
+                int side = i == 0 ? 2 : -2;
+                float x = (i == 0 ? p.x - 4f : p.x + W - 4f) - (_dir == -1 ? 4f : 0f);
+                TerraDust d = Fx.NewDustDirect(new Vector2(x, p.y + top), 8, 8, 6, 0f, 0f, 100, default, 2.5f);
+                d.NoGravity = rocket == 1;
+                d.Velocity += new Vector2(-side - v.x * 0.3f, 2f * _gravDir - v.y * 0.3f);
+                if (rocket == 2) d.Velocity *= 0.1f;
             }
         }
 
@@ -158,14 +136,32 @@ namespace RwTerraria.PlayerSys
             float gd = _gravDir;
             bool rising = gd == 1f && v.y < 0f || gd == -1f && v.y > 0f;
             TileFeedback fx = Fx;
-            if (_doingCloud && _stats.JumpCloud && !_canCloud && rising)
+            if (Doing(ExtraJump.Cloud) && (CanJump(ExtraJump.Sandstorm) || !HasJump(ExtraJump.Sandstorm)) && rising)
             {
                 int num = gd == -1f ? -6 : H;
                 TerraDust d = fx.NewDustDirect(new Vector2(p.x - 4f, p.y + num), W + 8, 4, 16, -v.x * 0.5f, v.y * 0.5f, 100, default, 1.5f);
                 d.Velocity.x = d.Velocity.x * 0.5f - v.x * 0.1f;
                 d.Velocity.y = d.Velocity.y * 0.5f - v.y * 0.3f;
             }
-            if (_doingFart && _stats.JumpFart && !_canFart && rising)
+            if (Doing(ExtraJump.Sandstorm) && rising)
+            {
+                int num = gd == -1f ? -6 : H;
+                float k = (_jump / 75f + 1f) / 2f;
+                for (int i = 0; i < 3; i++)
+                {
+                    TerraDust d = fx.NewDustDirect(new Vector2(p.x, p.y + num / 2), W, 32, 124, v.x * 0.3f, v.y * 0.3f, 150, default, k);
+                    d.Velocity *= 0.5f * k;
+                    d.FadeIn = 1.5f * k;
+                }
+                _sandStorm = true;
+                if (_miscCounter % 3 == 0)
+                {
+                    TerraGore.Smoke g = TerraGore.For(_room).NewGore(new Vector2(p.x + W / 2 - 18f, p.y + num / 2), -v, 220 + Random.Range(0, 3), k);
+                    g.Velocity = v * 0.3f * k;
+                    g.Alpha = 100;
+                }
+            }
+            if (Doing(ExtraJump.Fart) && rising)
             {
                 int num = gd == -1f ? -6 : H;
                 TerraDust d = fx.NewDustDirect(new Vector2(p.x - 4f, p.y + num), W + 8, 4, 188, -v.x * 0.5f, v.y * 0.5f, 100, default, 1.5f);
@@ -173,7 +169,31 @@ namespace RwTerraria.PlayerSys
                 d.Velocity.y = d.Velocity.y * 0.5f - v.y * 0.3f;
                 d.Velocity *= 0.5f;
             }
-            if (_doingSail && _stats.JumpSail && !_canSail && (gd == 1f && v.y < 1f || gd == -1f && v.y > 1f))
+            if (Doing(ExtraJump.Blizzard) && rising)
+            {
+                int num = gd == -1f ? 6 : H - 6;
+                for (int i = 0; i < 2; i++)
+                {
+                    TerraDust d = fx.NewDustDirect(new Vector2(p.x, p.y + num), W, 12, 76, v.x * 0.3f, v.y * 0.3f);
+                    d.Velocity = d.Velocity * 0.1f + v * (i == 0 ? 0.03f : -0.03f) - v * 0.1f;
+                    d.NoGravity = d.NoLight = true;
+                }
+                for (int i = 0; i < 3; i++)
+                {
+                    TerraDust d = fx.NewDustDirect(new Vector2(p.x, p.y + num), W, 12, 76, v.x * 0.3f, v.y * 0.3f);
+                    d.FadeIn = 1.5f;
+                    d.Velocity = d.Velocity * 0.6f + v * 0.8f;
+                    d.NoGravity = d.NoLight = true;
+                }
+                for (int i = 0; i < 3; i++)
+                {
+                    TerraDust d = fx.NewDustDirect(new Vector2(p.x, p.y + num), W, 12, 76, v.x * 0.3f, v.y * 0.3f);
+                    d.FadeIn = 1.5f;
+                    d.Velocity = d.Velocity * 0.6f - v * 0.8f;
+                    d.NoGravity = d.NoLight = true;
+                }
+            }
+            if (Doing(ExtraJump.Sail) && (gd == 1f && v.y < 1f || gd == -1f && v.y > 1f))
             {
                 int n = _jump > 0 ? 2 : 1, num = gd == -1f ? 6 : H - 6;
                 for (int j = 0; j < n; j++)
@@ -183,48 +203,6 @@ namespace RwTerraria.PlayerSys
                     if (_jump <= 0) d.Scale *= 0.8f;
                     else d.Velocity -= v / 5f;
                     d.NoGravity = true;
-                }
-            }
-        }
-
-        private void RocketBootVisuals()
-        {
-            RefreshBootFx();
-            if (_vanityRocket == 0) return;
-            Vector2 p = RealPos, v = RealVel;
-            float gd = _gravDir;
-            int num = gd == -1f ? 4 : H;
-            TileFeedback fx = Fx;
-            for (int i = 0; i < 2; i++)
-            {
-                int side = i == 0 ? 2 : -2;
-                var r = new Vector2(i == 0 ? (int)p.x - 4 : (int)p.x + W - 4, (int)p.y + num - 10);
-                if (_dir == -1) r.x -= 4f;
-                int type = 6, alpha = 100;
-                float scale = 2.5f;
-                var push = new Vector2(-side - v.x * 0.3f, 2f * gd - v.y * 0.3f);
-                TerraDust d;
-                switch (_vanityRocket)
-                {
-                    case 1:
-                        if (_shadowRocket) { type = 27; scale = 1.5f; }
-                        break;
-                    case 2:
-                        if (_fairyBoots) { type = FairyDust(); scale = 2f; alpha = 120; }
-                        else { type = 16; scale = 1.5f; alpha = 20; }
-                        break;
-                }
-                d = fx.NewDustDirect(r, 8, 8, type, 0f, 0f, alpha, default, scale);
-                d.Velocity += push;
-                switch (_vanityRocket)
-                {
-                    case 1: d.NoGravity = true; break;
-                    case 2: d.Velocity *= 0.1f; break;
-                }
-                if (_fairyBoots)
-                {
-                    d.NoGravity = true;
-                    d.NoLightEmittance = true;
                 }
             }
         }
@@ -239,42 +217,6 @@ namespace RwTerraria.PlayerSys
             d.Velocity *= 0.1f;
             d.Scale *= 1.2f;
             d.NoGravity = true;
-        }
-
-        private void DashTrailDust(int dash)
-        {
-            if (dash != 1) return;
-            Vector2 p = RealPos, v = RealVel;
-            float k = H / 42, top = 4f * k;
-            int h = (int)(16f * k);
-            for (int i = 0; i < 2; i++)
-            {
-                TerraDust d = v.y != 0f
-                    ? Fx.NewDustDirect(new Vector2(p.x, p.y + H / 2 - top * 2f), W, h, 31, 0f, 0f, 100, default, 1.4f)
-                    : Fx.NewDustDirect(new Vector2(p.x, p.y + H - top), W, h / 2, 31, 0f, 0f, 100, default, 1.4f);
-                d.Velocity *= 0.1f;
-                d.Scale *= 1f + Random.Range(0, 20) * 0.01f;
-            }
-        }
-
-        private void DashStartFx(int dash)
-        {
-            if (dash != 1) return;
-            Vector2 p = RealPos;
-            for (int i = 0; i < 20; i++)
-            {
-                TerraDust d = Fx.NewDustDirect(p, W, H, 31, 0f, 0f, 100, default, 2f);
-                d.Position += new Vector2(Random.Range(-5, 6), Random.Range(-5, 6));
-                d.LastPos = d.Position;
-                d.Velocity *= 0.2f;
-                d.Scale *= 1f + Random.Range(0, 20) * 0.01f;
-            }
-            TerraGore gore = TerraGore.For(_room);
-            for (int i = 0; i < 2; i++)
-            {
-                TerraGore.Smoke g = gore.NewGore(new Vector2(p.x + W / 2 - 24f, p.y + H / 2 - (i == 0 ? 34f : 14f)), Vector2.zero, Random.Range(61, 64));
-                g.Velocity = new Vector2(Random.Range(-50, 51) * 0.01f, Random.Range(-50, 51) * 0.01f) * 0.4f;
-            }
         }
     }
 }

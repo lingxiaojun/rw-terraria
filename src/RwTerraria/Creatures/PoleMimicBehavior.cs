@@ -2,7 +2,7 @@ using RWCustom;
 
 namespace RwTerraria.Creatures
 {
-    // 拟态草：玩家碰到杆身任一节即被定为猎物（雨世界要猎物贴杆粘上才会醒来，泰拉移动粘不住），之后走雨世界逻辑；抓取不出伤，拖拽与吞食见 RwHolds。
+    // 拟态草：玩家碰到杆身任一节即被定为猎物（泰拉移动粘不住杆，不这样醒不来），抓取不出伤。
     [CreatureBehavior("PoleMimic")]
     internal sealed class PoleMimicBehavior : CreatureBehavior
     {

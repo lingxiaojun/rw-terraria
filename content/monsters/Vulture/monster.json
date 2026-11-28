@@ -1,0 +1,11 @@
+{
+  "body": { "from": "Vulture" },
+  "bestiary": {"region": "HI"},
+  "lethality": "mid",
+  "knockbackResist": 0.3,
+  "drops": {
+    "items": [
+      { "item": "rw:VultureMask", "chance": "1/5" }
+    ]
+  }
+}

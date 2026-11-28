@@ -4,29 +4,23 @@ using System.Globalization;
 
 namespace RwTerraria.Core
 {
-    // 内容里引用物品的位置可写物品名（泰拉 ItemID 常量名、自定义物品 rw:<名>），读文件后在此换成编号。
-    // 只依赖 BCL：游戏与离线工具共用本文件。
+    // 把内容里写的物品名换成编号；只依赖 BCL，游戏与离线工具共用。
     internal static class ItemRefs
     {
-        /// <summary>迁移表里有已删除的物品，永远写编号，不处理。</summary>
-        internal const string Skip = "base/migrations.json";
+        /// <summary>不处理：迁移表（有已删物品，永远写编号）、城市装饰的 item（雨世界类型名）、items.json 的键。</summary>
+        internal static bool Skips(string rel) => rel == "migrations.json" || rel == "items/items.json" || rel.StartsWith("city/");
 
-        /// <summary>值是物品。</summary>
-        private static readonly HashSet<string> Values = new HashSet<string> { "item", "alt", "bag", "potion", "give", "take", "has", "summonItem", "hard", "before" };
-        /// <summary>数组的字符串元素是物品。</summary>
-        private static readonly HashSet<string> Lists = new HashSet<string> { "items", "oneOf", "melee", "ranged", "magic", "summon", "shop", "has" };
-        /// <summary>数组的每个子数组全是物品。</summary>
-        private static readonly HashSet<string> Pairs = new HashSet<string> { "keep", "route" };
-        /// <summary>顶层键是物品。</summary>
-        private static readonly HashSet<string> KeyedFiles = new HashSet<string> { "base/items/hooks.json", "base/items/whips.json", "base/items/bait.json" };
+        private static readonly HashSet<string> Values = new HashSet<string> { "item", "bag", "relic", "give", "take", "has", "owned", "before" };
+        private static readonly HashSet<string> Lists = new HashSet<string> { "items", "shop", "has", "owned" };
+        private static readonly HashSet<string> Pairs = new HashSet<string> { "keep" };
+        private static readonly HashSet<string> KeyedFiles = new HashSet<string> { "items/hooks.json", "items/whips.json" };
 
-        /// <summary>resolve 取名字的编号（不认得为 null）；不认得的名字报 error 并作 0（键则删掉该项），只有 before 与 "键-" 里的原样保留（可能是别的标识）。</summary>
         internal static void Normalize(string rel, Dictionary<string, object> root, Func<string, int?> resolve, Action<string> error)
         {
-            if (root == null || rel == Skip) return;
+            if (root == null || Skips(rel)) return;
             var w = new Walker { Rel = rel, Resolve = resolve, Error = error };
             if (KeyedFiles.Contains(rel)) w.Keys(root);
-            if (rel == "base/items/crates.json" && root.TryGetValue("crates", out object c) && c is Dictionary<string, object> crates) w.Keys(crates);
+            if (rel == "items/crates.json" && root.TryGetValue("crates", out object c) && c is Dictionary<string, object> crates) w.Keys(crates);
             w.Walk(root);
         }
 
@@ -40,7 +34,6 @@ namespace RwTerraria.Core
             {
                 foreach (string key in new List<string>(d.Keys))
                 {
-                    if (key == "textures") continue;
                     if (key.StartsWith("_")) continue;
                     char op = key.Length > 1 ? key[key.Length - 1] : ' ';
                     bool removal = op == '-';
@@ -53,7 +46,7 @@ namespace RwTerraria.Core
                             if (l[i] is string e) l[i] = One(e, removal);
                     }
                     else if (name == "items" && v is Dictionary<string, object> keyed) Keys(keyed);
-                    else if (name == "req" && v is List<object> req)
+                    else if ((name == "req" || name == "ownedUnder") && v is List<object> req)
                     {
                         foreach (object q in req)
                             if (q is List<object> pair && pair.Count > 0 && pair[0] is string e) pair[0] = One(e, false);

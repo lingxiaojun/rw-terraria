@@ -19,7 +19,7 @@ namespace RwTerraria.VanillaDataSys
         private static void Load()
         {
             _all = new Dictionary<int, VanillaNpc>();
-            List<object> rows = VanillaData.List("npcs");
+            List<object> rows = VanillaData.Take("npcs");
             if (rows == null) return;
             foreach (object o in rows)
             {

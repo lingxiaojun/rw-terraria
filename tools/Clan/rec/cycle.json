@@ -1,0 +1,6 @@
+{"name": "rec-cycle", "room": "OE_RUIN13", "spawn": [14, 26], "vanilla": false, "expectMsc": true, "timeoutSec": 2400, "speed": 1,
+ "steps": [
+  {"type": "wake"}, {"type": "wait", "ticks": 40}, {"type": "invulnerable"},
+  {"type": "clan", "cats": ["Gourmand", "White", "White", "Slugpup"], "tiles": [[16, 19], [18, 19], [20, 19], [17, 19]], "food": 2},
+  {"type": "navReady", "ticks": 8000}, {"type": "wait", "ticks": 40}, {"type": "hideHud"},
+  {"type": "clanRec", "ticks": 40000}, {"type": "quit"}]}

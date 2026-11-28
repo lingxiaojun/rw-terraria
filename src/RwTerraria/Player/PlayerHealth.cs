@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Combat;
 using RwTerraria.Core;
 using RwTerraria.Items;
@@ -15,8 +14,8 @@ namespace RwTerraria.PlayerSys
         internal bool Vary = true, IgnoreImmune;
         internal float KnockbackScale = 1f;
         internal Creature Attacker;
-        internal bool Dodgeable = true;
-        internal bool Retaliate = true;
+        internal Vector2? From;
+        internal bool Electric, Grab, Blast;
     }
 
     internal struct HitInfo
@@ -32,13 +31,13 @@ namespace RwTerraria.PlayerSys
     {
         private static Dictionary<string, object> Bal => ContentDb.Obj(ContentDb.Game, "balance");
         private static Vector2 Knockback => new Vector2(ContentDb.Float(Bal, "knockbackX", 4.5f), ContentDb.Float(Bal, "knockbackY", 3.5f)) * (TerraScale.Px * TerraScale.FramesPerTick);
-        private static int ImmuneTicks => ContentDb.Int(Bal, "immuneTicks", 27);
+        internal static int ImmuneTicks => ContentDb.Int(Bal, "immuneTicks", 27);
         private static int ImmuneTicksLight => ContentDb.Int(Bal, "immuneTicksLight", 13);
         private static int ImmuneTicksLong => ContentDb.Int(Bal, "immuneTicksLong", 53);
-        private static int BreathCooldown => ContentDb.Int(Bal, "breathCooldown", 7);    // 泰拉帧
+        private static int BreathCooldown => ContentDb.Int(Bal, "breathCooldown", 7);
         private static int DotInterval => ContentDb.Int(Bal, "dotInterval", 10);
 
-        private static readonly ConditionalWeakTable<Player, PlayerHealth> Table = new ConditionalWeakTable<Player, PlayerHealth>();
+        private static readonly GameTable<Player, PlayerHealth> Table = new GameTable<Player, PlayerHealth>();
 
         internal static event Action<HitInfo> OnHit;
 
@@ -49,7 +48,6 @@ namespace RwTerraria.PlayerSys
         internal int Breath = 200, BreathMax = 200;
         internal int Immune;
         internal bool Invulnerable;
-        internal float LifeSteal = 99999f;
         internal bool ImmuneNoBlink;
         private int _immuneStrikes, _sinceImmuneGet;
         internal bool Dead => Life <= 0;
@@ -81,33 +79,21 @@ namespace RwTerraria.PlayerSys
         internal bool Hit(Hurt hurt)
         {
             if (!Online.OnlineModule.IsMine(_player.abstractPhysicalObject)) return false;
-            if (Invulnerable || Dead || (Immune > 0 && !hurt.IgnoreImmune)) return false;
+            if (Invulnerable || Dead || EchoPowers.Lingering(_player) || WorldSys.RegionWarp.Holds(_player) || (Immune > 0 && !hurt.IgnoreImmune)) return false;
+            // 钻管那几拍身体判定还停在进管前的位置，不挨打
+            if (_player.enteringShortCut.HasValue || _player.inShortcut) return false;
             int rolled = hurt.Vary ? CreatureHealth.DamageVar(hurt.Damage, -PlayerStats.Of(_player).Luck) : hurt.Damage;
             LastHurt = hurt;
-            PlayerCombat.For(_player).PlateRest = 0;
-            AutoTest.Runner.Trace($"player hurt by {hurt.Source}: base {hurt.Damage}, rolled {rolled}");
             PlayerStats st = PlayerStats.Of(_player);
             PlayerBuffs buffs = PlayerBuffs.For(_player);
             if (hurt.Attacker != null && PlayerShield.TryParryContact(_player, this, hurt.Attacker, rolled, hurt.Dir)) return false;
-            if (hurt.Dodgeable && PlayerCombat.TryDodge(_player, this)) return false;
-            float defFactor = Progression.WorldOptions.Scale("defense", 0.5f, _player.abstractCreature.world?.game);
-            double taken = rolled - (double)st.Defense * defFactor;
-            if (taken < 1.0) taken = 1.0;
+            if (CentiArmor.Block(_player, this, hurt, rolled)) return false;
+            int dmg = Taken(rolled);
             buffs.Remove(10);
-            if (st.Flag("magicCuffs"))
-            {
-                PlayerMana.For(_player).Restore(rolled);
-                Items.DamageNumber.OnPlayer(_player, rolled.ToString(), Items.DamageNumber.HealMana);
-            }
-            float endurance = st.Endurance;
-            if (endurance > 0f) taken = (int)((1.0 - endurance) * taken);
-            if (taken < 1.0) taken = 1.0;
-            int dmg = (int)taken;
             Immune = dmg == 1 ? (st.LongInvince ? ImmuneTicks : ImmuneTicksLight) : (st.LongInvince ? ImmuneTicksLong : ImmuneTicks);
             ImmuneNoBlink = false;
             _regenTime = 0f;
             _player.cantBeGrabbedCounter = Math.Max(_player.cantBeGrabbedCounter, Immune);
-            if (hurt.Retaliate) PlayerCombat.Retaliate(_player);
             if (hurt.Dir != 0 && !st.NoKnockback)
             {
                 _knockbackDir = hurt.Dir;
@@ -116,6 +102,15 @@ namespace RwTerraria.PlayerSys
             Apply(hurt.Source, dmg, false);
             HurtEffect(dmg, hurt.Dir);
             return true;
+        }
+
+        internal int Taken(int rolled)
+        {
+            PlayerStats st = PlayerStats.Of(_player);
+            double taken = rolled - st.Defense * (double)Progression.WorldOptions.Scale("defense", 0.5f, _player.abstractCreature.world?.game);
+            if (taken < 1.0) taken = 1.0;
+            if (st.Endurance > 0f) taken = (int)((1.0 - st.Endurance) * taken);
+            return Math.Max(1, (int)taken);
         }
 
         private void HurtEffect(int dmg, int dir)
@@ -136,13 +131,9 @@ namespace RwTerraria.PlayerSys
         {
             PlayerStats st = PlayerStats.Of(_player);
             if (st.Flag("stoned")) { Audio.TerraSound.PlayUi(Audio.TerraSoundID.Dig); return; }
-            if (st.Num("voiceOverride") == WhoopieVoice) { Audio.TerraSound.PlayUi(Audio.TerraSoundID.ItemN(16)); return; }
-            if (st.Flag("wereWolf")) { Audio.TerraSound.PlayUi(Audio.TerraSoundID.NPCHit, 6); return; }
             if (EquipVisuals.HurtDust(_player) == 26) { Audio.TerraSound.PlayUi(Audio.TerraSoundID.NPCHit, 2); return; }
             Saves.CharacterStore.Current.Look.PlayVoice();
         }
-
-        private const int WhoopieVoice = 19;
 
         internal int TakeKnockback(out float scale)
         {
@@ -165,7 +156,6 @@ namespace RwTerraria.PlayerSys
             return Mathf.Abs(v.x) < 0.05f && Mathf.Abs(v.y) < 0.05f;
         }
 
-        /// <summary>泰拉 px/帧，y 向下；移动层未接管时取雨世界身体速度。</summary>
         internal static Vector2 TerraVelocity(Player p)
         {
             PlayerSys.TerraBody body = PlayerSys.TerraBody.Of(p);
@@ -180,9 +170,7 @@ namespace RwTerraria.PlayerSys
         {
             PlayerStats st = PlayerStats.Of(_player);
             int lifeRegen = st.LifeRegen;
-            bool expert = st.Expert;
             bool slime = st.Flag("drippingSlime");
-            string dotSource = null;
             foreach (var b in BadRegen)
             {
                 if (!st.Flag(b.Field)) continue;
@@ -191,20 +179,11 @@ namespace RwTerraria.PlayerSys
                 lifeRegen -= b.Loss;
                 if (b.Slime && slime) lifeRegen -= b.Loss;
                 if (b.Field == "electrified" && (TerraInput.IsHeld(TerraAction.Left) || TerraInput.IsHeld(TerraAction.Right))) lifeRegen -= 32;
-                dotSource = dotSource ?? b.Field;
             }
             if (Creatures.SpiderBehavior.SwarmPerSecond(_player) > 0f)
             {
                 if (lifeRegen > 0) lifeRegen = 0;
                 _regenTime = 0f;
-            }
-            bool tongued = st.Flag("tongued") && expert;
-            if (tongued)
-            {
-                if (lifeRegen > 0) lifeRegen = 0;
-                _regenTime = 0f;
-                lifeRegen -= 100;
-                dotSource = dotSource ?? "tongued";
             }
             if (st.Honey && lifeRegen < 0)
             {
@@ -219,6 +198,7 @@ namespace RwTerraria.PlayerSys
             }
             bool campfire = PlayerBuffs.For(_player).Has(CozyFireBuff);
             if (campfire) lifeRegen++;
+            if (TerraPlayers.IsLocal(_player)) lifeRegen += EchoPowers.Seen();
             if (PlayerBuffs.For(_player).Has(HeartLampBuff)) lifeRegen += 2;
             if (st.Flag("bleed")) _regenTime = 0f;
             float natural = 0f;
@@ -228,30 +208,35 @@ namespace RwTerraria.PlayerSys
                 natural += 1f;
                 _regenTime = 3600f;
             }
+            if (TerraPlayerState.For(_player).Pose == TerraPose.Sit)
+            {
+                _regenTime += 3f;
+                natural *= 1.3f;
+            }
             bool moving = TerraVelocity(_player).x != 0f && !Grappling(_player);
             natural *= moving ? 0.5f : 1.25f;
             if (campfire) natural *= 1.1f;
-            if (expert && !st.WellFed) natural /= 2f;
+            if (st.Expert && !st.WellFed) natural /= 2f;
             if (st.Flag("rabid")) natural /= 2f;
             natural *= LifeMax2 / 400f * 0.85f + 0.15f;
             lifeRegen += (int)Math.Round(natural);
             _regenCount += lifeRegen;
-            if (st.Flag("palladiumRegen")) _regenCount += 4;
             while (_regenCount >= 120)
             {
                 _regenCount -= 120;
                 if (Life < LifeMax2) Life++;
             }
-            string src = "Debuff " + (dotSource ?? "lifeRegen");
-            if (st.Flag("burned") || st.Flag("suffocating") || tongued)
+            if (st.Flag("burned") || st.Flag("suffocating"))
             {
+                string heavy = "Debuff " + (st.Flag("suffocating") ? "Suffocated" : "Burned");
                 while (_regenCount <= -600 && !Dead)
                 {
                     _regenCount += 600;
-                    DamageOverTime(src, 5);
+                    DamageOverTime(heavy, 5);
                 }
                 return;
             }
+            string src = "Debuff " + (st.Flag("poisoned") || st.Flag("venom") ? "Poisoned" : st.Flag("electrified") ? "Electrocuted" : "Burned");
             while (_regenCount <= -120 && !Dead)
             {
                 int n = Math.Min(_regenCount / -120, 4);
@@ -276,10 +261,19 @@ namespace RwTerraria.PlayerSys
         internal void SetLife(int life)
         {
             Life = Mathf.Clamp(life, 0, LifeMax2);
-            if (Dead) _killPending = true;
+            _killPending = Dead;
         }
 
-        /// <summary>雨世界致死放行时：血量清零并发出命中事件，死亡由调用方执行。</summary>
+        internal void Revive(int life, int immune)
+        {
+            SetLife(life);
+            Immune = immune;
+            Breath = BreathMax;
+            _regenCount = 0;
+            _rainAcc = _swarmAcc = _voidAcc = 0f;
+            EchoPowers.Revived(_player);
+        }
+
         internal void Kill(string source)
         {
             if (Dead) return;
@@ -287,12 +281,13 @@ namespace RwTerraria.PlayerSys
             _killPending = false;
         }
 
-        private void Apply(string source, int dmg, bool dot)
+        private void Apply(string source, int dmg, bool dot, bool number = true)
         {
-            if (Invulnerable) return;
-            Life = Math.Max(0, Life - dmg);
+            // 残魂不受伤；不借用 Invulnerable，开发者无敌每拍都会改写它
+            if (Invulnerable || EchoPowers.Lingering(_player)) return;
+            Life = dmg >= Life && EchoPowers.TryLinger(_player, source) ? 1 : Math.Max(0, Life - dmg);
             OnHit?.Invoke(new HitInfo { Player = _player, Source = source, Damage = dmg, Dot = dot });
-            Items.DamageNumber.OnPlayer(_player, dmg.ToString(), dot ? Items.DamageNumber.LifeRegen : Items.DamageNumber.DamagedFriendly, dot);
+            if (number) Items.DamageNumber.OnPlayer(_player, dmg.ToString(), dot ? Items.DamageNumber.LifeRegen : Items.DamageNumber.DamagedFriendly, dot);
             if (Dead) _killPending = true;
         }
 
@@ -342,7 +337,7 @@ namespace RwTerraria.PlayerSys
             get
             {
                 TerraPlayerState s = TerraPlayerState.For(_player);
-                return s.DrivenByTerraMovement && PlayerInventory.For(_player).Held?.Type == BreathingReedItem && s.ItemAnimation == 0 && !(PlayerMount.For(_player).Def?.DontHoldItems ?? false);
+                return s.DrivenByTerraMovement && PlayerInventory.For(_player).Held?.Type == BreathingReedItem && s.ItemAnimation == 0;
             }
         }
 
@@ -352,7 +347,7 @@ namespace RwTerraria.PlayerSys
             bool drown = _player.firstChunk.submersion > 0.9f;
             if (drown && BreathingReed && ReedTipInAir()) drown = false;
             PlayerStats st = PlayerStats.Of(_player);
-            if (st.Flag("gills") || st.Flag("accMerman")) drown = false;
+            if (st.Flag("gills")) drown = false;
             return drown;
         }
 
@@ -367,18 +362,17 @@ namespace RwTerraria.PlayerSys
             return !_player.room.PointSubmerged(new Vector2(sx * 10f + 5f, sy * 10f + 5f));
         }
 
+        /// <summary>管道里也要走，否则钻管能把中毒、着火白白耗掉。</summary>
+        internal void Regen()
+        {
+            if (Life > LifeMax2) Life = LifeMax2;
+            for (_regenFrameAcc += TerraScale.FramesPerTick; _regenFrameAcc >= 1f; _regenFrameAcc -= 1f) RegenFrame();
+        }
+
         internal void PostUpdate()
         {
             if (Dead || _player.room == null) return;
-            if (Life > LifeMax2) Life = LifeMax2;
-            for (_regenFrameAcc += TerraScale.FramesPerTick; _regenFrameAcc >= 1f; _regenFrameAcc -= 1f)
-            {
-                RegenFrame();
-                bool expert = PlayerStats.Of(_player).Expert;
-                float cap = expert ? 70f : 80f;
-                if (LifeSteal < cap) LifeSteal += expert ? 0.5f : 0.6f;
-                if (LifeSteal > cap) LifeSteal = cap;
-            }
+            Regen();
             _rainAcc += DamageTable.RainPerSecond * _player.rainDeath * _player.rainDeath / 40f;
             _swarmAcc += Creatures.SpiderBehavior.SwarmPerSecond(_player) / 40f;
             float voidRate = Progression.VoidSeaSys.LifeLossPerSecond(_player);
@@ -400,18 +394,24 @@ namespace RwTerraria.PlayerSys
             if (Drowning())
             {
                 _breathFrames += TerraScale.FramesPerTick;
-                int cd = BreathCooldown * (BreathingReed ? 2 : 1);
+                PlayerStats st = PlayerStats.Of(_player);
+                int gills = st.Flag("lizardGills") ? (st.Flag("lizardSet") ? 8 : 4) : 1;
+                int cd = BreathCooldown * (BreathingReed ? 2 : 1) * (st.Flag("accDivingHelm") ? 6 : 1) * gills;
                 while (_breathFrames >= cd)
                 {
                     _breathFrames -= cd;
                     if (Breath > 0 && --Breath == 0) Audio.TerraSound.PlayUi(Audio.TerraSoundID.Drown);
-                    if (Breath <= 0) DamageOverTime("Drown", DamageTable.Drown);
+                    if (Breath <= 0 && !Dead)
+                    {
+                        _regenTime = 0f;
+                        Apply("Drown", DamageTable.Drown, true, false);
+                    }
                 }
             }
             else
             {
                 _breathFrames = 0f;
-                Breath = Math.Min(BreathMax, Breath + 4 + (_player.room.game.clock & 1)); // 出水每帧 +3
+                Breath = Math.Min(BreathMax, Breath + 4 + (_player.room.game.clock & 1));
             }
         }
     }

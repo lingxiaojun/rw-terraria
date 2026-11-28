@@ -1,0 +1,298 @@
+{ "layouts": [
+  {"buildings": [
+    {"kind": "walkway", "x": 16, "y": 14, "w": 4, "variant": 8, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 45, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 24, "y": 46, "w": 7, "variant": -1, "flip": true},
+    {"kind": "rack", "x": 38, "y": 47, "w": 3, "variant": 0, "flip": false},
+    {"kind": "lamp", "x": 13, "y": 9, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 94, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 18, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 16, "y": 14, "w": 4, "variant": 8, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 25, "y": 46, "w": 5, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 17, "y": 46, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rack", "x": 21, "y": 46, "w": 4, "variant": 1, "flip": false},
+    {"kind": "rope", "x": 9, "y": 93, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 25, "y": 46, "w": 7, "variant": -1, "flip": true},
+    {"kind": "rack", "x": 32, "y": 46, "w": 4, "variant": 1, "flip": true},
+    {"kind": "lamp", "x": 36, "y": 46, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 9, "y": 93, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 18, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 16, "y": 14, "w": 4, "variant": 8, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 24, "y": 46, "w": 6, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 38, "y": 47, "w": 2, "variant": 1, "flip": false},
+    {"kind": "flag", "x": 13, "y": 9, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 9, "y": 18, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 93, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 16, "y": 14, "w": 4, "variant": 8, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 24, "y": 46, "w": 7, "variant": -1, "flip": false},
+    {"kind": "flag", "x": 12, "y": 52, "w": 2, "variant": 0, "flip": true},
+    {"kind": "lamp", "x": 14, "y": 52, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 9, "y": 94, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 24, "y": 46, "w": 7, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 31, "y": 46, "w": 2, "variant": 1, "flip": false},
+    {"kind": "rack", "x": 35, "y": 46, "w": 3, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 10, "y": 89, "w": 9, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 25, "y": 46, "w": 7, "variant": -1, "flip": false},
+    {"kind": "flag", "x": 12, "y": 52, "w": 2, "variant": 0, "flip": true},
+    {"kind": "lamp", "x": 14, "y": 52, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 9, "y": 93, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 10, "y": 20, "w": 9, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 24, "y": 46, "w": 7, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 38, "y": 47, "w": 2, "variant": 1, "flip": false},
+    {"kind": "lamp", "x": 17, "y": 46, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 98, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 26, "y": 46, "w": 6, "variant": -1, "flip": false},
+    {"kind": "rack", "x": 13, "y": 14, "w": 3, "variant": 0, "flip": true},
+    {"kind": "rack", "x": 32, "y": 46, "w": 4, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 9, "y": 93, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 25, "y": 46, "w": 5, "variant": -1, "flip": true},
+    {"kind": "rack", "x": 13, "y": 14, "w": 4, "variant": 1, "flip": false},
+    {"kind": "lamp", "x": 8, "y": 46, "w": 2, "variant": 1, "flip": false},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 91, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 25, "y": 46, "w": 6, "variant": -1, "flip": false},
+    {"kind": "flag", "x": 13, "y": 14, "w": 2, "variant": 1, "flip": false},
+    {"kind": "lamp", "x": 38, "y": 47, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 9, "y": 99, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 14, "y": 47, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 13, "y": 54, "w": 4, "variant": 8, "flip": true},
+    {"kind": "yard", "x": 24, "y": 46, "w": 6, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 17, "y": 46, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rack", "x": 19, "y": 46, "w": 5, "variant": 1, "flip": false},
+    {"kind": "rope", "x": 9, "y": 96, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 16, "y": 14, "w": 4, "variant": 8, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 24, "y": 46, "w": 5, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 38, "y": 47, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rack", "x": 40, "y": 47, "w": 3, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 92, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 24, "y": 46, "w": 5, "variant": -1, "flip": false},
+    {"kind": "rack", "x": 38, "y": 47, "w": 3, "variant": 0, "flip": true},
+    {"kind": "rack", "x": 12, "y": 52, "w": 3, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 10, "y": 20, "w": 9, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 95, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 16, "y": 14, "w": 4, "variant": 8, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 24, "y": 46, "w": 7, "variant": -1, "flip": true},
+    {"kind": "rack", "x": 8, "y": 46, "w": 4, "variant": 1, "flip": false},
+    {"kind": "rack", "x": 38, "y": 47, "w": 4, "variant": 1, "flip": false},
+    {"kind": "rope", "x": 9, "y": 18, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 90, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 16, "y": 14, "w": 4, "variant": 8, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 23, "y": 46, "w": 7, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 30, "y": 46, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rack", "x": 33, "y": 46, "w": 3, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 92, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 18, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 23, "y": 46, "w": 7, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 38, "y": 47, "w": 2, "variant": 0, "flip": true},
+    {"kind": "lamp", "x": 13, "y": 14, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 93, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 10, "y": 20, "w": 9, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 14, "y": 47, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 13, "y": 54, "w": 4, "variant": 8, "flip": true},
+    {"kind": "yard", "x": 24, "y": 46, "w": 6, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 30, "y": 46, "w": 2, "variant": 1, "flip": false},
+    {"kind": "rack", "x": 33, "y": 46, "w": 4, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 10, "y": 89, "w": 9, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 10, "y": 20, "w": 9, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 26, "y": 46, "w": 5, "variant": -1, "flip": true},
+    {"kind": "rack", "x": 31, "y": 46, "w": 5, "variant": 1, "flip": true},
+    {"kind": "lamp", "x": 36, "y": 46, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 9, "y": 94, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 23, "y": 46, "w": 7, "variant": -1, "flip": true},
+    {"kind": "rack", "x": 38, "y": 47, "w": 3, "variant": 0, "flip": false},
+    {"kind": "lamp", "x": 41, "y": 47, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 9, "y": 93, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 10, "y": 20, "w": 9, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 16, "y": 14, "w": 4, "variant": 8, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 25, "y": 46, "w": 6, "variant": -1, "flip": true},
+    {"kind": "rack", "x": 31, "y": 46, "w": 3, "variant": 0, "flip": false},
+    {"kind": "lamp", "x": 36, "y": 46, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 10, "y": 20, "w": 9, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 99, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 16, "y": 14, "w": 4, "variant": 8, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 25, "y": 46, "w": 5, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 13, "y": 9, "w": 2, "variant": 1, "flip": true},
+    {"kind": "flag", "x": 12, "y": 52, "w": 2, "variant": 1, "flip": false},
+    {"kind": "rope", "x": 10, "y": 89, "w": 9, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 25, "y": 46, "w": 6, "variant": -1, "flip": true},
+    {"kind": "rack", "x": 13, "y": 14, "w": 3, "variant": 0, "flip": false},
+    {"kind": "flag", "x": 12, "y": 52, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 9, "y": 92, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 26, "y": 46, "w": 6, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 13, "y": 14, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rack", "x": 17, "y": 46, "w": 3, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 10, "y": 20, "w": 9, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 99, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 27, "y": 46, "w": 5, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 38, "y": 47, "w": 2, "variant": 0, "flip": true},
+    {"kind": "flag", "x": 13, "y": 14, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 9, "y": 98, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 24, "y": 46, "w": 6, "variant": -1, "flip": true},
+    {"kind": "flag", "x": 13, "y": 14, "w": 2, "variant": 1, "flip": false},
+    {"kind": "lamp", "x": 15, "y": 14, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 9, "y": 94, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 16, "y": 14, "w": 4, "variant": 8, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 24, "y": 46, "w": 7, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 13, "y": 9, "w": 2, "variant": 1, "flip": true},
+    {"kind": "lamp", "x": 38, "y": 47, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 96, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 16, "y": 14, "w": 4, "variant": 8, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 24, "y": 46, "w": 6, "variant": -1, "flip": false},
+    {"kind": "rack", "x": 17, "y": 46, "w": 4, "variant": 1, "flip": true},
+    {"kind": "rack", "x": 38, "y": 47, "w": 4, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 9, "y": 94, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 9, "y": 19, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 26, "y": 46, "w": 6, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 13, "y": 14, "w": 2, "variant": 1, "flip": true},
+    {"kind": "flag", "x": 15, "y": 14, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 9, "y": 99, "w": 11, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "walkway", "x": 13, "y": 14, "w": 4, "variant": 8, "flip": true},
+    {"kind": "walkway", "x": 12, "y": 46, "w": 3, "variant": 9, "flip": false},
+    {"kind": "walkway", "x": 12, "y": 52, "w": 4, "variant": 8, "flip": false},
+    {"kind": "yard", "x": 25, "y": 46, "w": 6, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 12, "y": 52, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rack", "x": 17, "y": 46, "w": 5, "variant": 1, "flip": false},
+    {"kind": "rope", "x": 9, "y": 96, "w": 11, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 10, "y": 20, "w": 9, "variant": 0, "flip": false}
+  ]}
+] }

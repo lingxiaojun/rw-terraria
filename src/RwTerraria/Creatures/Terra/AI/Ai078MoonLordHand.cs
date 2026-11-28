@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 月亮领主手：按攻击表循环招式，眼睛毁掉后只跟着心脏并生成真眼。
     [NpcAiStyle(78)]
     internal sealed class Ai078MoonLordHand : NpcAi
     {
@@ -68,7 +67,6 @@ namespace RwTerraria.Creatures
             h.Life = h.LifeMax;
             h.DontTakeDamage = true;
             TerraCreature eye = MoonLordParts.Spawn(n, Core.ContentDb.Str(core.AiData, "eye", ""), n.Center, core);
-            AutoTest.Runner.Trace($"moon lord: hand {(int)n.AiState[2]} eye destroyed, true eye {(eye != null ? "spawned" : "missing")}");
         }
 
         private static void Hover(TerraCreature n, Vector2 cc, float s)

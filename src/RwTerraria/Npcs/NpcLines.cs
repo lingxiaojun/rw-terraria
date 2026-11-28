@@ -10,10 +10,6 @@ using UnityEngine;
 
 namespace RwTerraria.Npcs
 {
-    /// <summary>
-    /// 一行台词：say 为一句或几句（随机取一），每句是 {"zh", "en"} 或泰拉本地化键；可带 when（剧情条件，另有下面注册的玩家、NPC 条件）、
-    /// chance（满足条件后说出的概率）、first（只在第一次和该 NPC 对话时）、once（每个世界只说一次，记在 id 下）。纯字符串即无条件的一行。
-    /// </summary>
     internal sealed class NpcLine
     {
         internal readonly List<object> Say = new List<object>();
@@ -41,8 +37,7 @@ namespace RwTerraria.Npcs
         }
     }
 
-    // 闲聊：带条件的行按顺序判断，第一行满足的说；都不满足时从无条件的行里随机取。
-    // 帮助：每按一次从上次之后往下找第一行满足条件的，到底再从头。
+    // 闲聊说第一行满足条件的，都不满足从无条件的行里随机取；帮助每按一次从上次之后往下找，到底再从头。
     internal static class NpcLines
     {
         private static string SaidKey(NpcDef d, NpcLine l) => "said_" + d.Id + "_" + l.Id?.Replace('.', '_');
@@ -58,7 +53,6 @@ namespace RwTerraria.Npcs
 
         private static object Pick(NpcLine l) => l.Say[UnityEngine.Random.Range(0, l.Say.Count)];
 
-        /// <summary>打开对话时的一句（已替换占位符）；同时记一次对话。</summary>
         internal static string Chat(NpcDef d, RainWorldGame game)
         {
             bool first = Story.Count(TalkCounter(d), game) == 0;
@@ -75,7 +69,6 @@ namespace RwTerraria.Npcs
             return pool.Count == 0 ? "..." : Fill(NpcDef.Line(pool[UnityEngine.Random.Range(0, pool.Count)]), game);
         }
 
-        /// <summary>帮助按钮：从 index 起找第一行满足条件的，index 移到它之后。</summary>
         internal static string Help(NpcDef d, RainWorldGame game, ref int index)
         {
             int n = d.Help.Count;
@@ -89,14 +82,12 @@ namespace RwTerraria.Npcs
             return "...";
         }
 
-        // 泰拉台词里的 NPC 占位符 → 本 mod 的住户 id
         private static readonly Dictionary<string, string> NpcTokens = new Dictionary<string, string>
         {
             ["Guide"] = "guide", ["Merchant"] = "merchant", ["Nurse"] = "nurse", ["ArmsDealer"] = "armsdealer", ["Demolitionist"] = "demolitionist",
             ["GoblinTinkerer"] = "goblin", ["Wizard"] = "wizard", ["Steampunker"] = "steampunker", ["Cyborg"] = "cyborg", ["WitchDoctor"] = "witchdoctor",
         };
 
-        /// <summary>{PlayerName}、{InventoryKey}、{InputTrigger_*} 与 NPC 占位符（住户名，没有住户时为职业名）。</summary>
         internal static string Fill(string t, RainWorldGame game)
         {
             t = t.Replace("{PlayerName}", DeathText.PlayerName);
@@ -117,7 +108,6 @@ namespace RwTerraria.Npcs
             return t;
         }
 
-
         private static readonly HashSet<int> Ores = new HashSet<int> { 11, 12, 13, 14 };
         private static readonly HashSet<int> Bars = new HashSet<int> { 19, 20, 21, 22 };
 
@@ -129,7 +119,6 @@ namespace RwTerraria.Npcs
             return false;
         }
 
-        // 背包里的镐、斧、锤只有开局的铜镐、铜斧
         private static bool StarterTools(Player p) => p != null && !AnyItem(p, t =>
         {
             ItemDef d = ItemDef.Get(t);
@@ -154,8 +143,6 @@ namespace RwTerraria.Npcs
 
         internal static void Enable()
         {
-            // npc / notNpc：这些住户都在镇上（活着）/ 都不在；resident：住过（活着或死了）；lifeBelow：当前生命低于上限的这个比例；maxLifeAtMost：基础生命上限不超过 n；
-            // starterTools、hasOre、hasBar、slept（冬眠过）、male（男性角色）：true / false
             Conditions.Extra["npc"] = (v, g) => AllNpcs(v, g, true);
             Conditions.Extra["notNpc"] = (v, g) => AllNpcs(v, g, false);
             Conditions.Extra["resident"] = (v, g) => NpcWorld.For(g)?.Get(Convert.ToString(v, CultureInfo.InvariantCulture)) != null;

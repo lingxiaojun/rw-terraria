@@ -1,0 +1,8 @@
+{
+  "body": {"from": "Yeek"},
+  "bestiary": {"region": "OE"},
+  "life": 5,
+  "defense": 0,
+  "damage": {"default": 0},
+  "critter": true
+}

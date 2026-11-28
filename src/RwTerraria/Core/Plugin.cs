@@ -12,11 +12,11 @@ namespace RwTerraria.Core
             Log.Source = Logger;
             VanillaDataSys.VanillaData.StartDumpIfMissing();
             On.RainWorld.OnModsInit += RainWorld_OnModsInit;
-            // 全局：输入、设置、音效、存档会话、泰拉怪模板、主菜单入口与自动测试；其余玩法模块的钩子只在泰拉会话中生效
             Core.CoreModule.Enable();
             Audio.TerraSound.Enable();
             Saves.SavesModule.Enable();
             Creatures.TerraTemplate.EnableGlobal();
+            PlayerSys.VultureSocial.EnableGlobal();
             UI.TerraMenu.Enable();
             using (GameplayHooks.Capture()) EnableGameplay();
             AutoTest.Runner.Enable();
@@ -25,9 +25,23 @@ namespace RwTerraria.Core
         private static void EnableGameplay()
         {
             Core.CoreModule.EnableGameplay();
+            Saves.TmlRenders.Enable();
             Developer.DeveloperModule.Enable();
             WorldSys.TerrainModule.Enable();
             WorldSys.WorldFeaturesModule.Enable();
+            City.CityDecor.Enable();
+            City.Residents.Enable();
+            City.Workers.Enable();
+            City.Duty.Enable();
+            City.WorkerView.Enable();
+            City.Plaza.Enable();
+            City.Settlement.Enable();
+            Tribes.Slugcats.Enable();
+            Tribes.SlugcatCombat.Enable();
+            Tribes.NpcDeeds.Enable();
+            Tribes.Clans.Enable();
+            Tribes.CatRoute.Enable();
+            Tribes.CatBrain.Enable();
             Creatures.CreaturesModule.Enable();
             Combat.CombatModule.Enable();
             PlayerSys.VisualModule.Enable();
@@ -42,7 +56,6 @@ namespace RwTerraria.Core
             Npcs.NpcModule.Enable();
             Progression.IteratorModule.Enable();
             PlayerSys.TerraDeath.Enable();
-            AutoTest.BestiaryRecorder.Enable();
         }
 
         private void RainWorld_OnModsInit(On.RainWorld.orig_OnModsInit orig, RainWorld self)

@@ -1,0 +1,18 @@
+{
+  "body": { "from": "terra", "npc": 16, "aiStyle": 1, "width": 36, "height": 24, "scale": 1.25, "frames": 2, "alpha": 120, "color": [0, 0, 0, 50] },
+  "ai": { "angry": true, "split": { "monster": "baby_slime", "min": 2, "max": 3 } },
+  "appear": [{ "regions": ["DS"], "time": "any", "weight": 1 }],
+  "bestiary": {"region": "DS"},
+  "life": 113,
+  "defense": 9,
+  "knockbackResist": 0.6,
+  "damage": { "default": 22 },
+  "blood": 4,
+  "drops": {
+    "value": 75,
+    "items": [
+      { "item": "Gel", "min": 1, "max": 2 },
+      { "item": "SlimeStaff", "chance": "1/10000", "expertChance": "1/7000" }
+    ]
+  }
+}

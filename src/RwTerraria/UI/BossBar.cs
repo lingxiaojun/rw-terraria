@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // Boss 大血条：UI_BossBar 纵向 6 帧，0 外框、1 填充末端、2 填充、3 底（4、5 为护盾，未用）。
+    // Boss 大血条；贴图纵向 6 帧：0 外框、1 填充末端、2 填充、3 底。
     internal sealed class BossBar
     {
         private const string Tex = "Images/UI/UI_BossBar";
@@ -45,7 +45,7 @@ namespace RwTerraria.UI
             _edge.isVisible = fill > 0;
             Ui.Stretch(_frame, Textures.Part(Tex, 0, 0, w, fh), x, y, w, fh, Color.white);
 
-            string icon = Creatures.MonsterSprites.Element(boss.Def.Monster, "icon");
+            string icon = Creatures.MonsterSprites.Element(boss.Def.Id, "icon");
             if (icon != null)
             {
                 FAtlasElement e = Futile.atlasManager.GetElementWithName(icon);

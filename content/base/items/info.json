@@ -1,6 +1,0 @@
-{
-  "items": {
-    "CopperWatch": ["watch1"], "SilverWatch": ["watch2"], "GoldWatch": ["watch3"],
-    "Radar": ["radar"], "TallyCounter": ["tally"]
-  }
-}

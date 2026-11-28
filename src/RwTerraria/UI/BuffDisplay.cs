@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 增益图标栏：物品栏关着时在左上横排，开着时只在杂项页的装备栏下方竖排；悬停显示说明，右键取消（减益除外）。
     internal sealed class BuffDisplay
     {
         private const float X = 32f, Y = 76f, Dx = 38f, Dy = 50f;
@@ -27,7 +26,7 @@ namespace RwTerraria.UI
 
         private static bool Custom(int type) => type >= Items.RwItems.FirstId;
 
-        private static string Tex(int type) => Custom(type) ? "base/items/sprites/buff_" + type + ".png" : "Images/Buff_" + type;
+        private static string Tex(int type) => Custom(type) ? "items/sprites/buff_" + type + ".png" : "Images/Buff_" + type;
 
         internal void Layout(bool misc, int perColumn)
         {
@@ -49,7 +48,7 @@ namespace RwTerraria.UI
             return 0;
         }
 
-        internal int Draw(PlayerBuffs b, bool show, Vector2 mouse, int frames)
+        internal int Draw(Player player, PlayerBuffs b, bool show, Vector2 mouse, int frames)
         {
             int n = show ? b.Active.Count : 0, hovered = 0;
             while (_sprites.Count < n)
@@ -70,22 +69,42 @@ namespace RwTerraria.UI
                 _alpha[buff.Type] = alpha;
                 float a = alpha * 255f;
                 Ui.Put(_sprites[i], tex, p.x, p.y, 1f, Ui.Pm(a, a, a, a));
-                int seconds = (int)(buff.Time / 60f);
-                if (buff.Time > 2f && !(VanillaDataSys.EquipData.Buff(buff.Type)?.NoTimeDisplay ?? false)) _times[i].Show(Duration(seconds), p.x, p.y + size.y, 0.8f, Ui.Pm(a, a, a, a));
+                string text = MinionCount(player, buff.Type) ?? Combat.CentiArmor.BuffText(player, buff.Type) ?? (buff.Time > 2f && ShowsTime(buff.Type) ? Duration((int)(buff.Time / 60f)) : null);
+                if (text != null) _times[i].Show(text, p.x, p.y + size.y, 0.8f, Ui.Pm(a, a, a, a));
                 else _times[i].Hide();
             }
             return hovered;
         }
 
-        internal static List<TipLine> Tooltip(int type)
+        private static bool ShowsTime(int type)
         {
-            if (Custom(type)) return new List<TipLine> { new TipLine(Lang.Get("buff." + type)), new TipLine(Lang.Get("buff." + type + ".tip")) };
+            EquipData.BuffDef d = EquipData.Buff(type);
+            return d == null || !d.NoTimeDisplay && !d.VanityPet && !d.LightPet;
+        }
+
+        private static string MinionCount(Player player, int buff)
+        {
+            int n = 0;
+            foreach (Projectiles.Proj pr in Projectiles.ProjectileHost.For(player).All)
+            {
+                int t = pr.Type;
+                bool dragonPart = Projectiles.Ai121StardustDragon.IsDragon(t) && t != Projectiles.Ai121StardustDragon.HeadOf(t) + 1;
+                if (pr.Active && pr.Def.Minion && !dragonPart && Projectiles.Minions.BuffOf(t) == buff) n++;
+            }
+            return n > 0 ? "x" + n : null;
+        }
+
+        internal static List<TipLine> Tooltip(Player player, int type)
+        {
+            if (Custom(type)) return new List<TipLine> { new TipLine(Lang.Get("buff." + type)), new TipLine(type == Combat.CentiArmor.ChargeBuff ? Combat.CentiArmor.ChargeLine(player) ?? "" : Lang.Get("buff." + type + ".tip")) };
             string key = EquipData.Buff(type)?.Key;
             var l = new List<TipLine> { new TipLine(key != null ? TerraLang.Get("BuffName." + key) : "Buff " + type) };
             if (key == null) return l;
             string desc = "BuffDescription." + key;
             if (type == PlayerBuffs.WellFedBuff && Progression.WorldOptions.Difficulty != Progression.Difficulty.Classic && TerraLang.Has(desc + "_Expert")) desc += "_Expert";
-            foreach (string line in TerraLang.Get(desc).Split('\n'))
+            string text = TerraLang.Get(desc);
+            if (type == PlayerBuffs.ManaSickness) text += (int)(PlayerStats.Of(player).Num("manaSickReduction") * 100f) + 1 + "%";
+            foreach (string line in text.Split('\n'))
                 if (line.Length > 0) l.Add(new TipLine(line));
             return l;
         }

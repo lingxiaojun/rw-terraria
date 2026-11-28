@@ -1,0 +1,10 @@
+{
+  "region": "SU",
+  "room": "SU_B08",
+  "resident": true,
+  "home": "den",
+  "kind": "main",
+  "trigger": "enter",
+  "spawn": [37, 5],
+  "arena": { "allowPlace": [19, 215] }
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "配方改动 base/items/recipes.json",
+  "title": "配方改动 items/recipes.json",
   "description": "在泰拉导出的配方上修改；tile 为合成站的泰拉物块号，-1 为徒手；req 为 [[物品, 数量], …]。",
   "type": "object",
   "properties": {
@@ -25,7 +25,7 @@
       "required": ["item"],
       "properties": {
         "item": { "$ref": "common.schema.json#/$defs/item" },
-        "stack": { "type": "integer", "description": "产出数量（add），缺省 1。" },
+        "stack": { "type": "integer", "description": "产出数量，缺省 1（edit 不写时保留泰拉原配方的数量）。" },
         "tile": { "type": "integer" },
         "req": { "type": "array", "items": { "type": "array", "prefixItems": [{ "$ref": "common.schema.json#/$defs/item" }, { "type": "integer" }] } }
       }

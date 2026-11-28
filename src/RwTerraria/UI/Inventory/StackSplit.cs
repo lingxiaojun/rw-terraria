@@ -1,9 +1,6 @@
 namespace RwTerraria.UI
 {
-    /// <summary>
-    /// 按住连续拿取、购买、合成的间隔。
-    /// 每 60Hz 帧 Step 一次；每次成功拿取后 Refresh。间隔 30 帧起，按住越久越短，最短 2 帧后每轮多拿 SuperFast 件。
-    /// </summary>
+    /// <summary>按住连续拿取、购买、合成的节奏，越按越快。</summary>
     internal static class StackSplit
     {
         internal static int Split, Delay = 7, SuperFast;

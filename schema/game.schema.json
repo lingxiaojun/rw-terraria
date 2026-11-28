@@ -1,61 +1,42 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "全局设置 base/game.json",
+  "title": "全局设置 game.json",
   "description": "不分阶段的全局设置。",
   "type": "object",
   "properties": {
-    "hardmodeOres": {
-      "type": "object",
-      "description": "最终阶段的困难矿；有基础矿时按 share 混入，无基础矿时以普通密度乘 share 生成。",
-      "required": ["regions", "share", "oreVeinSpacing", "ores"],
-      "properties": {
-        "regions": { "$ref": "common.schema.json#/$defs/strings" },
-        "share": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
-        "oreVeinSpacing": { "type": "integer", "minimum": 1 },
-        "ores": { "$ref": "region.schema.json#/$defs/ores", "minItems": 1 }
-      },
-      "additionalProperties": false
-    },
-    "startCap": { "type": "integer", "description": "开局业力上限（阶段）。" },
-    "maxCap": { "type": "integer", "description": "业力上限最高值（≤ 10）。" },
-    "growth": {
-      "type": "object",
-      "description": "怪每个等效级的默认成长量，怪的 growth 可逐项覆盖。",
-      "properties": {
-        "life": { "type": "number", "description": "血量倍率增量。" },
-        "damage": { "type": "number", "description": "伤害倍率增量。" },
-        "defense": { "type": "number", "description": "防御加值。" }
-      }
-    },
-    "growthSteps": { "type": "array", "items": { "type": "number" }, "description": "阶段 1..maxStage 各自的等效成长级数。" },
-    "defaultTier": { "type": "integer", "description": "没有任何 stage.json 列出的区域的阶段。" },
+    "regions": { "$ref": "common.schema.json#/$defs/strings", "description": "模组接管的区域，顺序也是图鉴里区域的顺序；每个区域一个 regions/<代码>.json。" },
     "bossRespawnCycles": { "type": "integer", "description": "Boss 打败后重生的周期数缺省值。" },
     "denNoPlaceRadius": { "type": "integer", "description": "巢穴口周围不可放置的小格半径。" },
     "placedBreak": {
       "type": "object",
-      "description": "主动攻击玩家的生物对玩家放置方块的处理（不攻击的一律小型，只被挡；Boss 本体除外）。体型看雨世界模板 bodySize，蜥蜴一律中型。放置方块在寻路数据里，会绕行；中、大型追玩家而绕不过去时，规划凿穿放置方块的最省路线（凿一格的代价按预兆秒数内该生物能走的格数折算），走到缺口前打碎，逐块推进。",
+      "description": "玩家放置方块的破坏。生物（不攻击玩家的不算，Boss 本体由招式打碎）：蜥蜴和大型追玩家而绕不过去时规划凿穿放置方块的最省路线（凿一格的代价按预兆秒数内能走的格数折算），走到缺口前打碎，其余只被挡。矛、爆炸见各项。",
       "properties": {
-        "medium": { "type": "number", "description": "bodySize ≥ 此值为中型：走到规划的缺口前站定预兆，再打碎缺口格。" },
         "large": { "type": "number", "description": "bodySize > 此值为大型：身体碰到放置方块即打碎，规划的缺口也不预兆直接打碎。" },
-        "telegraph": { "type": "number", "description": "中型打碎前的预兆秒数。" },
-        "unreachable": { "type": "number", "description": "泰拉身体（没有雨世界寻路）朝前撞着放置方块持续多少秒才预兆打碎。" },
-        "remember": { "type": "number", "description": "中、大型最近一次真实看见玩家后多少秒内，视线只被放置方块挡住时仍记得玩家位置（不算看见）。" },
-        "reach": { "type": "number", "description": "中型前方的检测与打碎距离（雨世界 px）。" },
-        "pad": { "type": "number", "description": "大型身体外扩的接触距离（雨世界 px）。" }
+        "telegraph": { "type": "number", "description": "蜥蜴打碎前的预兆秒数。" },
+        "remember": { "type": "number", "description": "蜥蜴、大型和拾荒者最近一次真实看见玩家后多少秒内，视线只被放置方块挡住时仍记得玩家位置（不算看见）。" },
+        "pad": { "type": "number", "description": "大型身体外扩的接触距离（雨世界 px）。" },
+        "spearHits": { "type": "integer", "description": "普通矛扎碎一格木头系方块要几下。" },
+        "blast": { "type": "number", "description": "原版爆炸打碎放置物的半径占爆炸半径（Explosion.rad）的比例。" },
+        "singularity": { "type": "number", "description": "黑洞炸弹打碎放置物的半径（雨世界 px）。" }
       }
     },
     "poleLife": { "type": "integer", "description": "杆子每格生命。" },
+    "shelterOpenSeconds": { "type": "number", "description": "离下雨还剩多少秒起，进避难所或上床可冬眠。" },
+    "rainWear": {
+      "type": "object",
+      "description": "露天放置方块每过一个周期被雨打坏的概率：键是泰拉方块 id，没写的不会坏。每列只算最高的一块。",
+      "additionalProperties": { "type": "number" }
+    },
     "rotSpray": {
       "type": "object",
-      "description": "改装环境改造枪：bottlesPerSecond 按住喷时每秒耗几瓶腐化溶液；range 喷流射程（雨世界格，穿墙）；growthSeconds 一格腐化喷几秒死去（变灰）；crumbleSeconds 死后几秒开始崩解；recoverSlowdown 没喷死的恢复比喷慢几倍；bodyDps 长腿菌本体每秒掉的泰拉生命（无视防御）；tentacleDps 触手每秒受的雨世界伤害（再按体型折减，触手血量 1）。",
-      "properties": { "bottlesPerSecond": { "type": "number" }, "range": { "type": "number" }, "growthSeconds": { "type": "number" }, "crumbleSeconds": { "type": "number" }, "recoverSlowdown": { "type": "number" }, "bodyDps": { "type": "number" }, "tentacleDps": { "type": "number" } }
+      "description": "改装环境改造枪（射程同原版，穿墙；每秒耗瓶数由 items.json 里 RotSprayer 的 useAnimation 定），菌球与长腿菌触手一喷就死：bulbShare 菌球（没有菌球的房间按垂管）喷死多少比例算这间的菌球清完；speckShare 房间贴图里的蓝点喷灰多少比例算这间清完（余下的随下个周期换干净贴图消失）；crumbleSeconds 菌球死后几秒开始崩解；bodySeconds 长腿菌本体连续喷几秒喷死（按最大生命折算，无视防御），键是生物类型，没写的类型按 DaddyLongLegs。",
+      "properties": { "bulbShare": { "type": "number" }, "speckShare": { "type": "number" }, "crumbleSeconds": { "type": "number" }, "bodySeconds": { "type": "object", "additionalProperties": { "type": "number" } } }
     },
     "balance": {
       "type": "object",
       "description": "环境/未知来源伤害。",
       "properties": {
-        "unknownDamage": { "type": "integer", "description": "没有登记来源的伤害（按成长与难度缩放）。" },
-        "explosion": { "type": "integer", "description": "无主爆炸满额伤害，按雨世界伤害值 0~1 缩放。" },
+        "unknownDamage": { "type": "integer", "description": "没有登记来源的伤害（按难度缩放）。" },
         "fall": { "type": "integer", "description": "雨世界摔死速度（>60）折算的一次受击。" },
         "zapCoil": { "type": "integer", "description": "电击线圈（雨世界碰到即死）的一次受击，不随阶段与难度变。" },
         "rainPerSecond": { "type": "number", "description": "rainDeath 饱和时每秒掉血，按 rainDeath² 缩放。" },
@@ -73,13 +54,13 @@
       }
     },
     "refreshCycles": { "$ref": "common.schema.json#/$defs/range", "description": "地形刷新间隔周期数 [最小, 最大]。" },
-    "lifeFruitRegrow": { "$ref": "common.schema.json#/$defs/range", "description": "生命果摘下后再结果的周期数。" },
     "voidSea": {
       "type": "object",
       "description": "虚空之海（SB_L01 往下的流体）与深处的金色效果。",
       "properties": {
         "lifePerSecond": { "type": "number", "description": "身处流体时每秒失去的最大生命比例，无视防御。" },
-        "depthsFilter": { "type": "number", "description": "深处（带 VoidMelt 特效的房间，含虚空之海）的金色效果对泰拉人保留的强度：全屏金色、关卡图融化模糊、金色光团；1 为完整保留。" }
+        "depthsFilter": { "type": "number", "description": "深处（带 VoidMelt 特效的房间，含虚空之海）的金色效果对泰拉人保留的强度：全屏金色、关卡图融化模糊、金色光团；1 为完整保留。" },
+        "minFps": { "type": "number", "description": "深处越往下游戏越慢，这是最慢时的每秒帧数（正常 40，原版 15）。" }
       }
     },
     "rain": {
@@ -90,33 +71,159 @@
         "bossLifePerSecond": { "type": "number", "description": "Boss 本体（含月亮领主的头与手）的比例。" }
       }
     },
+    "starfall": { "type": "number", "description": "入夜后（看全局时刻）玩家所在的有雨房间每泰拉帧落星的机会 1/n，只落在雨能淋到的列；每个周期另有随机加成。" },
+    "echoPowers": {
+      "type": "object",
+      "description": "回响能力：按见过的回响数解锁。",
+      "properties": {
+        "blinkEchoes": { "type": "integer", "description": "见过几个回响得瞬移。" },
+        "stanceEchoes": { "type": "integer", "description": "见过几个回响得悬浮姿态。" },
+        "offerEchoes": { "type": "integer", "description": "见过几个回响得舍业（药水冷却中按快速治疗，花一级业力回满生命、清减益）。" },
+        "stillEchoes": { "type": "integer", "description": "见过几个回响得凝时（按键让世界放慢一段真实时间）。" },
+        "reviveEchoes": { "type": "integer", "description": "见过几个回响得原地复活（雨与虚空海致死除外）。" },
+        "blinkTiles": { "type": "number", "description": "瞬移的最远距离（格）；光标更近时落在光标处。" },
+        "blinkCooldown": { "type": "number" },
+        "blinkImmune": { "type": "number", "description": "瞬移后的无敌时间（秒）。" },
+        "offerCooldown": { "type": "number", "description": "两次舍业的间隔（秒）。" },
+        "stillSeconds": { "type": "number", "description": "凝时持续的真实秒数。" },
+        "stillSpeed": { "type": "number", "description": "凝时里世界的速度倍率（吃蘑菇是 0.375），本机玩家不受影响。" },
+        "stillCooldown": { "type": "number" },
+        "soulDelay": { "type": "number", "description": "化作残魂后多少秒起才认复活与放弃的按键。" },
+        "reviveLife": { "type": "number", "description": "复活时的生命，为上限的比例。" },
+        "reviveImmune": { "type": "number", "description": "复活后的无敌时间（秒）。" },
+        "ascendEchoes": { "type": "integer", "description": "见过几个回响、且业力满时姿态里可超度。" },
+        "stanceSeconds": { "type": "number", "description": "姿态最长持续。" },
+        "stanceCooldown": { "type": "number", "description": "姿态结束后的冷却（秒）。" },
+        "stanceSpeed": { "type": "number", "description": "姿态里的移动速度，为基础跑速的倍数。" },
+        "chargeSeconds": { "type": "number", "description": "超度蓄力时长。" },
+        "ascendRadius": { "type": "number", "description": "爆点半径（房间 px）。" }
+      }
+    },
     "meteorite": {
       "type": "object",
-      "description": "陨石：从 stage 起在冬眠成功时判定，第一次必落、之后按 chance；上一颗没挖完不落。",
+      "description": "陨石：冬眠成功时判定，前 fromCycle 个周期不落，之后第一次必落、再往后按 chance；上一颗没挖完不落。",
       "properties": {
-        "stage": { "type": "integer" },
+        "fromCycle": { "type": "integer" },
         "chance": { "type": "number" },
         "regions": { "$ref": "common.schema.json#/$defs/strings", "description": "落在这些区域里开天窗、地面连续的房间。" },
         "blocks": { "$ref": "common.schema.json#/$defs/range", "description": "每颗的陨石块数。" }
       }
     },
-    "hive": {
+    "clans": {
       "type": "object",
-      "description": "蜂巢被泰拉攻击打破（满的空的都算；雨世界里放蜂只是空了、不掉落）。",
+      "description": "蛞蝓猫部族。首次需要时在 region 生成 count 族，每族 size 只（1 只美食家酋长，pups 只幼崽，其余是成年猫，一律白猫的数值，毛色按个体不同）。每周期出场一族，twoClanChance 的概率两族；隔超过 staleCycles 周期的族放进离玩家最远的 farShare 比例的房间；不在场结算最多补算 catchUpCap 周期。族群在一间房里没谁有事可做（拿东西、吃、打猎、歇着）就朝目的地走，其他猫跟上；猫出场时算作从本周期开始就在这间房里，进房前按各自计划和已过时间摆好。营地只认庇护所和自建房的床。地面有 deepShare 以上在水下的房间不游走、不穿过、不过夜。结算：幼崽满 growMin～growMax 周期长大；每周期最多添一只幼崽，活猫不足 size 下限按 refillChance，否则没满 size 上限、幼崽没到 pups 上限、成年猫不少于 birthAdults 时按 birthChance。灭族 splitCycles 周期后，成年猫最多的族分出一只猫带头成新族。",
+      "required": ["region", "count", "size", "pups", "twoClanChance", "staleCycles", "catchUpCap", "farShare", "deepShare", "growMin", "growMax", "refillChance", "birthChance", "birthAdults", "splitCycles", "life", "hunt"],
       "properties": {
-        "drops": {
+        "region": { "type": "string" },
+        "count": { "type": "integer", "minimum": 1 },
+        "size": { "$ref": "common.schema.json#/$defs/range" },
+        "pups": { "$ref": "common.schema.json#/$defs/range" },
+        "twoClanChance": { "type": "number", "minimum": 0, "maximum": 1 },
+        "staleCycles": { "type": "integer", "minimum": 0 },
+        "catchUpCap": { "type": "integer", "minimum": 0 },
+        "farShare": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "deepShare": { "type": "number", "minimum": 0, "maximum": 1 },
+        "growMin": { "type": "integer", "minimum": 1 },
+        "growMax": { "type": "integer", "minimum": 1 },
+        "refillChance": { "type": "number", "minimum": 0, "maximum": 1 },
+        "birthChance": { "type": "number", "minimum": 0, "maximum": 1 },
+        "birthAdults": { "type": "integer", "minimum": 1 },
+        "splitCycles": { "type": "integer", "minimum": 0 },
+        "life": {
+          "type": "object",
+          "description": "部族层日程。按价值挑房：一间房的值 = 预计能吃到的格数一格格分给全族（同取食物的进食值）× 路程折扣 − 路上的险；预计格数 = 本周期去过时离开时记下的拿得到的格数，没去过或不是本周期的按 unseenFood 格（进了房就知道全房的东西）；房里的险（眼前量到的、记下的、出门路上的）都按 threatHalf 拍减半往后算，记下的是见过的高点同样淡化；营地值 campValue（无事可做时去营地）；没实测穿房拍数时按导航图上门到门的平均，再没有按原版屏外节点间距；到营地的拍数加 rainMargin（全族都不饿时加 fedMargin）赶上下雨就去营地。族群动身时各猫各自往要去的房走，不等人；酋长进新房看 scoutTicks 拍再决定叫大家过来还是退回；退回后打得过再回去清，否则换路；规划说留下打时不动身；幼崽 toldToPlay 为 pupPlay、每拍按 pupHop×精力 蹦一下；取物时导航判到不了、或连续 forageGiveUp 拍（只数在往它走、身体在动的拍）没走近就放弃，本房地形改过、它变得够得着或近了一半以上才再试；每拍 glanceChance 的概率看向身边的族人。",
+          "properties": { "campValue": { "type": "number" }, "forageGiveUp": { "type": "number" }, "glanceChance": { "type": "number" }, "threatHalf": { "type": "number", "description": "威胁的半衰期（拍）：看见的险从那一刻起每过这么多拍减半，眼前的往后外推和记下的淡化同用。" }, "pupHop": { "type": "number" }, "pupPlay": { "type": "number" }, "rainMargin": { "type": "number" }, "fedMargin": { "type": "number" }, "restedAt": { "type": "number" }, "scoutTicks": { "type": "number" }, "shareRange": { "type": "number" }, "unseenFood": { "type": "number" } },
+          "additionalProperties": false
+        },
+        "foeBites": {
+          "type": "object",
+          "description": "非蜥蜴物种贴着猫时每次试咬咬住的可能（估计值：原版这些物种碰到即抓，没有掷骰），键为原版生物类型名；没列的按 0.999。蜥蜴按原版 biteChance。",
+          "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 }
+        },
+        "foeSpeeds": {
+          "type": "object",
+          "description": "蜥蜴、蜈蚣（AquaCenti 除外）、拾荒者之外各物种全速追猎时的地面速度（像素/拍），按原版移动参数推出的稳态值，键为原版生物类型名。",
+          "additionalProperties": { "type": "number", "exclusiveMinimum": 0 }
+        },
+        "hunt": {
+          "type": "object",
+          "description": "部族围猎与危险。危险（谁先到）：假设房里每只敌对的怪随时可能冲任何一只猫来，不看它盯不盯这只猫。猫在某格待到第 t 拍离开，怪最快伤到那格的拍数 T = 晕完的拍 + 按原版走法、附肢、远程（冷却读当拍计数）推的最快拍 ÷ foeHaste − arriveMargin，怪的暴露只计到第 horizon/2 拍（T 越接近它记得越少）：危险用累积风险率 H=−ln(1−p) 记，不封顶，只用来比较排序；当命用（和收益相加）时换成 1−e^(−H)，净收益差不到 0.001 时按 H 小的选：怪先到（t≥T）赶上那一下记 −ln(1−p0)，之后在这格贴着的每拍再记一份（原版每拍试咬一次），到达拍有误差，按正态尾（σ = 1 + arriveSigma × T），p0 按最先到的那种方式：扑咬这类致命远程按它命中的可能，接触按原版一次咬中的可能（蜥蜴 biteChance × 贴身够得着的比例，其余按 foeBites，没列的 0.999）；矛、炸弹这类致命投射物同怪只过一下，石头、痰、飞镖蛆只把猫困住原版晕、拖慢的拍数，困着时按怪的接触算；线虫够得着就按咬住算，困住挣脱的拍数、记挣脱折的命；赶上那一下沿路对每个来源取最大，贴着的拍和各来源直接相加；出手打晕目标时按命中 h、未中两种情况混合：H = −ln(h·e^(−H中) + (1−h)·e^(−H空))，命中时目标晚到矛晕它的拍数、这段不咬；叼着东西回巢的怪按它实测沿路线前进的快慢推剩下的路，路线上的格要等它过去；嘴满（单抓握叼着生物）的怪只算投射物；会抓猫的东西（虫草、海带、拟态草）按“够得着身体的份数 × 待的拍数”计价，每份每拍 clutchTick 拍：一根虫草一份，海带 clutchKelp 份，拟态草杆身 clutchPole 份、醒透时 clutchMimic 份，醒着时范围从杆身往外扩到 mimicSpread 像素。导航和部族决策都用这一份。损失 = 成员权重（幼崽 pupWeight、酋长 chiefWeight）× (1 − e^(−H))，有危险模型时 H 同上，没有时 H = max(0, horizon/2 − 接触拍数) × 贴身每拍的风险率（接触拍数也不知道时沿用上一次的），房里有怕的而本房还没危险模型时每只猫记全重，被叼走的按到怪目的地（回巢）的拍数；猎物是猫能吃的活物（成年猫吃任何肉，幼崽只吃原版能直接吃的；拾荒者和玩家的朋友除外），房里没吃满的猫能吃它就再加它对那只猫的进食值 × reachHalf/(reachHalf+走到它的拍)，不敌对的猎物一次只盯这个值最高的一只；怪本来就会死的那份不算；救人时限 = 接触拍 + ln2/贴身每拍的风险率。出手：（能投的——手里或背上的矛，没有先去拿，再没有用手里的石头——和美食家近战（不累时）各估最好的一手，取净收益高的）走到站位（站着或趴着能打中的地面节点，只能横投；叼着东西的怪沿它的路线每 throwTicks 拍找落点，赶在它经过前到就是拦截），瞄 aimTicks、每 throwTicks 拍投一根，投完再在原地待 throwEscape 拍才算脱身；每根命中按出手那拍怪的位置误差（到达误差 σ×它的快慢）在原位和上下左右各推一条弹道，中的比例，打在哪也按这几条分；打死、晕几拍、叼着猫时松不松口照原版 Violence（伤害除以抗性；打中蜥蜴头那节时按命中那拍外推的头尾朝向和矛速方向照原版判嘴、头盾：嘴伤害×1.5、晕×2，头盾伤害×0.1、晕按原版减；负血时按 −血×0.025 每拍判死，算到 horizon；泰拉血量的怪和玩家按泰拉血量、防御，打空即死），成功（打死或松口）再乘 reachHalf/(reachHalf+出手拍数)，没打死也没松口时同一组从剩下的血再打一轮的值（值得才打，扣再打一轮的代价，只看一轮）也算上；代价是拿不回的矛（每根 spearValue）加危险 × 风险厌恶（性格在 nerveLow～nerveHigh 取胆量的倒数），危险算到 horizon（投完去最好的退避点待着，目标按打死、打中没死、没中混合），再减去这只猫不打时的危险（同样到 horizon）；打死它的值 = 去掉它时全族在留下和各个门里最好那个选择的值比现在多多少（族群出门账同一算法：各猫留下、出门的损失都按这拍实测去掉它重算，被叼着的猫按全损，房间记忆的托底不去），乘按时限赶上的可能。撤退的值是负的退到最好退避点（走过去、待到 horizon 拍；原地也算一个退避点）的危险，不封顶。每 planEvery 拍（房里敌对的怪一变当拍）按房贪心派活，打怪和拿食物一起派：收益最高的（猫, 活）先派，一只猫一件活，同一只怪去的越多后去的挽回越少（各自独立打死的可能合并），一个食物只派一只，收益不到 minGain 不派；拿食物的收益 = 进食值 × reachHalf/(reachHalf+走到它的拍) 减去去、拿（pickTicks 拍）、在那吃完、离开的危险，相对躲着计，只派给没吃满、手里没吃的的猫；进食值 = 猫的权重 × 一格格加：冬眠线以下每格 needValue（营养不良的猫满格以下都算 starveValue），线到满格每格 spareValue，满了 0，食物表是族群所在房里所有没被拿着的可吃物、尸体（进房就知道全房）和礼物；族群动身时各活再扣推迟代价（打怪按打死与否混合：打死后换成去掉它时的动身代价）。有打怪的活就留下打，否则有怪伤得到猫时整族退回来处。捡武器值 spearValue × reachHalf/(reachHalf+走过去的拍)，有矛可拿就不拿石头；取背上的矛站 20 拍、吃站 pickTicks 拍，原地危险低于 minGain 才做。怪的快慢照原版参数推，推不出的按 foeSpeeds（没列的 foeSpeed），被抓、在管道里、被线虫缠住时不动，叼着东西回巢的按最近 motionTicks 拍实测的快慢。美食家：高出猎物 slamMinDrop 格能落到时砸，rollRange 格内平地翻滚，rollRunUp 是身后要留的助跑，其余是砸和翻滚各阶段的时限（拍），结束后冷却 meleeCooldown 或 meleeRetry 拍。距离单位都是格。",
+          "properties": { "aimTicks": { "type": "number" }, "arriveMargin": { "type": "number" }, "arriveSigma": { "type": "number" }, "clutchTick": { "type": "number" }, "clutchKelp": { "type": "number" }, "clutchMimic": { "type": "number" }, "clutchPole": { "type": "number" }, "mimicSpread": { "type": "number" }, "chiefWeight": { "type": "number" }, "foeHaste": { "type": "number" }, "foeSpeed": { "type": "number" }, "horizon": { "type": "number" }, "needValue": { "type": "number" }, "spareValue": { "type": "number" }, "starveValue": { "type": "number" }, "meleeCooldown": { "type": "number" }, "meleeRetry": { "type": "number" }, "minGain": { "type": "number" }, "spanMax": { "type": "number", "description": "族群去留账和推迟动身代价的比较时长上限（拍）：按到下雨还剩多少算，最长这么多。" }, "foodHalf": { "type": "number", "description": "食物和去处的路程折扣：这么多拍外值一半。" }, "switchTicks": { "type": "number", "description": "换一次主意白耽误的拍数（掉头、重新规划）：换主意的门槛加上它乘此刻每拍的风险率。" }, "tiredRisk": { "type": "number", "description": "累着时风险的倍数，用来给歇一会儿估收益。" }, "restStep": { "type": "number", "description": "一次估歇多少拍。" }, "motionTicks": { "type": "number" }, "nerveHigh": { "type": "number" }, "nerveLow": { "type": "number" }, "pickTicks": { "type": "number" }, "planEvery": { "type": "number" }, "pupWeight": { "type": "number" }, "reachHalf": { "type": "number" }, "rollApproach": { "type": "number" }, "rollOvershoot": { "type": "number" }, "rollRange": { "type": "number" }, "rollRunTicks": { "type": "number" }, "rollRunUp": { "type": "number" }, "rollStartMax": { "type": "number" }, "rollTicks": { "type": "number" }, "slamLaunchTicks": { "type": "number" }, "slamMinDrop": { "type": "number" }, "slamTicks": { "type": "number" }, "spearValue": { "type": "number" }, "throwEscape": { "type": "number" }, "throwTicks": { "type": "number" }, "throwTiles": { "type": "number" } },
+          "additionalProperties": false
+        }
+      }
+    },
+    "scavCity": {
+      "type": "object",
+      "description": "大都会各街区按建筑顺序同时施工：按 tiers 的级排，同级按布局先后，酋长之前只建到第 beforeChief 级，从第一次来大都会满 startDelay 个周期起开工；打下酋长的当天不建，第二天起接着建。只在白天干（离下雨 nightSeconds 秒起算入夜，除守卫和柜台外的居民回巢穴），每周期干全部建筑的 1/buildCycles：房间实体化时只靠建造工实际盖出来，没人在干的那段不补；离屏照原版，不看掠食者，早睡没过完的白天在睡觉时补上；当周期建成的下个周期才有人、上货：世界加载时按开张的建筑生成本周期的城里拾荒者（守卫、柜台、匠人每岗位一只，每座棚屋、巢再住 citizensPerHome 只普通城民，都乘意愿）。有料场的街区每周期回填 stockPerCycle 份料，搬运工每取一趟用掉 stockPerFetch 份（只影响料堆大小）。房间实体化时，工地的件由建造工一件件盖出来。建筑能按格挖，挖坏的格每格先花 repairCost 座建筑的工作量修好，修好前所在的功能建筑不开张，修好后下个周期才开。画建筑时让开玩家放的东西所占的格，拆了再补上。冒犯值：切磋线的酋长杀一只拾荒者加一，偷一次加 theft，挖掉建筑一格加 dig，每周期减 offenseRelief；施工速度和居民数乘以 1 - 冒犯值/offenseLimit，比例到 hideAt 起停工、居民白天也回巢穴；戴面具的酋长在大都会时，拾荒者对他的好感不低于 chiefLike（-1 到 1，同原版好感），冒犯值越高底线越低，比例到 hideAt 时撤掉；到 offenseLimit 转入恐惧线，建筑保留，不再建造，没有居民，lightsOutAfter 个周期后用 lightsOutCycles 个周期把灯熄完。",
+      "required": ["tiers"],
+      "properties": {
+        "tiers": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/strings" }, "minItems": 1 },
+        "beforeChief": { "type": "integer", "minimum": 0 },
+        "buildCycles": { "type": "number", "exclusiveMinimum": 0 },
+        "startDelay": { "type": "integer", "minimum": 0 },
+        "plazaPull": { "type": "number", "minimum": 0, "description": "开张的广场对闲逛的拾荒者加的分（原版闲逛打分里靠近同伴最多 +100、靠近头领最多 +500），广场上每多一只少一截。" },
+        "plazaTilesPer": { "type": "number", "exclusiveMinimum": 0, "description": "广场每这么多格容一只，满了不再加分。" },
+        "citizensPerHome": { "type": "number", "minimum": 0 },
+        "stockPerCycle": { "type": "number", "minimum": 0 },
+        "stockPerFetch": { "type": "number", "minimum": 0 },
+        "theft": { "type": "number", "minimum": 0 },
+        "dig": { "type": "number", "minimum": 0 },
+        "repairCost": { "type": "number", "exclusiveMinimum": 0 },
+        "chiefLike": { "type": "number", "minimum": -1, "maximum": 1 },
+        "offenseLimit": { "type": "number", "exclusiveMinimum": 0 },
+        "offenseRelief": { "type": "number", "minimum": 0 },
+        "hideAt": { "type": "number", "minimum": 0, "maximum": 1 },
+        "lightsOutAfter": { "type": "number", "minimum": 0 },
+        "lightsOutCycles": { "type": "number", "exclusiveMinimum": 0 },
+        "nightSeconds": { "type": "number", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "scavShop": {
+      "type": "object",
+      "description": "拾荒者的摊位和作坊。标价都归到档位上：银、金、铂各 1 到 9 枚，或 10、20、30、40 枚。估价 = 标价 × resale（标价表外的物品用自己的价值）；交给商人的物品按估价 × barterScale 记赊账；赊账每满 tally 铜币粉板上刻一道。在大都会扔给拾荒者的钱每金币加 coinLike 好感，每周期合计最多加 coinLikeCap。",
+      "properties": {
+        "resale": { "type": "number" },
+        "barterScale": { "type": "number" },
+        "tally": { "type": "integer", "minimum": 1 },
+        "coinLike": { "type": "number", "minimum": 0 },
+        "coinLikeCap": { "type": "number", "minimum": 0 },
+        "forge": {
           "type": "array",
+          "description": "作坊成品架的货池；每周期往空钩上按权重添一件。",
           "items": {
             "type": "object",
-            "properties": { "item": { "$ref": "common.schema.json#/$defs/item" }, "min": { "type": "integer" }, "max": { "type": "integer" } }
+            "required": ["item"],
+            "properties": { "item": { "$ref": "common.schema.json#/$defs/item" }, "weight": { "type": "number", "exclusiveMinimum": 0 } }
           }
         },
-        "regrow": { "$ref": "common.schema.json#/$defs/range", "description": "打破后再长出的周期数。" }
+        "items": { "type": "object", "description": "标价表（铜币，1 银 = 100），键为物品；没列的用物品自己的价值。", "additionalProperties": { "type": "integer" } },
+        "zones": {
+          "type": "array",
+          "description": "各分区杂货摊的货池；没列到的房间用第一个分区。",
+          "items": {
+            "type": "object",
+            "required": ["rooms", "pool"],
+            "properties": {
+              "rooms": { "$ref": "common.schema.json#/$defs/strings" },
+              "pool": {
+                "type": "array",
+                "description": "摊上的现货每周期从这里按权重抽一批，不重样。",
+                "items": {
+                  "type": "object",
+                  "required": ["item"],
+                  "properties": { "item": { "$ref": "common.schema.json#/$defs/item" }, "weight": { "type": "number", "exclusiveMinimum": 0 } }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "difficulty": {
       "type": "object",
-      "description": "各难度（classic / expert / master）的倍率；怪的 difficulty 再叠在 life / damage 上。",
+      "description": "各难度（classic / expert / master）的倍率。",
       "additionalProperties": {
         "type": "object",
         "properties": {
@@ -124,9 +231,8 @@
           "damage": { "type": "number" },
           "knockback": { "type": "number" },
           "defense": { "type": "number" },
-          "bossLife": { "type": "number", "description": "Boss 本体没写 difficulty 时用。" },
-          "bossDamage": { "type": "number" },
-          "money": { "type": "number" }
+          "money": { "type": "number" },
+          "fleeLife": { "type": "number", "description": "生物血量比例降到这以下才因伤回巢（原版约 0.45）；Boss 不逃。" }
         }
       }
     }

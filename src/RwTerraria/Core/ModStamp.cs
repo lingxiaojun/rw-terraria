@@ -7,7 +7,7 @@ using System.Text;
 
 namespace RwTerraria.Core
 {
-    // 已部署 mod（插件 dll 与 content/）的指纹：配方审计记下它，wiki 据此核对审计是否仍对应当前部署。游戏与 ContentWiki 共用。
+    // 已部署 mod 的指纹，wiki 据此核对配方审计是否对应当前部署。
     internal static class ModStamp
     {
         internal static string Of(string modDir)

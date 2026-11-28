@@ -1,14 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "区域 stages/<n>/regions/<CODE>.json",
-  "description": "区域从它的阶段（列在哪个 stage.json 的 regions）起存在：该阶段的文件写全量，更高阶段的文件用 ores+ 等追加。",
+  "title": "区域 regions/<CODE>.json",
   "type": "object",
   "properties": {
     "requires": { "const": "msc", "description": "只在启用 More Slugcats 时读取。" },
     "ores": { "$ref": "#/$defs/ores" },
-    "ores+": { "$ref": "#/$defs/ores" },
     "oreVeinSpacing": { "type": "number", "description": "矿脉间距。" },
-    "oreVeinChance": { "type": "number", "minimum": 0, "maximum": 1, "description": "每次矿脉生成机会的保留概率，缺省 1。" },
     "nativeTile": { "type": "integer", "description": "原生地形当作的物块号（定镐力门槛与挖掘手感，挖下仍掉石块），缺省石头 1。如地牢砖 41（镐力 100）、丛林蜥蜴砖 226（镐力 210）。" },
     "nativeTileSubregions": { "type": "object", "additionalProperties": { "type": "integer" }, "description": "子区域名（地图文件里的 subregion）→ 物块号，优先于 nativeTile。" },
     "lifeCrystals": { "type": "integer", "description": "生命水晶数，按存档种子从候选房间里选。" },
@@ -19,12 +16,10 @@
         "required": ["room"],
         "properties": {
           "room": { "type": "string", "description": "晶塔所在房间。" },
-          "tile": { "$ref": "#/$defs/pair" },
-          "style": { "type": "integer" }
+          "tile": { "$ref": "#/$defs/pair" }
         }
       }
     },
-    "hives": { "$ref": "#/$defs/pair", "description": "[最少, 最多] 株新增蜂巢，房间与落点按存档种子定，每房一株。" },
     "cobwebs": {
       "type": "object",
       "properties": {
@@ -32,23 +27,7 @@
         "size": { "$ref": "#/$defs/pair", "description": "每簇格数。" }
       },
       "description": "蛛网，随地形刷新换新。"
-    },
-    "drops": {
-      "type": "array",
-      "description": "死在本区域的非 Boss、非小动物另掷的掉落（泰拉“在某群系击杀掉某物”）。",
-      "items": {
-        "type": "object",
-        "required": ["item"],
-        "properties": {
-          "item": { "$ref": "common.schema.json#/$defs/item" },
-          "chance": { "type": "string", "description": "如 \"1/150\"，缺省必掉。" },
-          "min": { "type": "integer" },
-          "max": { "type": "integer" },
-          "when": { "$ref": "story.schema.json#/$defs/when" }
-        }
-      }
-    },
-    "starfall": { "type": "number", "description": "入夜后（看全局时刻，不要求房间有 DayNight 效果）玩家所在房间每泰拉帧落星的机会 1/n；同泰拉，每夜另乘 starfallBoost。" }
+    }
   },
   "$defs": {
     "pair": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
@@ -58,11 +37,10 @@
         "type": "object",
         "required": ["tile"],
         "properties": {
-          "tile": { "oneOf": [{ "type": "integer" }, { "enum": ["hm1", "hm2", "hm3"] }], "description": "物块号（宝石 63-68，魔矿 22，狱石 58，黑曜石 56），或困难模式矿 hm1/hm2/hm3。" },
+          "tile": { "type": "integer", "description": "物块号（宝石 63-68，魔矿 22，狱石 58，黑曜石 56）。" },
           "weight": { "type": "number", "description": "缺省 1。" },
           "strength": { "$ref": "#/$defs/pair", "description": "缺省 [3, 7]。" },
-          "steps": { "$ref": "#/$defs/pair", "description": "缺省 [2, 7]。" },
-          "bottom": { "type": "number", "description": "只在房间最低这一比例里起脉。" }
+          "steps": { "$ref": "#/$defs/pair", "description": "缺省 [2, 7]。" }
         }
       }
     }

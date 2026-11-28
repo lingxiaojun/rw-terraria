@@ -56,7 +56,6 @@ static class Terraria
         else if (v is string s && path != null && path.IndexOf('$') < 0) into[path] = s;
     }
 
-    /// <summary>Content/Images 下的贴图存成 PNG（直 alpha）；frames > 1 时只取第一帧。已存在则跳过。</summary>
     internal static bool Icon(string image, string png, int frames = 1)
     {
         if (File.Exists(png)) return true;
@@ -120,6 +119,7 @@ static class Vanilla
     internal static string File_;
     internal static string Version;
     internal static readonly Dictionary<int, Dictionary<string, object>> Items = new Dictionary<int, Dictionary<string, object>>();
+    internal static readonly Dictionary<int, int> ItemFrames = new Dictionary<int, int>();
     internal static readonly Dictionary<string, int> ByName = new Dictionary<string, int>(StringComparer.Ordinal);
     internal static List<object> Recipes = new List<object>(), Groups = new List<object>();
 
@@ -137,6 +137,8 @@ static class Vanilla
                 Items[id] = it;
                 if (it.TryGetValue("name", out object n) && n is string s) ByName[s] = id;
             }
+        if (root.TryGetValue("itemFrames", out object af) && af is Dictionary<string, object> afd)
+            foreach (KeyValuePair<string, object> kv in afd) ItemFrames[int.Parse(kv.Key)] = Convert.ToInt32(kv.Value);
         Recipes = root.TryGetValue("recipes", out object r) ? (List<object>)r : Recipes;
         Groups = root.TryGetValue("groups", out object g) ? (List<object>)g : Groups;
         Console.WriteLine($"vanilla export: {Path.GetFileName(File_)} ({Items.Count} items)");
@@ -282,7 +284,6 @@ static class RainWorld
         string k = s.Trim();
         if (k.Length == 0 || k.Equals("none", StringComparison.OrdinalIgnoreCase)) return Enumerable.Empty<string>();
         if (Alias.TryGetValue(k, out string t)) return t.Split('|');
-        // 其余写法即类型名（大小写不一）
         return new[] { char.ToUpperInvariant(k[0]) + k.Substring(1).Replace(" ", "") };
     }
 }

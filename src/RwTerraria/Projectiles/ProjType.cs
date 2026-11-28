@@ -33,25 +33,11 @@ namespace RwTerraria.Projectiles
             return _types.TryGetValue(type, out ProjType v) ? v : null;
         }
 
-        internal virtual void OnSpawn(Proj p) { }
-
         internal virtual void PostAI(Proj p) { }
 
         internal virtual bool? OnTileCollide(Proj p, Vector2 lastVelocity) => null;
 
-        internal virtual void CollisionSize(Proj p, ref int w, ref int h) { }
-
-        internal virtual Rect DamageHitbox(Proj p, Rect box) => box;
-
-        internal virtual bool CanHit(Proj p, Creature c) => true;
-
-        internal virtual void ModifyHit(Proj p, Creature c, ref int damage, ref float knockBack, ref int hitDirection) { }
-
-        internal virtual void OnHit(Proj p, Creature c) { }
-
         internal virtual void OnHitPlayer(Proj p, Player pl) { }
-
-        internal virtual int? NpcImmune(Proj p) => null;
 
         internal virtual bool Draw(Proj p, ProjDraw g) => false;
 

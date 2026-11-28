@@ -1,11 +1,11 @@
 using System.Collections.Generic;
+using MonoMod.Cil;
 using RwTerraria.Core;
 using VoidSea;
 
 namespace RwTerraria.Progression
 {
-    // 虚空之海（带 VoidSea 效果的房间，配置在 game.json 的 voidSea）：拦截结局演出，身处流体每秒按 lifePerSecond 失去最大生命，无视防御。
-    // 结局的源头拦在主蠕虫离开 Idle 与 skipVoidSea 的直接结算，ExitToVoidSeaSlideShow 再兜底。
+    // 虚空之海：拦截结局演出，身处流体每秒失去最大生命。
     internal static class VoidSeaSys
     {
         internal const string DeathSource = "VoidSea";
@@ -35,6 +35,14 @@ namespace RwTerraria.Progression
                 finally { rw.skipVoidSea = skip; }
             };
             On.RainWorldGame.ExitToVoidSeaSlideShow += (orig, self) => Blocked("ExitToVoidSeaSlideShow");
+            IL.RainWorldGame.RawUpdate += il =>
+            {
+                var c = new ILCursor(il);
+                for (int i = 0; i < 2; i++)
+                    if (!c.TryGotoNext(MoveType.After, x => x.MatchCallOrCallvirt<RoomSettings>(nameof(RoomSettings.GetEffectAmount)))) { Log.Warn("void sea: no melt slowdown in RawUpdate"); return; }
+                if (!c.TryGotoPrev(x => x.MatchLdcR4(15f))) { Log.Warn("void sea: no melt fps floor in RawUpdate"); return; }
+                c.Next.Operand = ContentDb.Float(Cfg, "minFps", 30f);
+            };
         }
 
         internal static bool IsVoidSea(Room room) => room?.roomSettings?.GetEffect(RoomSettings.RoomEffect.Type.VoidSea) != null;

@@ -1,16 +1,13 @@
 using System.Collections.Generic;
 using RWCustom;
 using RwTerraria.Core;
+using RwTerraria.PlayerSys;
 using RwTerraria.WorldSys;
 using UnityEngine;
 
 namespace RwTerraria.Items
 {
-    /// <summary>
-    /// 投出的雨世界武器（矛照标枪，其余旋转）与墨囊弹（轻抛，不伤生物），泰拉空间模拟；其余实物按 T 照雨世界轻抛（见 ItemUser.DropHeld）。
-    /// 撞到实心、生物（矛照标枪穿过 3 个）或飞行超时后变回雨世界实物交给雨世界物理；爆炸物就地引爆，算玩家扔的；墨囊弹就地喷墨。
-    /// 发攻击事件（命中，或 120 内擦过最近的生物算未遂），落下的算玩家放在地上的东西（送礼、喂蜥蜴、付过路费）。
-    /// </summary>
+    // 投出的雨世界武器与墨囊弹按泰拉轨迹飞行，撞到或超时后交回雨世界物理。
     internal sealed class ThrownObject : CosmeticSprite
     {
         private const int Size = 10, TimeLeft = 1200;
@@ -29,8 +26,27 @@ namespace RwTerraria.Items
         private int _time;
         private bool _spin, _wet;
         private readonly List<Creature> _struck = new List<Creature>();
+        private readonly List<Creature> _parried = new List<Creature>();
+        private readonly Creature[] _aimed;
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PhysicalObject, Creature[]> Aims = new System.Runtime.CompilerServices.ConditionalWeakTable<PhysicalObject, Creature[]>();
         private Creature _closest;
         private float _closestDist = float.MaxValue;
+        private readonly PhysicalObject _obj;
+        private static readonly HashSet<PhysicalObject> Flights = new HashSet<PhysicalObject>();
+
+        /// <summary>正按轨迹飞的真实物体：不能捡、不算散放物。</summary>
+        internal static bool Flying(PhysicalObject o) => Flights.Contains(o);
+
+        internal void Shift(float dx)
+        {
+            _center.x += dx / TerraScale.Px;
+            _room.x += dx;
+            _lastRoom.x += dx;
+            pos.x += dx;
+            lastPos.x += dx;
+            if (_obj != null)
+                foreach (BodyChunk ch in _obj.bodyChunks) { ch.pos.x += dx; ch.lastPos.x += dx; ch.lastLastPos.x += dx; }
+        }
 
         internal ThrownObject(RwItem item, string data, Player by, Vector2 centerT, Vector2 velT, int damage, float knockBack, float roomH)
         {
@@ -42,8 +58,16 @@ namespace RwTerraria.Items
             _damage = damage;
             _knockBack = knockBack;
             _roomH = roomH;
+            _aimed = Projectiles.Targeting.AimedFriends(by);
             _rot = _lastRot = Mathf.Atan2(velT.y, velT.x) + Mathf.PI / 2f;
             _lastRoom = _room = pos = ToRoom(centerT);
+            if (CritterItems.Is(item.Type) || by?.room == null) return;
+            _obj = RwItems.SpawnObject(by.room, item, _room, data);
+            Flights.Add(_obj);
+            foreach (BodyChunk ch in _obj.bodyChunks) ch.collideWithTerrain = false;
+            _obj.CollideWithObjects = false;
+            if (_obj is Weapon w) w.rotationSpeed = 0f;
+            Place();
         }
 
         private Vector2 ToRoom(Vector2 t) => TerraScale.ToRoom(t, _roomH);
@@ -57,11 +81,51 @@ namespace RwTerraria.Items
             _lastRot = _rot;
             for (_frameAcc += TerraScale.FramesPerTick; _frameAcc >= 1f && !slatedForDeletetion; _frameAcc -= 1f) Step(grid);
             _room = pos = ToRoom(_center);
+            if (slatedForDeletetion || _obj == null) return;
+            // 被生物接住、或自己变了（如水果入水胀大）就不再管它
+            if (_obj.slatedForDeletetion || _obj.room != room || _obj.grabbedBy.Count > 0) { Destroy(); return; }
+            Place();
+        }
+
+        // 物体先于本对象更新：这里覆盖它这一刻的位置、lastPos 记上一刻，画面插值才沿轨迹走
+        private void Place()
+        {
+            Vector2 first = _obj.firstChunk.pos;
+            foreach (BodyChunk ch in _obj.bodyChunks)
+            {
+                Vector2 off = ch.pos - first;
+                ch.lastPos = _lastRoom + off;
+                ch.pos = _room + off;
+                ch.vel = _room - _lastRoom;
+            }
+            if (_obj is Weapon w)
+            {
+                w.lastRotation = Custom.DegToVec(_lastRot * Mathf.Rad2Deg);
+                w.rotation = Custom.DegToVec(_rot * Mathf.Rad2Deg);
+            }
+        }
+
+        private void Release()
+        {
+            if (!Flights.Remove(_obj)) return;
+            foreach (BodyChunk ch in _obj.bodyChunks) ch.collideWithTerrain = true;
+            _obj.CollideWithObjects = true;
+        }
+
+        public override void Destroy()
+        {
+            if (_obj != null) Release();
+            base.Destroy();
         }
 
         private void Step(FineGrid grid)
         {
-            if (_center.y > _roomH / TerraScale.Px + 200f) { Destroy(); return; }
+            if (_center.y > _roomH / TerraScale.Px + 200f)
+            {
+                if (_obj != null) RwItems.Delete(_obj);
+                Destroy();
+                return;
+            }
             if (++_time >= TimeLeft) { Drop(); return; }
             _ai0++;
             if (_item.Throw != ThrowAi.Javelin)
@@ -84,7 +148,7 @@ namespace RwTerraria.Items
             }
             _vel.y = Mathf.Min(_vel.y, MaxFall);
 
-            // 同泰拉：水里位移减半；半步检测，避免高速时斜穿一个小格的角
+            // 半步检测，免得高速时斜穿格角
             bool wet = room.PointSubmerged(ToRoom(_center));
             if (wet && !_wet) room.PlaySound(SoundID.Small_Object_Into_Water_Fast, ToRoom(_center), 0.8f, 1f);
             _wet = wet;
@@ -92,9 +156,10 @@ namespace RwTerraria.Items
             for (int k = 1; k <= 2; k++)
             {
                 Vector2 c = from + move * (k * 0.5f);
-                int sx = Mathf.FloorToInt(c.x / 16f), sy = grid.Height - 1 - Mathf.FloorToInt(c.y / 16f);
+                int sx = Mathf.FloorToInt(c.x / TerraTiles.Tile), sy = grid.Height - 1 - Mathf.FloorToInt(c.y / TerraTiles.Tile);
                 if (sy >= 0 && grid.Solid(sx, sy))
                 {
+                    if (_item.Throw == ThrowAi.Javelin && !_item.Explosive) Creatures.Moves.PlacedSmash.SpearHit(room, sx >> 1, sy >> 1);
                     Land();
                     return;
                 }
@@ -103,23 +168,26 @@ namespace RwTerraria.Items
             if (_item.Throw == ThrowAi.Toss) return;
             var box = new Rect(_center.x - Size / 2f, _center.y - Size / 2f, Size, Size);
             Vector2 at = ToRoom(_center);
-            // 目标判定同雨世界 Weapon：不筛敌友，只排除扔的人自己
+            // 照雨世界武器不筛敌友，部族猫只在扔出时对准了才打
             foreach (Creature cr in Projectiles.Targeting.All(room, _by))
             {
+                if (Tribes.Clans.CatOf(cr.abstractCreature) != null && System.Array.IndexOf(_aimed, cr) < 0) continue;
                 float dist = Vector2.Distance(cr.mainBodyChunk.pos, at);
                 if (dist < _closestDist) { _closestDist = dist; _closest = cr; }
-                if (_struck.Contains(cr) || !ItemUser.Overlaps(cr, box, _roomH)) continue;
+                if (_struck.Contains(cr) || !ItemUser.Overlaps(cr, box, _roomH, _center - from)) continue;
                 _struck.Add(cr);
+                bool parried = Parried(cr);
+                if (parried) _parried.Add(cr);
                 Combat.HeadShield.Result hs = Combat.HeadShield.Check(cr, _center, _vel);
                 Combat.HeadShield.Feedback(cr, hs, _center, _vel);
-                bool shield = hs == Combat.HeadShield.Result.Shield;
-                PlayerSys.PlayerSocial.Quiet = true;
+                bool shield = parried || hs == Combat.HeadShield.Result.Shield;
+                PlayerSys.PlayerSocial.RwStrike = true;
                 try
                 {
-                    ItemUser.Strike(_by, cr, _damage, _knockBack * (shield ? Combat.HeadShield.ShieldKnockBack : 1f), _vel.x < 0f ? -1 : 1, _item.Name,
-                        shield ? 0 : 4, Combat.HeadShield.Mult(hs), shield);
+                    if (_damage > 0) ItemUser.Strike(_by, cr, _damage, _knockBack * (shield ? Combat.HeadShield.ShieldKnockBack : 1f), _vel.x < 0f ? -1 : 1, _item.Name,
+                        shield ? 0 : PlayerSys.PlayerStats.Of(_by).RangedCrit, Combat.HeadShield.Mult(hs), shield, at: at);
                 }
-                finally { PlayerSys.PlayerSocial.Quiet = false; }
+                finally { PlayerSys.PlayerSocial.RwStrike = false; }
                 if (shield)
                 {
                     _vel = _vel * -0.5f + Custom.RNV() * (Random.Range(0.1f, 0.4f) * _vel.magnitude);
@@ -131,6 +199,10 @@ namespace RwTerraria.Items
                 return;
             }
         }
+
+        internal static bool AimedAt(PhysicalObject o, Creature c) => o != null && Aims.TryGetValue(o, out Creature[] a) && System.Array.IndexOf(a, c) >= 0;
+
+        private static bool Parried(Creature c) => c is Scavenger && Projectiles.Targeting.Protected(c);
 
         private void Land()
         {
@@ -148,16 +220,25 @@ namespace RwTerraria.Items
                 Destroy();
                 return;
             }
-            PhysicalObject o = RwItems.SpawnObject(room, _item, pos, _data);
+            PhysicalObject o = _obj ?? RwItems.SpawnObject(room, _item, pos, _data);
+            if (_obj != null)
+            {
+                Release();
+                foreach (BodyChunk ch in o.bodyChunks) ch.HardSetPosition(pos + (ch.pos - o.firstChunk.pos));
+            }
+            Aims.Add(o, System.Array.FindAll(_aimed, c => !_struck.Contains(c)));
             Weapon w = o as Weapon;
             if (w != null) w.thrownBy = _by;
             if (_by != null && w != null)
             {
-                foreach (Creature c in _struck) room.socialEventRecognizer.WeaponAttack(o, _by, c, true);
-                if (_struck.Count == 0 && _closestDist < NearMiss) room.socialEventRecognizer.WeaponAttack(o, _by, _closest, false);
+                foreach (Creature c in _struck)
+                    if (!_parried.Contains(c)) room.socialEventRecognizer.WeaponAttack(o, _by, c, true);
+                if (_struck.Count == 0 && _closestDist < NearMiss && !Parried(_closest)) room.socialEventRecognizer.WeaponAttack(o, _by, _closest, false);
             }
-            if (Detonate(o)) AutoTest.Runner.Trace($"thrown {_item.Name} went off at {pos}");
-            else
+            if (o is MoreSlugcats.ElectricSpear zap)
+                foreach (Creature c in _struck)
+                    if (!_parried.Contains(c)) zap.Electrocute(c);
+            if (!Detonate(o))
             {
                 foreach (BodyChunk ch in o.bodyChunks) ch.vel = RoomVel;
                 if (_spin && w != null) w.SetRandomSpin();
@@ -166,12 +247,10 @@ namespace RwTerraria.Items
                     room.socialEventRecognizer.CreaturePutItemOnGround(o, _by);
                     BroughtIn(o);
                 }
-                AutoTest.Runner.Trace($"thrown {_item.Name} landed at {pos}{(_struck.Count > 0 ? $", hit {string.Join(", ", _struck.ConvertAll(c => c.Template.type.value))}" : "")}");
             }
             Destroy();
         }
 
-        /// <summary>玩家扔出、放下的东西在拾荒者哨站房间里记作玩家带进来的（不是哨站自己的财物时），拾荒者捡走算过路费。</summary>
         internal static void BroughtIn(PhysicalObject o)
         {
             foreach (UpdatableAndDeletable u in o.room.updateList)
@@ -187,13 +266,19 @@ namespace RwTerraria.Items
                 case global::PuffBall pb: pb.Explode(); return true;
                 case global::FlareBomb fb: fb.StartBurn(); return true;
                 case global::FirecrackerPlant fc: fc.Ignite(); return false;
+                case global::SporePlant sp: sp.BeeTrigger(); return false;
+                case MoreSlugcats.SingularityBomb sg: sg.ignited = sg.activateSingularity = true; sg.CreateFear(); return false;
                 default: return false;
             }
         }
 
         public override void InitiateSprites(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam)
         {
-            _layers = _item.IconAsset == null ? RwItems.LayersOf(_item, RwItems.IconData(_data))
+            if (_obj != null) { sLeaser.sprites = new FSprite[0]; AddToContainer(sLeaser, rCam, null); return; }
+            string look = RwItems.Look(_item.Type);
+            _look = look != null;
+            _layers = _look ? new[] { (Textures.Element(look), Color.white) }
+                : _item.IconAsset == null ? RwItems.LayersOf(_item, RwItems.IconOf(_item.Type, _data))
                 : new[] { (Textures.Element(RwItems.Asset(_item.Type, _data)), Color.white) };
             sLeaser.sprites = new FSprite[_layers.Length];
             for (int i = 0; i < sLeaser.sprites.Length; i++)
@@ -210,14 +295,15 @@ namespace RwTerraria.Items
         }
 
         private (string element, Color tint)[] _layers;
+        private bool _look;
 
         // 石头与矛在雨世界里是调色板黑色；图标的浅色只为在背包里看得清
         private bool PaletteBlack => _item.Type == RwItems.Rock || _item.Type == RwItems.Spear;
 
-        // 多层图标底层用调色板黑色，其余层（与单层的物品符号）用图标染色；泰拉旋转与 Futile 同为屏幕顺时针
+        // 泰拉旋转与 Futile 同为屏幕顺时针。
         public override void DrawSprites(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam, float timeStacker, Vector2 camPos)
         {
-            if (slatedForDeletetion || room == null) { base.DrawSprites(sLeaser, rCam, timeStacker, camPos); return; }
+            if (slatedForDeletetion || room == null || _obj != null) { base.DrawSprites(sLeaser, rCam, timeStacker, camPos); return; }
             Vector2 p = Vector2.Lerp(_lastRoom, _room, timeStacker) - camPos;
             float rot = Mathf.LerpAngle(_lastRot * Mathf.Rad2Deg, _rot * Mathf.Rad2Deg, timeStacker);
             for (int i = 0; i < sLeaser.sprites.Length; i++)
@@ -226,8 +312,8 @@ namespace RwTerraria.Items
                 s.x = p.x;
                 s.y = p.y;
                 s.rotation = rot;
-                s.scale = _item.IconAsset == null ? 1f : TerraScale.Px;
-                s.color = i == 0 && (_layers.Length > 1 || PaletteBlack) ? rCam.currentPalette.blackColor : _layers[i].tint;
+                s.scale = _look || _item.IconAsset == null ? 1f : TerraScale.Px;
+                s.color = !_look && i == 0 && (_layers.Length > 1 || PaletteBlack) ? rCam.currentPalette.blackColor : _layers[i].tint;
             }
             base.DrawSprites(sLeaser, rCam, timeStacker, camPos);
         }

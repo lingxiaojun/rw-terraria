@@ -7,14 +7,13 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 全屏地图：打开时世界内的移动与使用读作未按（WASD 平移地图）。
-    // 区域视图与晶塔世界图（站在可用晶塔旁可切换）；两种视图里左键点已解锁晶塔请求传送。
+    // 全屏地图：区域视图与晶塔世界图，点晶塔传送。
     internal sealed class FullMap : HUD.HudPart
     {
         private enum View { Region, World }
 
         private const float DefaultScale = 2.5f, MaxScale = 16f;
-        private static readonly HashSet<TerraAction> Block = new HashSet<TerraAction>
+        internal static readonly HashSet<TerraAction> Block = new HashSet<TerraAction>
         {
             TerraAction.Left, TerraAction.Right, TerraAction.Up, TerraAction.Down, TerraAction.Jump, TerraAction.UseItem, TerraAction.Interact,
             TerraAction.Grapple, TerraAction.SmartCursor, TerraAction.SmartSelect,
@@ -22,7 +21,6 @@ namespace RwTerraria.UI
 
         internal static FullMap Current { get; private set; }
         internal static bool IsOpen => Current != null && Current._open;
-        /// <summary>物品栏键关掉地图的 tick；该次按键物品栏不响应。</summary>
         internal static int ClosedByInventoryTick = -1;
 
         private readonly Player _player;
@@ -42,6 +40,9 @@ namespace RwTerraria.UI
         private Vector2 _center, _lastMouse;
         private Pylon _hoverPylon;
         private bool _wantCenter, _click;
+        private System.Func<HashSet<string>> _sky;
+        private System.Action<string> _skyPick;
+        private System.Action _skyCancel;
 
         internal FullMap(HUD.HUD hud, Player player) : base(hud)
         {
@@ -62,6 +63,7 @@ namespace RwTerraria.UI
             _close = Ui.Sprite(_ui);
             _hint = new TextView(_ui, TerraFontId.MouseText);
             _tipText = new TextView(_ui, TerraFontId.MouseText);
+            _canvas.Pipes = true;
             _root.isVisible = false;
         }
 
@@ -75,7 +77,7 @@ namespace RwTerraria.UI
             bool busy = RoomWarp.Busy || RegionWarp.Busy;
             if (!m._open)
             {
-                if (p.dead || busy || p.room == null || p.room.world.singleRoomWorld || BestiaryView.IsOpen) return;
+                if (p.dead || busy || p.room == null || p.room.world.singleRoomWorld || TerraHud.FancyOpen) return;
                 Pylon near = Pylons.Near(p);
                 bool rightClick = near != null && !p.inShortcut && TerraInput.Pressed(TerraAction.Interact) && !TerraInput.UiCapturesMouse
                     && Pylons.Covers(near, TerraInput.MouseRoom(p.room.game.cameras[0]));
@@ -89,13 +91,14 @@ namespace RwTerraria.UI
             if (TerraInput.PressedRaw(TerraAction.UseItem)) m._click = true;
             Vector2 dir = new Vector2((TerraInput.HeldRaw(TerraAction.Right) ? 1 : 0) - (TerraInput.HeldRaw(TerraAction.Left) ? 1 : 0),
                 (TerraInput.HeldRaw(TerraAction.Up) ? 1 : 0) - (TerraInput.HeldRaw(TerraAction.Down) ? 1 : 0));
-            if (m._view == View.Region) m._center += dir * 16f * TerraScale.FramesPerTick / m.Z;
-            Pylon target = m._view == View.World ? PylonWorldMap.Hovered : m._hoverPylon;
+            if (m._view == View.Region)
+            {
+                m._center += dir * 16f * TerraScale.FramesPerTick / m.Z;
+            }
+            Pylon target = m._sky != null ? null : m._view == View.World ? PylonWorldMap.Hovered : m._hoverPylon;
             if (target != null && TerraInput.PressedRaw(TerraAction.UseItem))
             {
                 string why = Pylons.Teleport(p, target);
-                AutoTest.Runner.Trace($"map click {target}: {why ?? "teleporting"}");
-                // 点晶塔先关地图，传不了时 HandleTeleportRequest 把原因发到聊天
                 m.Show(false);
                 if (why != null) TerraChat.Add(Refusal(why), new Color32(255, 240, 20, 255));
             }
@@ -107,7 +110,6 @@ namespace RwTerraria.UI
         {
             if (on == _open) return;
             _open = on;
-            TerraInput.Blocked = on ? Block : null;
             if (on)
             {
                 PlayerInventory inv = PlayerInventory.For(_player);
@@ -122,9 +124,48 @@ namespace RwTerraria.UI
             {
                 _world.Show(false);
                 _hoverPylon = null;
+                _canvas.Sky = null;
+                RegionMap.For(hud)?.SetSky(null);
             }
             Audio.TerraSound.PlayUi(on ? Audio.TerraSoundID.MenuOpen : Audio.TerraSoundID.MenuClose);
-            AutoTest.Runner.Trace($"full map {(on ? "open (" + view + ")" : "closed")}");
+            if (on) return;
+            System.Action cancel = _skyCancel;
+            _sky = null; _skyPick = null; _skyCancel = null;
+            cancel?.Invoke();
+        }
+
+        internal void PickSky(System.Func<HashSet<string>> rooms, System.Action<string> pick, System.Action cancel)
+        {
+            if (_open) Show(false);
+            _sky = rooms; _skyPick = pick; _skyCancel = cancel;
+            Show(true, View.Region);
+        }
+
+        private static readonly HashSet<string> NoSky = new HashSet<string>();
+
+        // 区域视图里选飞入的房间：能飞进的照实画、点击起飞，其余只留框
+        private string SkyDraw(RegionMap map, Vector2 m, bool click)
+        {
+            HashSet<string> rooms = _sky() ?? NoSky;
+            _canvas.Sky = rooms;
+            _canvas.SkyHover = -1;
+            if (map == null) return null;
+            map.SetSky(rooms);
+            if (rooms == NoSky) return Lang.Get("map.sky.loading");
+            int room = map.RoomAt(_canvas.ToMap(m), false);
+            if (room < 0 || OverUi(m)) return null;
+            string name = map.RoomName(room - map.FirstRoom);
+            if (name == _player.room.abstractRoom.name) return name;
+            if (!rooms.Contains(name)) return Lang.Get("map.sky.closed", "room", name);
+            _canvas.SkyHover = room;
+            if (click)
+            {
+                System.Action<string> pick = _skyPick;
+                _skyCancel = null;
+                Show(false);
+                pick?.Invoke(name);
+            }
+            return Lang.Get("map.sky.pick", "room", name);
         }
 
         private void SetView(View v)
@@ -168,12 +209,13 @@ namespace RwTerraria.UI
             if (_view == View.Region)
             {
                 float min = MinScale(map);
-                if (wheel < 0f && _scale <= min + 0.0001f && nearPylon) SetView(View.World);
+                if (wheel < 0f && _scale <= min + 0.0001f && nearPylon && _sky == null) SetView(View.World);
                 else if (wheel != 0f) _scale = Mathf.Clamp(_scale * (1f + wheel * 0.3f), min, MaxScale);
                 if (map != null && _wantCenter)
                 {
                     _wantCenter = false;
                     _center = _player.room.world.region?.name == map.Region ? map.ToMap(_player.room.abstractRoom.index, _player.mainBodyChunk.pos) : map.Bounds.center;
+                    if (_sky != null) _scale = min;
                 }
                 bool held = TerraInput.HeldRaw(TerraAction.UseItem) && !OverUi(m);
                 if (held && _dragging) _center += new Vector2(-(m.x - _lastMouse.x), m.y - _lastMouse.y) / Z;
@@ -192,9 +234,11 @@ namespace RwTerraria.UI
                 _backdrop.isVisible = false;
                 if (map != null) DrawScroll(map);
                 else foreach (FSprite s in _scroll) s.isVisible = false;
+                string skyTip = _sky != null ? SkyDraw(map, m, click) : null;
                 _canvas.Draw(map, _player, 1f, Mathf.Min(1f, (_scale * 0.4f + 1f) / 3f) * 1.25f);
                 _hoverPylon = null;
-                if (_canvas.Hover(m, out MapIcon icon))
+                if (_sky != null) tip = skyTip;
+                else if (_canvas.Hover(m, out MapIcon icon))
                 {
                     tip = icon.Text;
                     if (icon.Pylon != null && icon.Pylon.Room != _player.room.abstractRoom.name)
@@ -207,7 +251,12 @@ namespace RwTerraria.UI
                 else if (map != null)
                 {
                     int room = map.RoomAt(_canvas.ToMap(m));
-                    if (room >= 0) { tip = map.RoomName(room - map.FirstRoom); tipColor = new Color(1f, 1f, 1f, 0.75f); }
+                    if (room >= 0)
+                    {
+                        string name = map.RoomName(room - map.FirstRoom);
+                        tip = name;
+                        tipColor = new Color(1f, 1f, 1f, 0.75f);
+                    }
                 }
                 string region = map != null ? RegionTitle(map.Region) : "";
                 _title.Show(region, Ui.W / 2f - _title.Measure(region, 0.8f).x / 2f, 12f, 0.8f, Color.white);
@@ -226,13 +275,12 @@ namespace RwTerraria.UI
             bool overClose = Ui.In(m, 10f, Ui.H - 40f, 32f, 30f);
             Ui.Put(_close, "Images/Map_" + (overClose ? 4 : 0), 10f, Ui.H - 40f, 1f, overClose ? Color.white : new Color(1f, 1f, 1f, 130f / 255f));
             if (overClose && click) Show(false);
-            _hint.Show(Lang.Get(_view == View.Region ? "map.hint.region" : "map.hint.world"),
+            _hint.Show(Lang.Get(_sky != null ? "map.hint.sky" : _view == View.Region ? "map.hint.region" : "map.hint.world"),
                 52f, Ui.H - 36f, 0.8f, new Color(1f, 1f, 1f, 0.7f));
             if (tip != null) DrawTip(m, tip, tipColor);
             else _tipText.Hide();
         }
 
-        // 卷轴贴图中段 (40,5)-(888,243) 对齐区域范围（外扩 10 格），两端木轴按高度等比
         private void DrawScroll(RegionMap map)
         {
             const string tex = "Images/Map";
@@ -257,7 +305,7 @@ namespace RwTerraria.UI
                 var r = new Rect(x, 10f, w, 30f);
                 _tabRect[i] = r;
                 x += w + 6f;
-                bool picked = (int)_view == i, enabled = i == 0 || nearPylon, over = r.Contains(m);
+                bool picked = (int)_view == i, enabled = _sky == null && (i == 0 || nearPylon), over = r.Contains(m);
                 Color back = picked ? Ui.Pm(73f, 94f, 171f, 240f) : Ui.Pm(63f, 82f, 151f, over && enabled ? 220f : 160f);
                 _tabs[i].Draw(r.x, r.y, r.width, r.height, back);
                 Color text = !enabled ? new Color(0.6f, 0.6f, 0.6f, 0.8f) : picked ? new Color(1f, 0.9f, 0.5f) : Color.white;
@@ -268,7 +316,7 @@ namespace RwTerraria.UI
             }
         }
 
-        private static string Refusal(string why)
+        internal static string Refusal(string why)
         {
             switch (why)
             {
@@ -276,7 +324,8 @@ namespace RwTerraria.UI
                 case "not near a pylon": return Lang.Get("map.refuse.notNear");
                 case "target locked": return Lang.Get("map.refuse.locked");
                 case "busy": return Lang.Get("map.refuse.busy");
-                default: return Lang.Get("map.refuse.other", "reason", why);
+                case "talking": return Lang.Get("map.refuse.talking");
+                default: return why.StartsWith("karma ") ? Lang.Get("map.refuse.karma", "karma", why.Substring(6)) : Lang.Get("map.refuse.other", "reason", why);
             }
         }
 
@@ -301,14 +350,14 @@ namespace RwTerraria.UI
         private int Background()
         {
             string region = _player.room?.world.region?.name;
-            if (_backgrounds == null) _backgrounds = ContentDb.Obj(ContentDb.Read("world/worldmap.json"), "backgrounds") ?? new Dictionary<string, object>();
+            if (_backgrounds == null) _backgrounds = ContentDb.Obj(ContentDb.Read("worldmap.json"), "backgrounds") ?? new Dictionary<string, object>();
             return region != null && ContentDb.Has(_backgrounds, region) ? ContentDb.Int(_backgrounds, region, 1) : ContentDb.Int(_backgrounds, "default", 2);
         }
 
         public override void ClearSprites()
         {
-            if (_open) TerraInput.Blocked = null;
             if (Current == this) Current = null;
+            _skyCancel?.Invoke();
             _world.Remove();
             _root.RemoveFromContainer();
         }

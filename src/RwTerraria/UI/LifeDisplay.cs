@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 血条在右上角，呼吸泡在人物头顶。
     internal sealed class LifeDisplay
     {
         private const string Dir = "Images/UI/PlayerResourceSets/FancyClassic/";
@@ -13,6 +12,9 @@ namespace RwTerraria.UI
 
         private readonly FSprite[] _panels = new FSprite[MaxHearts], _fills = new FSprite[MaxHearts], _bubbles = new FSprite[Bubbles];
         private readonly TextView _label, _value;
+        // 读数逐帧画，只在数值变了时重新拼字
+        private int _life = -1, _max = -1;
+        private string _title, _text, _widest;
 
         internal LifeDisplay(FContainer back, FContainer front, FContainer text)
         {
@@ -36,8 +38,16 @@ namespace RwTerraria.UI
             var anchor = new Vector2(Ui.W - 300f + 4f, 15f + 6f);
 
             Vector2 center = anchor + new Vector2(-4f, 3f) + new Vector2(130f, -24f);
-            string value = h.Life + "/" + h.LifeMax2;
-            float whole = _label.Measure(UiStrings.Life + " " + h.LifeMax2 + "/" + h.LifeMax2, 1f).x;
+            if (h.Life != _life || h.LifeMax2 != _max || UiStrings.Life != _title)
+            {
+                _life = h.Life;
+                _max = h.LifeMax2;
+                _title = UiStrings.Life;
+                _text = _life + "/" + _max;
+                _widest = _title + " " + _max + "/" + _max;
+            }
+            string value = _text;
+            float whole = _label.Measure(_widest, 1f).x;
             _label.Show(UiStrings.Life, center.x - whole / 2f, center.y, 1f, textColor);
             _value.Show(value, center.x + whole / 2f - _value.Measure(value, 1f).x, center.y, 1f, textColor);
 
@@ -55,14 +65,17 @@ namespace RwTerraria.UI
                     else if (i == last && last == lastPanel) { tex = Dir + "Heart_Right_Fancy"; off = new Vector2(-8f, -4f); }
                     else if (i == last) tex = Dir + "Heart_Right";
                     else if (i != first) tex = Dir + "Heart_Middle";
-                    Ui.Put(_panels[n], tex, pos.x + off.x, pos.y + off.y, 1f, Color.white);
-                    pos.x += Textures.Size(tex).x;
+                    Vector2 size = Textures.Size(tex);
+                    float fade = Ui.PipeFade(pos.x + off.x, pos.y + off.y, size.x, size.y);
+                    Ui.Put(_panels[n], tex, pos.x + off.x, pos.y + off.y, 1f, new Color(1f, 1f, 1f, fade));
+                    pos.x += size.x;
 
-                    string fillTex = Dir + (i < fruits ? "Heart_Fill_B" : "Heart_Fill");
+                    string fillTex = i < fruits ? Dir + "Heart_Fill_B" : Dir + "Heart_Fill";
                     float fill = Mathf.InverseLerp(perHeart * i, perHeart * (i + 1), h.Life);
                     float scale = fill + (i == lastFilling && fill > 0f ? cursorScale - 1f : 0f);
                     FSprite f = _fills[n];
                     f.element = Textures.Get(fillTex);
+                    f.color = new Color(1f, 1f, 1f, fade);
                     f.scale = scale;
                     f.x = Mathf.Round(fillPos.x);
                     f.y = Ui.H - Mathf.Round(fillPos.y);

@@ -6,71 +6,54 @@ using UnityEngine;
 
 namespace RwTerraria.Items
 {
-    // 右键抓的雨世界小动物：背包物品，左键吃（管虫左键射舌头，选中时真拿在手上）；蝠蝇可作鱼饵。
+    // 右键抓的小动物与朋友吃的尸体：都不能吃，只放到当前周期。
     internal static class CritterItems
     {
-        internal const int BatFly = 100020, NeedleWorm = 100024, Hazer = 100082, EmptyHazer = 100083, InkSac = 100084, TubeWorm = 100085, VultureGrub = 100086;
+        internal const int BatFly = 100020, Hazer = 100082, InkSac = 100084, TubeWorm = 100085, VultureGrub = 100086, Corpse = 100127;
+        internal const string Dead = "dead";
+        private static readonly GameTable<AbstractCreature, object> FromItems = new GameTable<AbstractCreature, object>();
 
-        internal static readonly Dictionary<string, int> Keys = new Dictionary<string, int>
-        {
-            ["BatFly"] = BatFly, ["NeedleWorm"] = NeedleWorm, ["Hazer"] = Hazer, ["EmptyHazer"] = EmptyHazer, ["InkSac"] = InkSac,
-            ["TubeWorm"] = TubeWorm, ["VultureGrub"] = VultureGrub,
-        };
+        /// <summary>从背包放出的生物死了不算击杀、不掉落，免得反复刷。</summary>
+        internal static bool FromItem(AbstractCreature ac) => FromItems.TryGetValue(ac, out _);
 
-        // 空墨鱼是喷过墨的墨鱼尸体
         private static readonly List<(int item, CreatureTemplate.Type creature)> Map = new List<(int, CreatureTemplate.Type)>
         {
             (BatFly, CreatureTemplate.Type.Fly),
-            (NeedleWorm, CreatureTemplate.Type.SmallNeedleWorm),
             (Hazer, CreatureTemplate.Type.Hazer),
-            (EmptyHazer, CreatureTemplate.Type.Hazer),
             (TubeWorm, CreatureTemplate.Type.TubeWorm),
             (VultureGrub, CreatureTemplate.Type.VultureGrub),
         };
 
-        private static Dictionary<string, object> _bait;
-
-        /// <summary>须在 RwItems.Register 末尾调用。</summary>
-        internal static void Register(Action<ItemDef> add)
+        internal static void Enable()
         {
-            Color dark = new Color(0.16f, 0.16f, 0.22f);
-            Put(add, BatFly, 1, ("FlyWing", dark), ("FlyBody", new Color(0.3f, 0.3f, 0.4f)), ("FlyEyes", new Color(0.2f, 0.4f, 1f)));
-            Put(add, NeedleWorm, 2, ("Circle20", new Color(1f, 0.55f, 0.65f)), ("JetFishEyeB", dark));
-            Put(add, Hazer, 1, Symbol(CreatureTemplate.Type.Hazer, null));
-            Put(add, EmptyHazer, 1, Symbol(CreatureTemplate.Type.Hazer, new Color(0.45f, 0.45f, 0.45f)));
-            Put(add, TubeWorm, 0, Symbol(CreatureTemplate.Type.TubeWorm, null));
-            Put(add, VultureGrub, 1, Symbol(CreatureTemplate.Type.VultureGrub, null));
-            var sac = new RwItem { Type = InkSac, Throw = ThrowAi.Toss, IconAsset = "base/items/sprites/ink_sac.png" };
-            RwItems.All[InkSac] = sac;
-            add(new ItemDef { Type = InkSac, DisplayName = sac.NameKey, Rw = sac, MaxStack = 20, UseStyle = 1, UseAnimation = 15, UseTime = 15, ShootSpeed = 7f,
-                Consumable = true, NoMelee = true, NoUseGraphic = true, Width = 20, Height = 20 });
+            On.RegionState.AdaptRegionStateToWorld += (orig, self, playerShelter, activeGate) =>
+            {
+                foreach (AbstractRoom r in self.world.abstractRooms)
+                    if (r.shelter)
+                        foreach (AbstractCreature c in r.creatures)
+                            if (c.state.dead) c.saveCreature = false;
+                orig(self, playerShelter, activeGate);
+            };
         }
 
-        private static (string, Color) Symbol(CreatureTemplate.Type t, Color? tint)
+        internal static void AddObjects()
+        {
+            Put(BatFly, CreatureTemplate.Type.Fly);
+            Put(Hazer, CreatureTemplate.Type.Hazer);
+            Put(TubeWorm, CreatureTemplate.Type.TubeWorm);
+            Put(VultureGrub, CreatureTemplate.Type.VultureGrub);
+            RwItems.All[Corpse] = new RwItem { Type = Corpse };
+            RwItems.All[InkSac] = new RwItem { Type = InkSac, Throw = ThrowAi.Toss };
+        }
+
+        internal static (string, Color) Symbol(CreatureTemplate.Type t, Color? tint)
         {
             var d = new IconSymbol.IconSymbolData(t, AbstractPhysicalObject.AbstractObjectType.Creature, 0);
             return (CreatureSymbol.SpriteNameOfCreature(d), tint ?? CreatureSymbol.ColorOfCreature(d));
         }
 
-        private static void Put(Action<ItemDef> add, int type, int food, params (string, Color)[] layers)
-        {
-            var r = new RwItem { Type = type, Layers = layers, FoodPoints = food, HeldEffect = type == TubeWorm };
-            RwItems.All[type] = r;
-            var d = new ItemDef { Type = type, DisplayName = r.NameKey, Rw = r, MaxStack = 20, Consumable = food > 0, Width = 20, Height = 20, Bait = BaitPower(type) };
-            if (food > 0)
-            {
-                d.UseStyle = 2;
-                d.UseAnimation = d.UseTime = 17;
-                d.UseTurn = true;
-            }
-            else
-            {
-                d.UseStyle = 1;
-                d.UseAnimation = d.UseTime = 15;
-                d.NoMelee = d.NoUseGraphic = true;
-            }
-            add(d);
-        }
+        private static void Put(int type, CreatureTemplate.Type creature) =>
+            RwItems.All[type] = new RwItem { Type = type, Layers = new[] { Symbol(creature, null) }, HeldEffect = type == TubeWorm };
 
         internal static int ForCreature(CreatureTemplate.Type t)
         {
@@ -78,12 +61,14 @@ namespace RwTerraria.Items
             return 0;
         }
 
+        internal static bool Is(int item) => item == Corpse || CreatureOf(item) != null;
+
         internal static RwItem For(Creature c)
         {
             int item = ForCreature(c.Template.type);
-            if (item == Hazer && ((global::Hazer)c).hasSprayed) item = EmptyHazer;
-            RwItem r = RwItems.Get(item);
-            return item == 0 || (c.dead && r.FoodPoints == 0) ? null : r;
+            if (PlayerSys.Eating.Bitten(c) || c is global::Hazer h && h.hasSprayed) return null;
+            if (item != 0) return RwItems.Get(item);
+            return c.dead && c.State.meatLeft > 0 && FriendsEat(c.Template) ? RwItems.Get(Corpse) : null;
         }
 
         internal static CreatureTemplate.Type CreatureOf(int item)
@@ -92,29 +77,63 @@ namespace RwTerraria.Items
             return null;
         }
 
-        internal const string Dead = "dead";
+        private static readonly Dictionary<CreatureTemplate.Type, bool> Eaten = new Dictionary<CreatureTemplate.Type, bool>();
 
-        internal static Creature Spawn(Room room, int item, Vector2 pos, bool dead = false)
+        private static bool FriendsEat(CreatureTemplate food)
         {
-            var ac = new AbstractCreature(room.world, StaticWorld.GetCreatureTemplate(CreatureOf(item)), null, room.GetWorldCoordinate(pos), room.game.GetNewID());
+            if (Eaten.TryGetValue(food.type, out bool eats)) return eats;
+            foreach (CreatureTemplate t in StaticWorld.creatureTemplates)
+                if (t != null && (t.TopAncestor().type == CreatureTemplate.Type.LizardTemplate || t.TopAncestor().type == CreatureTemplate.Type.Vulture)
+                    && t.CreatureRelationship(food).type == CreatureTemplate.Relationship.Type.Eats) eats = true;
+            return Eaten[food.type] = eats;
+        }
+
+        /// <summary>背包数据 "种类@捡到时的周期"。</summary>
+        internal static string Stamp(string kind) => kind + "@" + Progression.Stages.Cycle();
+
+        internal static string Kind(string data)
+        {
+            int at = data?.IndexOf('@') ?? -1;
+            return at >= 0 ? data.Substring(0, at) : data;
+        }
+
+        internal static bool Spoiled(ItemStack s)
+        {
+            int at = s?.Data?.IndexOf('@') ?? -1;
+            return at >= 0 && Is(s.Type) && int.TryParse(s.Data.Substring(at + 1), out int cycle) && cycle < Progression.Stages.Cycle();
+        }
+
+        internal static void Spoil(ItemStack[] slots)
+        {
+            for (int i = 0; i < slots.Length; i++)
+                if (Spoiled(slots[i]))
+                {
+                    slots[i] = null;
+                }
+        }
+
+        internal static void Spoil(PlayerInventory inv)
+        {
+            Spoil(inv.Slots);
+            if (Spoiled(inv.Mouse)) inv.Mouse = null;
+            if (Spoiled(inv.Trash)) inv.Trash = null;
+        }
+
+        internal static int CorpseIcon(string data) => new CreatureTemplate.Type(Kind(data) ?? "").Index;
+
+        internal static Creature Spawn(Room room, int item, Vector2 pos, string data)
+        {
+            CreatureTemplate.Type type = item == Corpse ? new CreatureTemplate.Type(Kind(data) ?? "") : CreatureOf(item);
+            if (type.Index < 0) return null;
+            var ac = new AbstractCreature(room.world, StaticWorld.GetCreatureTemplate(type), null, room.GetWorldCoordinate(pos), room.game.GetNewID()) { saveCreature = false };
+            // 生成前就设成死的，不走 Creature.Die
+            if (item == Corpse || Kind(data) == Dead) ac.state.Die();
+            FromItems.Add(ac, Dead);
             room.abstractRoom.AddEntity(ac);
             ac.RealizeInRoom();
             Creature c = ac.realizedCreature;
             foreach (BodyChunk ch in c.bodyChunks) ch.HardSetPosition(pos);
-            if (item == EmptyHazer && c is global::Hazer h)
-            {
-                h.inkLeft = 0f;
-                h.hasSprayed = true;
-                h.Die();
-            }
-            else if (dead) c.Die();
             return c;
-        }
-
-        internal static int BaitPower(int item)
-        {
-            if (_bait == null) _bait = ContentDb.Read("base/items/bait.json") ?? new Dictionary<string, object>();
-            return ContentDb.Int(_bait, item.ToString(), 0);
         }
     }
 }

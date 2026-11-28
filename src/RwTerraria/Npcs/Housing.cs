@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using RwTerraria.Core;
 using RwTerraria.Items;
 using RwTerraria.VanillaDataSys;
 using RwTerraria.WorldSys;
@@ -6,15 +7,12 @@ using UnityEngine;
 
 namespace RwTerraria.Npcs
 {
-    /// <summary>
-    /// 泰拉入住判定，在一个房间的细网格上。坐标为泰拉格 (i, j)，y 向下，= 小格 (i, 高-1-j)。房间外算实心；平台格上排当平台；
-    /// 放置墙与天然墙都算房屋墙；受保护的小格（管道、边界、避难所、业力门）出现在房间里即不合格。
-    /// </summary>
+    /// <summary>入住判定，在房间细网格的泰拉格（y 向下）上；受保护的小格（管道、边界、避难所、业力门）出现在房间里即不合格。</summary>
     internal static class Housing
     {
         internal const int MaxRoomTiles = 750, MaxRoomSize = 100, MinRoomTiles = 60;
 
-        internal enum Failure : byte { None, RoomIsTooBig, RoomIsTooSmall, HoleInWallIsTooBig, RoomCheckStartedInASolidTile, Protected }
+        internal enum Failure : byte { None, RoomIsTooBig, RoomIsTooSmall, HoleInWallIsTooBig, RoomCheckStartedInASolidTile, Protected, NoRoof }
 
         internal struct Tile
         {
@@ -33,6 +31,11 @@ namespace RwTerraria.Npcs
         private static readonly int[] Torches = { 4, 33, 34, 35, 42, 49, 93, 95, 98, 100, 149, 173, 174, 270, 271, 316, 317, 318, 92, 372, 646, 405, 592, 572, 581, 660 };
         private static readonly int[] Doors = { 10, 11, 19, 387, 386, 388, 389, 436, 435, 438, 427, 439, 437 };
 
+        private static bool AnyBuildingLight()
+        {
+            foreach(int tile in HouseTile)if(BuildingItems.HousingLight(tile))return true;
+            return false;
+        }
         private static bool HousingWalls(int type) => type == 11 || type == 389 || type == 386;
         private static bool IgnoredInHouseScore(int type) => type == 4 || type == 3 || type == 73 || type == 82 || type == 83 || type == 84 || type == 386;
         private static bool BasicChest(int type) => type == 21 || type == 467;
@@ -56,7 +59,7 @@ namespace RwTerraria.Npcs
                 return t;
             }
             int sx = i, sy = _g.Height - 1 - j;
-            t.Wall = _g.WallBehind(sx, sy);
+            t.Wall = _g.NaturalWall(sx,sy) || (_g.Walls.TryGetValue(_g.SubIndex(sx,sy),out int wall) && wall!=BuildingItems.RailWallType);
             if (_g.Solid(sx, sy))
             {
                 t.Active = t.Solid = true;
@@ -112,7 +115,6 @@ namespace RwTerraria.Npcs
 
         internal static bool InRoom(int i, int j) => InBounds(i, j) && Bits[(j - _offY) * BitsSize + (i - _offX)];
 
-        /// <summary>从 (x, y) 八向泛洪，每格横竖 2 格内都要有房屋墙或方块。</summary>
         internal static bool StartRoomCheck(int x, int y)
         {
             RoomX1 = RoomX2 = x;
@@ -146,6 +148,26 @@ namespace RwTerraria.Npcs
             {
                 Reason = Failure.RoomIsTooSmall;
                 return CanSpawn = false;
+            }
+            if (!Roofed())
+            {
+                Reason = Failure.NoRoof;
+                return CanSpawn = false;
+            }
+            return true;
+        }
+
+        private static bool Roofed()
+        {
+            var top = new Dictionary<int, int>();
+            foreach (Vector2Int c in Cells)
+                if (c.x >= 0 && c.x < _g.Width && (!top.TryGetValue(c.x, out int y) || c.y < y)) top[c.x] = c.y;
+            foreach (KeyValuePair<int, int> kv in top)
+            {
+                bool covered = false;
+                for (int j = kv.Value; j >= 0 && !covered; j--)
+                    covered = j < _g.Height && _g.Solid(kv.Key, _g.Height - 1 - j);
+                if (!covered) return false;
             }
             return true;
         }
@@ -188,7 +210,7 @@ namespace RwTerraria.Npcs
         {
             _chair = Any(Chairs);
             _table = Any(Tables);
-            _torch = Any(Torches);
+            _torch = Any(Torches) || AnyBuildingLight();
             _door = Any(Doors);
             return CanSpawn = _chair && _table && _torch && _door;
         }
@@ -210,7 +232,6 @@ namespace RwTerraria.Npcs
             return false;
         }
 
-        /// <summary>地面格（两侧实心、上方 3 格空）基础 50，周围家具 +5、方块 -5、门 -20、箱子 -30、正上方有物 -15；取最高分为家。</summary>
         internal static void ScoreRoom(string ignore, List<Occupant> occupants)
         {
             _occupied = _standing = false;
@@ -269,12 +290,16 @@ namespace RwTerraria.Npcs
             return false;
         }
 
-        /// <summary>合格时 (BestX, BestY) 为家；said 为 null 时不出提示。</summary>
         internal static bool Check(FineGrid g, int x, int y, string ignore, List<Occupant> occupants, List<string> said)
         {
             Use(g);
             if (!StartRoomCheck(x, y))
             {
+                if (Reason == Failure.NoRoof || Reason == Failure.Protected)
+                {
+                    said?.Add(Lang.Get(Reason == Failure.NoRoof ? "msg.housing.noRoof" : "msg.housing.protected"));
+                    return false;
+                }
                 string key = "LegacyInterface.40";
                 switch (Reason)
                 {
@@ -309,7 +334,6 @@ namespace RwTerraria.Npcs
             return true;
         }
 
-        /// <summary>从家的上一格查起，不行再试周围；房间仍合格且家未被占时为 true，(BestX, BestY) 可能挪动。</summary>
         internal static bool StillHome(FineGrid g, int homeX, int homeY, string who, List<Occupant> occupants)
         {
             Use(g);
@@ -326,7 +350,6 @@ namespace RwTerraria.Npcs
             return true;
         }
 
-        /// <summary>刚检查过的房间里，家所在地面向两侧延伸、上方两格在房间内且无阻挡的范围（泰拉格）。</summary>
         internal static void WalkSpan(int homeX, int homeY, out int left, out int right)
         {
             left = right = homeX;
@@ -347,8 +370,8 @@ namespace RwTerraria.Npcs
             while (right + 1 < homeX + MaxRoomSize && Walkable(right + 1)) right++;
         }
 
-        /// <summary>房间里所有合格房屋的家（不计入住者）：从每把椅子上方起查，按家去重。</summary>
-        internal static List<Vector2Int> Scan(FineGrid g)
+        /// <summary>有人住的房子记成住户的家位置：房子改动后最佳落脚点会挪，按坐标比对认不出已被占。</summary>
+        internal static List<Vector2Int> Scan(FineGrid g, List<Occupant> occupants)
         {
             var homes = new List<Vector2Int>();
             if (!FurnitureGrid.TryGet(g, out FurnitureGrid f)) return homes;
@@ -359,6 +382,8 @@ namespace RwTerraria.Npcs
             {
                 if (!Check(g, s.x, s.y, null, null, null)) continue;
                 var home = new Vector2Int(BestX, BestY);
+                foreach (Occupant o in occupants)
+                    if (InRoom(o.X, o.Y) && InRoom(o.X, o.Y - 1)) home = new Vector2Int(o.X, o.Y);
                 if (!homes.Contains(home)) homes.Add(home);
             }
             return homes;

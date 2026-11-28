@@ -8,12 +8,13 @@ namespace RwTerraria.Core
         internal static void Enable()
         {
             TerraSettings.Load(TerraSettings.DefaultPath);
+            GameTable.Enable();
             On.RainWorld.Update += (orig, self) =>
             {
                 TerraInput.Poll();
                 orig(self);
             };
-            // Futile 的渲染层键 = 面片类型×10^7 + 图集序号×10^4 + 着色器；图集序号只增不减，满 1000 后不同图集/面片类型的层互相串用（贴图错乱、四边形画成三角）。放大面片类型位，序号到 10 万前不撞。
+            // 渲染层键里图集序号满 1000 会串层，所以放大面片类型位。
             IL.FRenderer.GetFacetRenderLayer += WidenBatchIndex;
             IL.FFacetRenderLayer.ctor += WidenBatchIndex;
         }
@@ -27,7 +28,8 @@ namespace RwTerraria.Core
 
         internal static void EnableGameplay()
         {
-            // 输入只随游戏 tick 采样一次，玩家暂不更新或重复更新都不会吞掉界面按键。
+            TerraScale.Enable();
+            JitWarmup.Start();
             On.RainWorldGame.Update += (orig, game) =>
             {
                 TerraInput.BeginTick();

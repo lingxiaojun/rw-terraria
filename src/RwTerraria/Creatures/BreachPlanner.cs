@@ -4,9 +4,7 @@ using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 破墙规划：从目标格反向在四邻格子图上做 Dijkstra，原生实心不通，放置方块所在格可通但加破坏代价。
-    // Find（目标原版不可达）求能凿通的最省路线；Shortcut（目标原版可达）求比原版绕路更省的凿墙近路。
-    // 严格模式（中型）按模板的可通行性走，宽松模式（大型）凡非原生实心皆可过。
+    // 破墙规划：从目标格反向在格子图上做 Dijkstra，原生实心不通，放置方块可通但加破坏代价。
     internal static class BreachPlanner
     {
         internal sealed class Plan
@@ -26,7 +24,6 @@ namespace RwTerraria.Creatures
         private static int[] _hv = new int[64];
         private static int _hn;
 
-        /// <summary>目标原版不可达时从 goal 反向规划；没有可凿通的路线返回 null。breakCost 为每凿一格的代价；strict 为严格模式，reach 为宽松模式下站位离缺口的最远格数。</summary>
         internal static Plan Find(Creature c, PathFinder pf, IntVector2 goal, float breakCost, bool strict, int reach)
         {
             Room room = c.room;
@@ -55,7 +52,6 @@ namespace RwTerraria.Creatures
             return stand < 0 ? null : Make(room, stand, breach, goal, best);
         }
 
-        /// <summary>目标原版可达时，求目标到生物、凿放置格的最省路线（严格模式）；不经过放置格或代价不低于 limit 返回 null。</summary>
         internal static Plan Shortcut(Creature c, PathFinder pf, IntVector2 goal, float breakCost, float limit)
         {
             Room room = c.room;
@@ -91,7 +87,6 @@ namespace RwTerraria.Creatures
             return null;
         }
 
-        // 进入 (x, y) 的代价；不通为 -1
         private static float Step(Room room, FineGrid g, CreatureTemplate t, int x, int y, float breakCost, bool strict)
         {
             if (g.PlacedTile(x, y))

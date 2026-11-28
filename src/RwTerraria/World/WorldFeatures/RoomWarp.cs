@@ -7,7 +7,7 @@ namespace RwTerraria.WorldSys
     // 同区域换房：先实体化目标房间，就绪后再搬玩家并切相机到最近一屏。
     internal static class RoomWarp
     {
-        private const int Timeout = 400;
+        private const int TimeoutTicks = 15 * 40;
 
         private static Player _player;
         private static string _room;
@@ -16,7 +16,6 @@ namespace RwTerraria.WorldSys
         private static int _ticks;
         private static Room _source, _destination;
         private static float _started;
-        private static bool _frozen;
         private static int _startFrame;
         internal static string LastError { get; private set; }
         internal static string PhaseName => _destination == null ? "roomLoading" : "cameraLoading";
@@ -35,7 +34,7 @@ namespace RwTerraria.WorldSys
         {
             if (p?.room == null || p.dead || p.inShortcut) return "unavailable";
             OverWorld ow = p.room.game.overWorld;
-            if (Busy || RegionWarp.Busy || ow.worldLoader != null || ow.reportBackToGate != null || Progression.Gates.Cycling(p.room)) return "busy";
+            if (Busy || RegionWarp.Busy || ow.worldLoader != null || ow.reportBackToGate != null) return "busy";
             AbstractRoom a = p.room.world.GetAbstractRoom(room);
             if (a == null || a.offScreenDen || p.room.world.DisabledMapRooms.Contains(room)) return "missing";
             _player = p;
@@ -44,7 +43,7 @@ namespace RwTerraria.WorldSys
             _done = done;
             _ticks = 0;
             LastResult = null; LastError = null; _destination = null; _source = p.room;
-            _started = Time.realtimeSinceStartup; _frozen = TerraInput.Frozen; TerraInput.Frozen = true;
+            _started = Time.realtimeSinceStartup;
             _startFrame = Time.frameCount;
             return null;
         }
@@ -59,20 +58,21 @@ namespace RwTerraria.WorldSys
         private static void Update(Player p)
         {
             if (Time.frameCount == _startFrame) return;
+            _ticks++;
             if (_destination != null)
             {
                 RoomCamera camera = _destination.game.cameras[0];
                 if (camera.room == _destination && camera.loadingRoom == null) Finish(true, _room);
-                else if (Time.realtimeSinceStartup - _started > 15f) Finish(false, "cameraTimeout");
+                else if (_ticks > TimeoutTicks) Finish(false, "cameraTimeout");
                 return;
             }
             AbstractRoom a = p.room?.world?.GetAbstractRoom(_room);
             if (a == null || a.offScreenDen) { Finish(false, "missing"); return; }
             if (p.dead || p.room != _source) { Finish(false, "unavailable"); return; }
-            if (++_ticks > Timeout || Time.realtimeSinceStartup - _started > 15f) { Log.Info("room warp wait: " + State(p, a)); Finish(false, "roomTimeout"); return; }
+            if (_ticks > TimeoutTicks) { Log.Info("room warp wait: " + State(p, a)); Finish(false, "roomTimeout"); return; }
             if (a.realizedRoom == null) { p.room.world.ActivateRoom(a); return; }
             Room dest = a.realizedRoom;
-            if (!dest.ReadyForPlayer || !dest.shortCutsReady) return;
+            if (!dest.ReadyForPlayer || !dest.shortCutsReady || !dest.readyForAI || !Bosses.BossDirector.Settled(dest)) return;
             Vector2? pos = _where(dest);
             if (!pos.HasValue) { Finish(false, "noSpot"); return; }
             Move(p, dest, pos.Value);
@@ -89,11 +89,9 @@ namespace RwTerraria.WorldSys
         private static void Finish(bool ok, string what)
         {
             Log.Info($"room warp {(ok ? "done" : "failed")}: {what}");
-            AutoTest.Runner.Trace($"room warp {(ok ? "done" : "failed")}: {what}");
             LastResult = ok;
             LastError = ok ? null : what;
             Log.Info($"room warp elapsed {Time.realtimeSinceStartup - _started:0.000}s ({_ticks} ticks)");
-            TerraInput.Frozen = _frozen;
             _player = null;
             _where = null;
             _source = _destination = null;
@@ -133,8 +131,7 @@ namespace RwTerraria.WorldSys
             cam.MoveCamera(dest, index);
         }
 
-        // Warp only the player. Grasp/stick links to creatures in another region otherwise recurse
-        // through AbstractPhysicalObject.Move using that creature's old world and room indices.
+        // 只搬玩家：抓着别区生物时 AbstractPhysicalObject.Move 会按它旧的世界与房间号递归。
         internal static void Detach(Player p)
         {
             for (int i = 0; i < p.grasps.Length; i++)

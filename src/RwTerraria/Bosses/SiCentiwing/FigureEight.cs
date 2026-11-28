@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.SiCentiwing
 {
-    // 8 字放电的路径：伯努利双纽线（中心 c、半宽 a 房间 px），交叉点在中心，参数 u ≡ π/2 (mod π) 处；
-    // 头沿路径追前方 60px 的点。另有选位（8 字放得下且能打到玩家）、离场点和电弧被地形挡住的位置。
+    // 8 字放电的路径与选位：伯努利双纽线（中心 c、半宽 a 房间 px），交叉点在 u ≡ π/2 (mod π)。
     internal static class FigureEight
     {
         private const float Step = 2f * Mathf.PI / 2000f;
@@ -15,7 +14,6 @@ namespace RwTerraria.Bosses.SiCentiwing
             return c + new Vector2(a * Mathf.Cos(u) / d, a * Mathf.Sin(u) * Mathf.Cos(u) / d);
         }
 
-        /// <summary>只往前在一小段里找离 pos 最近的参数，免得在交叉点跳到另一支。</summary>
         internal static float Nearest(Vector2 c, float a, Vector2 pos, float u0)
         {
             float best = u0, bd = float.MaxValue;
@@ -40,7 +38,6 @@ namespace RwTerraria.Bosses.SiCentiwing
             return prev;
         }
 
-        /// <summary>中心离玩家 min~max px、看得见玩家且电弧打得到，路径离地形都 ≥ 3 格、离玩家 ≥ 5 格；取路径离地形最远的，没有为 null。</summary>
         internal static Vector2? FindCenter(Room room, Vector2 me, float a, float min, float max)
         {
             Vector2? best = null;
@@ -50,14 +47,14 @@ namespace RwTerraria.Bosses.SiCentiwing
                 {
                     var c = new Vector2(x, y);
                     float d = Vector2.Distance(c, me);
-                    if (d < min || d > max || !room.VisualContact(c, me) || Vector2.Distance(Blocked(room, c, me), c) < d) continue;
-                    int clear = int.MaxValue;
-                    for (int i = 0; i < 48 && clear >= 3; i++)
+                    if (d < min || d > max) continue;
+                    int clear = int.MaxValue, beat = Mathf.Max(bestClear, 2);
+                    for (int i = 0; i < 48 && clear > beat; i++)
                     {
                         Vector2 q = Point(c, a, i * Mathf.PI / 24f);
                         clear = Vector2.Distance(q, me) < 100f ? 0 : Mathf.Min(clear, Clearance(room, q));
                     }
-                    if (clear >= 3 && clear > bestClear) { bestClear = clear; best = c; }
+                    if (clear > beat && room.VisualContact(c, me) && Vector2.Distance(Blocked(room, c, me), c) >= d) { bestClear = clear; best = c; }
                 }
             return best;
         }

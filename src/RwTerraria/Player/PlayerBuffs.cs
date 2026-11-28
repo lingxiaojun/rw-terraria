@@ -1,17 +1,14 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using RwTerraria.VanillaDataSys;
 
 namespace RwTerraria.PlayerSys
 {
-    /// <summary>
-    /// 泰拉增益栏，时间按泰拉帧计。添加规则：免疫的不加；同类按 addCap 累加或取较长；
-    /// 栏满时顶掉第一个非减益；吃饱类互斥，宠物、近战附魔同类只留一个；专家以上部分减益时间按难度延长。
-    /// </summary>
+    /// <summary>泰拉增益栏，时间按泰拉帧计。</summary>
     internal sealed class PlayerBuffs
     {
         internal const int MaxBuffs = 44, WellFedBuff = 26, PotionSickness = 21, ManaSickness = 94;
+        private const int LeafCrystal = 60, SoulDrain = 151;
 
         internal sealed class Buff
         {
@@ -19,7 +16,7 @@ namespace RwTerraria.PlayerSys
             internal float Time;
         }
 
-        private static readonly ConditionalWeakTable<Player, PlayerBuffs> Table = new ConditionalWeakTable<Player, PlayerBuffs>();
+        private static readonly GameTable<Player, PlayerBuffs> Table = new GameTable<Player, PlayerBuffs>();
 
         internal static PlayerBuffs For(Player p) => Table.GetValue(p, x => new PlayerBuffs(x));
 
@@ -50,7 +47,7 @@ namespace RwTerraria.PlayerSys
                 Active.RemoveAll(b => EquipData.Buff(b.Type)?.IsFedState ?? false);
             if (def != null && def.ExtendedByDifficulty)
             {
-                var d = Progression.WorldOptions.Of(_p.abstractCreature.world?.game).Difficulty;
+                var d = Progression.WorldOptions.Of(_p.abstractCreature.world?.game);
                 if (d != Progression.Difficulty.Classic) frames = (int)((d == Progression.Difficulty.Master ? 2.5f : 2f) * frames);
             }
             Buff have = Find(type);
@@ -78,21 +75,19 @@ namespace RwTerraria.PlayerSys
 
         internal bool TryRemove(int type)
         {
-            if (IsDebuff(type)) return false;
+            if (IsDebuff(type) || type == LeafCrystal || type == SoulDrain) return false;
             Remove(type);
             return true;
         }
 
-
         internal float WellFed => Find(WellFedBuff)?.Time ?? 0f;
         internal void AddWellFed(int frames) => Add(WellFedBuff, frames);
 
-        /// <summary>每个游戏 tick 一次，玩家在管道里也走。</summary>
         internal void Tick()
         {
             for (int i = Active.Count - 1; i >= 0; i--)
             {
-                if ((EquipData.Buff(Active[i].Type)?.TimeLeftDoesNotDecrease ?? false) || MountDef.ForBuff(Active[i].Type) != null) continue;
+                if (EquipData.Buff(Active[i].Type)?.TimeLeftDoesNotDecrease ?? false) continue;
                 Active[i].Time -= TerraScale.FramesPerTick;
                 if (Active[i].Time <= 0f) Active.RemoveAt(i);
             }
@@ -105,7 +100,7 @@ namespace RwTerraria.PlayerSys
         {
             foreach (Buff b in Active)
             {
-                if (!s.ApplyRuntimeBuff(b.Type)) s.Apply(EquipData.Buff(b.Type)?.Effects);
+                s.Apply(EquipData.Buff(b.Type)?.Effects);
                 if (b.Type == ManaSickness)
                     s.SetNum("manaSickReduction", EquipData.ConstantF("manaSickLessDmg", 0.25f) * (b.Time / EquipData.Constant("manaSickTime", 300)));
             }

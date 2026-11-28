@@ -4,9 +4,9 @@ namespace RwTerraria.Saves
     {
         internal static void Enable()
         {
-            TerraSession.Enable();
             CharacterStore.Enable();
             GameLauncher.Enable();
+            Suspend.Enable();
             On.SaveState.LoadGame += (orig, self, str, game) =>
             {
                 orig(self, str, game);

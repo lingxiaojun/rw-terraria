@@ -1,0 +1,9 @@
+{
+  "body": {"from": "Inspector"},
+  "bestiary": {"region": "SS"},
+  "lethality": "mid",
+  "knockbackResist": 0.0,
+  "drops": {
+    "items": []
+  }
+}

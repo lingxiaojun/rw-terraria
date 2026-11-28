@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RWCustom;
 using RwTerraria.Core;
 using RwTerraria.WorldSys;
@@ -7,18 +6,15 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 管道只能右键进入，之后的吸入、传送、换房全部走雨世界；雨世界“走进管口自动进入”在每个玩家 tick 末尾撤销。
-    // 每个可进的管口有交互区（管口格 + 站不进人的矮通道）：通道口在交互距离内且可见时，右键区内任一格即可进入；两头都是管口的通道算管道链。
+    // 进管：右键管口，或贴着管口往里走、往里掉就自动钻；之后全部交给雨世界。
     internal static class PipeInteract
     {
         private static int ReachX(Player p) => PlayerSys.PlayerStats.Of(p).TileRangeX;
         private static int ReachY(Player p) => PlayerSys.PlayerStats.Of(p).TileRangeY;
-        private const int MaxCorridor = 400;
 
         internal sealed class Zone
         {
-            internal IntVector2 Entrance, Mouth, Dir;
-            internal readonly List<IntVector2> Tiles = new List<IntVector2>();
+            internal IntVector2 Entrance, Dir;
         }
 
         private sealed class Cache
@@ -27,7 +23,7 @@ namespace RwTerraria.PlayerSys
             internal List<Zone> Zones;
         }
 
-        private static readonly ConditionalWeakTable<Room, Cache> Zones = new ConditionalWeakTable<Room, Cache>();
+        private static readonly GameTable<Room, Cache> Zones = new GameTable<Room, Cache>();
         private static readonly UI.RoomOutline Outline = new UI.RoomOutline();
 
         internal static void Enable()
@@ -40,20 +36,39 @@ namespace RwTerraria.PlayerSys
         {
             bool had = self.enteringShortCut.HasValue;
             orig(self, eu);
-            if (self.AI != null || self.room == null) return;
-            if (!had && self.enteringShortCut.HasValue) self.enteringShortCut = null;
+            if (self.isNPC || self.room == null) return;
+            if (!had && self.enteringShortCut.HasValue && TerraBody.Of(self)?.GuardHeld != true) self.enteringShortCut = null;
 
-            if (!TerraPlayers.IsLocal(self) || !TerraInput.Pressed(TerraAction.Interact) || TerraInput.UiCapturesMouse || UI.NpcUi.Hovered != null || PlayerStats.Of(self).CCed) return;
+            if (!TerraPlayers.IsLocal(self) || PlayerStats.Of(self).CCed || EchoPowers.Lingering(self)) return;
+            Zone pushed = Pushed(self);
+            if (pushed != null)
+            {
+                Enter(self, pushed.Entrance);
+                return;
+            }
+            if (!TerraInput.Pressed(TerraAction.Interact) || UI.NpcUi.Hovered != null) return;
+            bool throughHotbar = TerraInput.UiCapturesMouse && UI.TerraHud.OnlyHotbarHovered;
+            if (TerraInput.UiCapturesMouse && !throughHotbar) return;
             RoomCamera cam = self.room.game.cameras[0];
             if (cam.room != self.room) return;
-            if (RwPickup.TakesRightClick(self, TerraInput.MouseRoom(cam))) return;
+            if (!throughHotbar && (RwPickup.TakesRightClick(self, TerraInput.MouseRoom(cam)) || Riding.TakesRightClick(self, TerraInput.MouseRoom(cam)))) return;
             Zone z = FindUsable(self, TerraInput.MouseRoom(cam));
             if (z == null) return;
-            self.enteringShortCut = z.Entrance;
-            Log.Info($"interact: enter pipe {z.Entrance} via mouth {z.Mouth} in {self.room.abstractRoom.name}");
+            Enter(self, z.Entrance);
         }
 
-        // 过业力门时雨世界把同一个门房间换到新区域的抽象房间（连接随之改变），此时重建
+        internal static void Enter(Player self, IntVector2 entrance)
+        {
+            if (Riding.Of(self) != null)
+            {
+                Riding.EnterPipe(self, entrance);
+                return;
+            }
+            self.enteringShortCut = entrance;
+            Log.Info($"interact: enter pipe {entrance} in {self.room.abstractRoom.name}");
+        }
+
+        // 过业力门时雨世界会把门房间换成新区域的抽象房间，连接随之改变，要重建
         internal static List<Zone> For(Room room)
         {
             Cache c = Zones.GetValue(room, r => new Cache());
@@ -68,37 +83,13 @@ namespace RwTerraria.PlayerSys
         private static List<Zone> Build(Room room)
         {
             var list = new List<Zone>();
-            FineGrid grid = FineGrid.For(room);
             foreach (ShortcutData s in room.shortcuts)
             {
                 IntVector2 e = s.StartTile;
                 if (!Allowed(room, e)) continue;
-                var z = new Zone { Entrance = e, Dir = room.ShorcutEntranceHoleDirection(e) };
-                z.Mouth = Corridor(room, grid, e, z.Dir, z.Tiles);
-                list.Add(z);
+                list.Add(new Zone { Entrance = e, Dir = room.ShorcutEntranceHoleDirection(e) });
             }
             return list;
-        }
-
-        private static IntVector2 Corridor(Room room, FineGrid grid, IntVector2 e, IntVector2 dir, List<IntVector2> tiles)
-        {
-            IntVector2 mouth = e;
-            tiles?.Add(e);
-            if (dir.x == 0 && dir.y == 0) return mouth;
-            IntVector2 c = e + dir;
-            for (int n = 0; n < MaxCorridor && room.IsPositionInsideBoundries(c) && (TooLow(grid, c) || DoorTile(room, c)); n++)
-            {
-                tiles?.Add(c);
-                mouth = c;
-                c += dir;
-            }
-            return mouth;
-        }
-
-        private static bool DoorTile(Room room, IntVector2 t)
-        {
-            IntVector2[] tiles = room.shelterDoor?.closeTiles;
-            return tiles != null && System.Array.IndexOf(tiles, t) >= 0;
         }
 
         internal static bool Sealed(Room room, Zone z)
@@ -106,10 +97,7 @@ namespace RwTerraria.PlayerSys
             if (room.lockedShortcuts.Contains(z.Entrance)) return true;
             ShelterDoor d = room.shelterDoor;
             if (d == null || (d.closedFac <= 0f && !d.IsClosing)) return false;
-            if (room.shortcutData(z.Entrance).shortCutType == ShortcutData.Type.RoomExit) return true;
-            foreach (IntVector2 t in z.Tiles)
-                if (DoorTile(room, t)) return true;
-            return false;
+            return room.shortcutData(z.Entrance).shortCutType == ShortcutData.Type.RoomExit;
         }
 
         internal static IntVector2? ChainNext(Room room, IntVector2 entrance)
@@ -117,26 +105,11 @@ namespace RwTerraria.PlayerSys
             if (room.GetTile(entrance).Terrain != Room.Tile.TerrainType.ShortcutEntrance) return null;
             IntVector2 dir = room.ShorcutEntranceHoleDirection(entrance);
             if (dir.x == 0 && dir.y == 0) return null;
-            IntVector2 next = Corridor(room, FineGrid.For(room), entrance, dir, null) + dir;
+            IntVector2 next = entrance + dir;
             if (!room.IsPositionInsideBoundries(next) || room.GetTile(next).Terrain != Room.Tile.TerrainType.ShortcutEntrance) return null;
             IntVector2 back = room.ShorcutEntranceHoleDirection(next);
             if (back.x != -dir.x || back.y != -dir.y) return null;
             return Allowed(room, next) ? next : (IntVector2?)null;
-        }
-
-        private static bool TooLow(FineGrid g, IntVector2 t)
-        {
-            int best = 0;
-            for (int sx = t.x * 2; sx <= t.x * 2 + 1; sx++)
-                for (int sy = t.y * 2; sy <= t.y * 2 + 1; sy++)
-                {
-                    if (g.OrigSolid(sx, sy)) continue;
-                    int lo = sy, hi = sy;
-                    while (!g.OrigSolid(sx, lo - 1) && sy - lo < 6) lo--;
-                    while (!g.OrigSolid(sx, hi + 1) && hi - sy < 6) hi++;
-                    best = Mathf.Max(best, hi - lo + 1);
-                }
-            return best > 0 && best * 10f < TerraScale.HitboxH;
         }
 
         internal static bool Allowed(Room room, IntVector2 t)
@@ -152,13 +125,9 @@ namespace RwTerraria.PlayerSys
         internal static List<IntVector2> ExitPath(Room room, IntVector2 entrance, int extra, out IntVector2 dir)
         {
             dir = room.ShorcutEntranceHoleDirection(entrance);
-            IntVector2 mouth = entrance;
-            foreach (Zone z in For(room))
-                if (z.Entrance == entrance) mouth = z.Mouth;
             var path = new List<IntVector2>();
             if (dir.x == 0 && dir.y == 0) { path.Add(entrance); return path; }
-            int n = Custom.ManhattanDistance(entrance, mouth) + extra;
-            for (int k = 0; k <= n; k++)
+            for (int k = 0; k <= extra; k++)
             {
                 IntVector2 c = entrance + new IntVector2(dir.x * k, dir.y * k);
                 if (!room.IsPositionInsideBoundries(c)) break;
@@ -170,26 +139,65 @@ namespace RwTerraria.PlayerSys
         internal static Zone ZoneAt(Room room, IntVector2 t)
         {
             foreach (Zone z in For(room))
-                if (z.Tiles.Contains(t)) return z;
+                if (z.Entrance == t) return z;
             return null;
         }
 
         private static Vector2 Center(Player p) => (p.bodyChunks[0].pos + p.bodyChunks[1].pos) * 0.5f;
 
-        internal static bool InReach(Player p, IntVector2 t)
+        private static Zone Pushed(Player p)
+        {
+            if (!CanEnter(p) || !TerraPlayerState.For(p).DrivenByTerraMovement) return null;
+            Vector2 lo, hi;
+            Riding.Ride r = Riding.Of(p);
+            if (r == null) Box(p, out lo, out hi);
+            else if (!r.Kind.Pipes || r.Pipe.HasValue) return null;
+            else ChunkBox(r.Steed, out lo, out hi);
+            foreach (Zone z in For(p.room))
+            {
+                Vector2 inward = -Custom.IntVector2ToVector2(z.Dir);
+                bool held = inward.x > 0f ? TerraInput.IsHeld(TerraAction.Right) : inward.x < 0f ? TerraInput.IsHeld(TerraAction.Left)
+                    : inward.y < 0f ? TerraInput.IsHeld(TerraAction.Down) : TerraInput.IsHeld(TerraAction.Up);
+                bool hooked = r == null && Projectiles.Grapples.LatchedOn(p, z.Entrance);
+                if (!held && !hooked) continue;
+                if (Sealed(p.room, z) || !(hooked ? LineClear(p, z) && (InReach(p, z.Entrance) || TerraBody.Of(p).GrappleStalled) : Touches(z, lo, hi))) continue;
+                return z;
+            }
+            return null;
+        }
+
+        private static bool Touches(Zone z, Vector2 lo, Vector2 hi)
+        {
+            const float pad = 2f;
+            IntVector2 t = z.Entrance;
+            return hi.x > t.x * 20f - pad && lo.x < t.x * 20f + 20f + pad && hi.y > t.y * 20f - pad && lo.y < t.y * 20f + 20f + pad;
+        }
+
+        private static void Box(Player p, out Vector2 lo, out Vector2 hi)
         {
             TerraPlayerState s = TerraPlayerState.For(p);
-            Vector2 lo, hi;
             if (s.DrivenByTerraMovement)
             {
                 lo = s.Feet - new Vector2(s.HitboxW / 2f, 0f);
                 hi = s.Feet + new Vector2(s.HitboxW / 2f, s.HitboxH);
             }
-            else
+            else ChunkBox(p, out lo, out hi);
+        }
+
+        private static void ChunkBox(Creature c, out Vector2 lo, out Vector2 hi)
+        {
+            lo = new Vector2(float.MaxValue, float.MaxValue);
+            hi = new Vector2(float.MinValue, float.MinValue);
+            foreach (BodyChunk ch in c.bodyChunks)
             {
-                lo = Vector2.Min(p.bodyChunks[0].pos, p.bodyChunks[1].pos) - new Vector2(p.bodyChunks[1].rad, p.bodyChunks[1].rad);
-                hi = Vector2.Max(p.bodyChunks[0].pos, p.bodyChunks[1].pos) + new Vector2(p.bodyChunks[0].rad, p.bodyChunks[0].rad);
+                lo = Vector2.Min(lo, ch.pos - new Vector2(ch.rad, ch.rad));
+                hi = Vector2.Max(hi, ch.pos + new Vector2(ch.rad, ch.rad));
             }
+        }
+
+        internal static bool InReach(Player p, IntVector2 t)
+        {
+            Box(p, out Vector2 lo, out Vector2 hi);
             int lx = Mathf.FloorToInt(lo.x / 10f) - ReachX(p), hx = Mathf.CeilToInt(hi.x / 10f) - 1 + ReachX(p);
             int ly = Mathf.FloorToInt(lo.y / 10f) - ReachY(p), hy = Mathf.CeilToInt(hi.y / 10f) - 1 + ReachY(p);
             return t.x * 2 + 1 >= lx && t.x * 2 <= hx && t.y * 2 + 1 >= ly && t.y * 2 <= hy;
@@ -197,7 +205,7 @@ namespace RwTerraria.PlayerSys
 
         internal static bool LineClear(Player p, Zone z)
         {
-            Vector2 face = p.room.MiddleOfTile(z.Mouth) + Custom.IntVector2ToVector2(z.Dir) * 11f;
+            Vector2 face = p.room.MiddleOfTile(z.Entrance) + Custom.IntVector2ToVector2(z.Dir) * 11f;
             Vector2 along = new Vector2(z.Dir.y, z.Dir.x) * 6f;
             TerraPlayerState s = TerraPlayerState.For(p);
             Vector2 head = s.BodyFeet + new Vector2(0f, s.BodyH - 3f);
@@ -222,11 +230,14 @@ namespace RwTerraria.PlayerSys
             return true;
         }
 
+        private static bool CanEnter(Player p) =>
+            !p.dead && p.stun <= 0 && p.shortcutDelay < 1 && !p.enteringShortCut.HasValue && !p.inShortcut && p.grabbedBy.Count == 0;
+
         internal static Zone FindUsable(Player p, Vector2 mouseRoom)
         {
-            if (p.dead || p.stun > 0 || p.shortcutDelay >= 1 || p.enteringShortCut.HasValue || p.inShortcut || p.grabbedBy.Count > 0) return null;
+            if (!CanEnter(p)) return null;
             Zone z = ZoneAt(p.room, p.room.GetTilePosition(mouseRoom));
-            if (z == null || Sealed(p.room, z) || !InReach(p, z.Mouth) || !LineClear(p, z)) return null;
+            if (z == null || Sealed(p.room, z) || !InReach(p, z.Entrance) || !LineClear(p, z)) return null;
             return z;
         }
 
@@ -235,15 +246,14 @@ namespace RwTerraria.PlayerSys
             orig(self, timeStacker, timeSpeed);
             if (self.cameraNumber != 0 || self.room == null) return;
             Player p = TerraPlayers.Local(self.room);
-            Zone z = p != null ? FindUsable(p, TerraInput.MouseRoom(self, timeStacker)) : null;
-            Rect? box = null;
-            if (z != null)
-            {
-                Vector2 a = self.room.MiddleOfTile(z.Entrance), b = self.room.MiddleOfTile(z.Mouth);
-                Vector2 lo = Vector2.Min(a, b) - new Vector2(10f, 10f), hi = Vector2.Max(a, b) + new Vector2(10f, 10f);
-                box = Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y);
-            }
-            Outline.Draw(self, box, timeStacker);
+            Zone z = p != null ? FindUsable(p, TerraInput.MouseRoom(self)) : null;
+            Outline.Draw(self, z != null ? Box(self.room, z) : (Rect?)null, timeStacker);
+        }
+
+        internal static Rect Box(Room room, Zone z)
+        {
+            Vector2 a = room.MiddleOfTile(z.Entrance);
+            return Rect.MinMaxRect(a.x - 10f, a.y - 10f, a.x + 10f, a.y + 10f);
         }
     }
 }

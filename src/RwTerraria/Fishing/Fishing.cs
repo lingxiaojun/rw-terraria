@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using RwTerraria.Items;
 using RwTerraria.PlayerSys;
@@ -42,7 +41,8 @@ namespace RwTerraria.Fishing
             c.BaitSlot = FindBait(inv);
             if (c.BaitSlot >= 0) { c.BaitPower = inv.Slots[c.BaitSlot].Def.Bait; c.BaitType = inv.Slots[c.BaitSlot].Type; }
             if (c.BaitPower == 0 || c.PolePower == 0) return c;
-            c.Final = (int)((c.BaitPower + c.PolePower + PlayerStats.Of(p).FishingSkill) * PowerMultiplier(p.room?.game));
+            int seated = TerraPlayerState.For(p).Pose == TerraPose.Sit ? 5 : 0;
+            c.Final = (int)((c.BaitPower + c.PolePower + PlayerStats.Of(p).FishingSkill + seated) * PowerMultiplier(p.room?.game));
             return c;
         }
 
@@ -72,7 +72,7 @@ namespace RwTerraria.Fishing
             return m;
         }
 
-        private static readonly ConditionalWeakTable<Room, int[]> WaterCache = new ConditionalWeakTable<Room, int[]>();
+        private static readonly GameTable<Room, int[]> WaterCache = new GameTable<Room, int[]>();
 
         internal static int WaterTiles(Room room)
         {
@@ -102,13 +102,13 @@ namespace RwTerraria.Fishing
             if (fc.Final == 0) return;
             int fl = fc.Final;
             FishArea area = FishingData.AreaOf(room);
-            if (area.NoFishing || Progression.Aftermath.Closed(room.game)) return;
+            if (area.NoFishing) return;
             int needed = (int)(WaterNeeded * (area.Height == 0 ? SkyAtmo : 1f));
             if (tiles < needed) fl = (int)(fl * (float)tiles / needed);
             fl = Math.Max(1, fl);
             bool junk = area.JunkOnly || (Rng.Next(50) > fl && Rng.Next(50) > fl && tiles < needed);
             var roll = Roll(fl);
-            HashSet<string> flags = Flags(p, area, tiles, junk, roll.crate);
+            HashSet<string> flags = AreaFlags(area, junk, roll.crate, tiles);
             if (Rng.Next(100) > (fl + 75) / 2) return;
             int item = Pick(flags, roll);
             Log.Info($"fishing: power {fl}, water {tiles}, height {area.Height}, zones [{string.Join(",", new List<string>(area.Zones).ToArray())}] -> {item}");
@@ -129,44 +129,21 @@ namespace RwTerraria.Fishing
                 rare = Rng.Next(Math.Max(4, 1050 / fl)) == 0,
                 veryRare = Rng.Next(Math.Max(5, 2250 / fl)) == 0,
                 legendary = Rng.Next(Math.Max(6, 4500 / fl)) == 0,
-                crate = Rng.Next(100) < 10,
+                crate = Rng.Next(100) < 20,
             };
         }
 
-        internal static HashSet<string> Flags(Player p, FishArea area, int tiles, bool junk, bool crate)
+        internal static HashSet<string> AreaFlags(FishArea area, bool junk, bool crate, int tiles)
         {
+            var f = new HashSet<string>();
             HashSet<string> z = area.Zones;
-            bool snowOverJungle = !(z.Contains("snow") && z.Contains("jungle")) || Rng.Next(2) != 0;
-            return AreaFlags(area, FishingData.Modes(Stages.Tier(p.room?.game)), junk, crate, tiles, snowOverJungle);
-        }
-
-        internal static HashSet<string> AreaFlags(FishArea area, string[] modes, bool junk, bool crate, int tiles, bool snowOverJungle)
-        {
-            var f = new HashSet<string> { "didNotUseCombatBook" };
-            HashSet<string> z = area.Zones;
-            foreach (string m in modes) f.Add(m);
             if (junk) f.Add("junk");
             if (crate) f.Add("crate");
-            bool corrupt = z.Contains("corruption");
-            bool jungle = z.Contains("jungle"), snow = z.Contains("snow"), dungeon = z.Contains("dungeon");
-            if (snow && jungle && !snowOverJungle) snow = false;
-            bool desert = z.Contains("desert") && !dungeon;
-            if (corrupt) f.Add("corruption");
-            if (jungle) f.Add("jungle");
-            if (snow) f.Add("snow");
-            if (desert) f.Add("desert");
-            if (dungeon) f.Add("dungeon");
-            if (z.Contains("beach") || z.Contains("ocean")) f.Add("beach");
-            if (z.Contains("glowshroom")) f.Add("glowingMushrooms");
-            if (z.Contains("desert")) f.Add("trueDesert");
-            if (z.Contains("snow")) f.Add("trueSnow");
+            if (z.Contains("jungle")) f.Add("jungle");
+            if (z.Contains("snow")) f.Add("snow");
             int h = area.Height;
             f.Add("height" + h);
-            if (h == 1 || h == 2) f.Add("height1And2");
             if (h > 1) f.Add("heightAbove1");
-            if (h >= 1) f.Add("heightAboveAnd1");
-            if (h < 2) f.Add("heightUnder2");
-            if (h > 2) f.Add("heightAbove2");
             if (z.Contains("ocean") && h <= 1 && tiles > BigWater) f.Add("ocean");
             if (tiles > BigWater) f.Add("water1000");
             return f;
@@ -222,7 +199,7 @@ namespace RwTerraria.Fishing
                 if (b.Ai[0] != 0f) continue;
                 b.Ai[0] = 1f;
                 if (Ai061Bobber.IsWet(b) && b.Velocity.y > -10f) b.Velocity.y = -10f;
-                if (b.Ai[1] < 0f && b.LocalAi[1] != 0f && ConsumeBait(p, b)) Pull(p, b);
+                if (b.Ai[1] < 0f && b.LocalAi[1] != 0f && ConsumeBait(p, b)) Pull(b);
             }
             return none;
         }
@@ -235,7 +212,7 @@ namespace RwTerraria.Fishing
             for (int i = 0; i < PlayerInventory.MainSlots && slot < 0; i++) if (inv.Slots[i] != null && inv.Slots[i].Type == type) slot = i;
             if (slot < 0) return false;
             ItemStack bait = inv.Slots[slot];
-            float d = Mathf.Max(1f, 1f + bait.Def.Bait / 6f) + (PlayerStats.Of(p).AccTackleBox ? 1f : 0f);
+            float d = Mathf.Max(1f, 1f + bait.Def.Bait / 6f);
             bool use = (float)Rng.NextDouble() * d < 1f;
             if (b.LocalAi[1] > 0f && (ItemDef.Get((int)b.LocalAi[1])?.Rare ?? 0) < 0) use = false;
             if (use && --bait.Stack <= 0) inv.Slots[slot] = null;
@@ -243,9 +220,9 @@ namespace RwTerraria.Fishing
             return true;
         }
 
-        private static void Pull(Player p, Proj b)
+        private static void Pull(Proj b)
         {
-            if (Rng.Next(7) == 0 && !PlayerStats.Of(p).AccFishingLine)
+            if (Rng.Next(7) == 0)
             {
                 b.Ai[0] = 2f;
                 Log.Info("fishing: line broke");

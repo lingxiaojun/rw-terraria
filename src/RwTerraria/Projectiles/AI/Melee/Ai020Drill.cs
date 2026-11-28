@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>钻头与链锯：贴在手上朝光标，按住期间续使用动画、转身。</summary>
     [AiStyle(20)]
     internal sealed class Ai020Drill : ProjAi
     {
@@ -40,9 +39,5 @@ namespace RwTerraria.Projectiles
                 dust.Velocity.y = -Random.Range(7, 13) * 0.15f;
             }
         }
-
-        internal override bool Anchored(Proj p) => true;
-
-        internal override bool AutoDirection => false;
     }
 }

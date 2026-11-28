@@ -1,0 +1,12 @@
+{
+  "body": { "from": "Salamander" },
+  "bestiary": {"region": "DS"},
+  "knockbackResist": 0.8,
+  "drops": {
+    "items": [
+      { "item": "rw:LizardScale" },
+      { "item": "rw:LizardGills", "chance": "1/8" },
+      { "item": "Bone", "chance": "1/2" }
+    ]
+  }
+}

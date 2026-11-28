@@ -11,6 +11,16 @@ namespace RwTerraria.AutoTest
     {
         internal static void Register()
         {
+
+
+
+            Steps.Register("gcProbe", a =>
+            {
+                Runner.Write(Developer.GcProbe.Snapshot());
+                if (a.Int("allocSeconds", 0) > 0) Developer.GcProbe.TraceAllocations(a.Int("allocSeconds", 0));
+                return () => true;
+            });
+
             Steps.Register("developer", a =>
             {
                 if (a.Bool("open")) DeveloperModule.Open();
@@ -21,12 +31,10 @@ namespace RwTerraria.AutoTest
                 if (a.Has("visible") && DeveloperModule.Visible != a.Bool("visible")) Runner.Fail("developer: visibility mismatch");
                 if (a.Has("invincible") && DeveloperModule.Invincible != a.Bool("invincible")) Runner.Fail("developer: invincibility mismatch");
                 if (a.Has("stage") && Stages.Tier(Runner.Game) != a.Int("stage", 0)) Runner.Fail("developer: effective stage mismatch");
-                if (a.Has("actualStage") && Stages.ActualTier(Runner.Game) != a.Int("actualStage", 0)) Runner.Fail("developer: actual stage mismatch");
                 if (a.Has("weather") && !string.Equals(WorldControl.Weather.ToString(), a.Str("weather", ""), StringComparison.OrdinalIgnoreCase)) Runner.Fail("developer: weather mismatch");
                 if (a.Has("cyclePaused") && WorldControl.Paused != a.Bool("cyclePaused")) Runner.Fail("developer: cycle pause mismatch");
                 if (a.Has("spawned") && DeveloperSpawns.Count != a.Int("spawned", 0)) Runner.Fail("developer: spawned count " + DeveloperSpawns.Count);
                 if (a.Has("life") && PlayerSys.PlayerHealth.For(Runner.Player).Life != a.Int("life", 0)) Runner.Fail("developer: life mismatch");
-                if (a.Has("food") && Runner.Player.playerState.foodInStomach != a.Int("food", 0)) Runner.Fail("developer: food mismatch");
                 if (a.Has("room") && Runner.Room.abstractRoom.name != a.Str("room", "")) Runner.Fail("developer: unexpected room " + Runner.Room.abstractRoom.name);
                 if (a.Has("inRegion") && Runner.Room.world.region?.name != a.Str("inRegion", "")) Runner.Fail("developer: unexpected region");
                 if (a.Has("submerged") && Runner.Room.PointSubmerged(Runner.Player.mainBodyChunk.pos) != a.Bool("submerged")) Runner.Fail("developer: submersion mismatch");
@@ -47,17 +55,19 @@ namespace RwTerraria.AutoTest
                     };
                 }
                 if (a.Bool("cancelTravel")) DeveloperTravel.Cancel();
-                if (a.Has("challenge"))
-                {
-                    MonsterCatalog.Entry entry = MonsterCatalog.Resolve(a.Str("challenge", ""));
-                    string error = entry == null ? "unknown monster" : DeveloperSpawns.Boss(Runner.Player, entry);
-                    if (error != null) Runner.Fail("developer challenge refused: " + error);
-                }
-                // 跨区域的目标地图异步读取，读完前请求会被拒为“检查中”：重试到读完
-                bool started = !a.Has("travel");
+                // 跨区域检查完前请求会被拒为“检查中”，所以重试。
+                bool started = !a.Has("travel") && !a.Has("challenge");
                 int waited = 0;
                 bool Start()
                 {
+                    if (a.Has("challenge"))
+                    {
+                        MonsterCatalog.Entry entry = MonsterCatalog.Resolve(a.Str("challenge", ""));
+                        string refused = entry == null ? "unknown monster" : DeveloperSpawns.Boss(Runner.Player, entry);
+                        if (refused != null && refused.StartsWith(Lang.Get("availability.checking").TrimEnd('…', '.')) && ++waited < 1200) return false;
+                        if (refused != null) Runner.Fail("developer challenge refused: " + refused);
+                        return started = true;
+                    }
                     string room = a.Str("travel", "");
                     string error = DeveloperTravel.Go(Runner.Player, a.Str("region", room.Split('_')[0]), room, a.Has("tile") ? a.Tile("tile") : (RWCustom.IntVector2?)null);
                     if (error == Lang.Get("availability.checking") && ++waited < 1200) return false;
@@ -85,7 +95,7 @@ namespace RwTerraria.AutoTest
                         foreach (AbstractCreature ac in Runner.Room.abstractRoom.creatures)
                             if (Creatures.Monsters.Is(ac, a.Str("worldCreature", "")) && ac.realizedCreature != null) { roomAt = ac.realizedCreature.mainBodyChunk.pos; break; }
                     RoomCamera cam = Runner.Game.cameras[0];
-                    Vector2 screen = Core.TerraScale.RoomToScreen(cam, roomAt, 1f);
+                    Vector2 screen = Core.TerraScale.RoomToScreen(cam, roomAt);
                     at = new Vector2(screen.x, UI.Ui.H - screen.y);
                 }
                 else
@@ -107,14 +117,11 @@ namespace RwTerraria.AutoTest
                 };
             });
 
-            // bestiaryRecord monster [contentDir]：录制该怪的图鉴动图（生成素材用，见 BestiaryRecorder）
-            Steps.Register("bestiaryRecord", a =>
+            Steps.Register("invulnerable", a =>
             {
-                MonsterCatalog.Entry entry = MonsterCatalog.Resolve(a.Str("monster", ""));
-                if (entry == null) { Runner.Fail("bestiaryRecord: unknown monster"); return () => true; }
-                BestiaryRecorder.SourceContent = a.Str("contentDir", null);
-                BestiaryRecorder.Start(entry);
-                return () => !BestiaryRecorder.Busy;
+                TerraSettings.DeveloperEnabled = true;
+                DeveloperModule.SetInvincible(!a.Bool("off"));
+                return () => true;
             });
         }
     }

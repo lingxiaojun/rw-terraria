@@ -3,10 +3,10 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 
-// 在空白玩家上执行泰拉装备、套装、增益代码，比对执行前后的字段，导出为操作表：
+// 在空白玩家上执行泰拉装备、套装、增益代码，比对前后字段导出为操作表：
 // [字段, "=", 值] 赋值、[字段, "+", 增量] 相加、[字段, "*", 倍数] 相乘、[数组字段, "[]" / "[]-", 下标] 置真 / 置假、["addBuff", 类型, 帧数]。
-// 加法与赋值的区分：把改动的字段先挪开一个偏移再执行一次，结果跟着挪动即为相加，按比例挪动为相乘，其余为 a·x + b。
-// 静态字段（tileRangeX 等）一并比对；依赖运行状态的效果（夜晚、血量上限、水中）由插件在运行时补算。
+// 区分相加与相乘：先把字段挪开一个偏移再执行，看结果怎么跟着变。
+// 依赖运行状态的效果（夜晚、血量上限、水中）由插件在运行时补算。
 static partial class Program
 {
     static Type _playerT;
@@ -125,7 +125,6 @@ static partial class Program
             else if (x0 != 0 && Math.Abs(y1 - y0 * (x1 / x0)) < tol) op = new object[] { f.Name, "*", Round(x1 / x0) };
             else
             {
-                // 先加后乘之类的组合：三点共线时拆成相乘再相加，否则（取大、随机等）为赋值
                 double k = (y1 - x1) / off, z1 = Convert.ToDouble(f.GetValue(r));
                 if (Math.Abs(z1 - (x1 + 2 * off * k)) < tol && Math.Abs(k) > 1e-6)
                 {

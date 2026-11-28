@@ -3,11 +3,11 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 菌体钩：每根触手是一条弹性质点链，人物是链末端的重质点。重力摆动、弹性拉伸回弹、绕墙角弯折受力都出自同一条链；落地时绳松弛、常规移动接手。
+    // 菌体钩：每根触手是一条弹性质点链，人物是链末端的重质点。
     internal sealed partial class TerraBody
     {
-        private const float RotMinLength = 40f, RotMaxSpeed = 24f, RotStiffness = 0.9f, RotPlayerInvMass = 0.25f;
-        private const float RotSwingAccel = 0.2f, RotAirDrag = 0.999f;
+        private const float RotMinLength = 40f, RotMaxSpeed = 16f, MaxRopePull = 8f, RotStiffness = 0.9f, RotPlayerInvMass = 0.25f;
+        private const float RotSwingAccel = 0.3f, RotAirDrag = 0.999f;
         private const int RotIterations = 16;
 
         private bool SwingAttached()
@@ -21,7 +21,7 @@ namespace RwTerraria.PlayerSys
 
         private Vector2 Mir(Vector2 a) { if (_mirrored) a.y = _t.HeightPx - a.y; return a; }
 
-        private void SwingMovement(in Controls c, float gravity)
+        private void SwingMovement(in Controls c, float gravity, float maxFall, int jumpHeight, float jumpSpeed)
         {
             RefreshJumps();
             RefreshFlight();
@@ -30,11 +30,14 @@ namespace RwTerraria.PlayerSys
             {
                 _releaseJump = false;
                 Grapples.ReleaseAll(_p);
+                _vel.y = Mathf.Min(_vel.y, -jumpSpeed);
+                _jump = jumpHeight;
                 return;
             }
             _vel.x += ((c.Right ? 1f : 0f) - (c.Left ? 1f : 0f)) * RotSwingAccel;
             _vel *= RotAirDrag;
             _vel.y += gravity;
+            if (_vel.y > maxFall) _vel.y = maxFall;
             _vel = Vector2.ClampMagnitude(_vel, RotMaxSpeed);
             _fallStart = TerraCollision.Cell(_pos.y);
             if (!_stats.CCed && !TerraPlayerState.For(_p).LockDirection && c.Left != c.Right) _dir = c.Right ? 1 : -1;
@@ -87,8 +90,7 @@ namespace RwTerraria.PlayerSys
             foreach (Proj p in host.All)
                 if (IsRot(p)) p.Rope.SetEnd(player);
             Vector2 corr = player - playerStart;
-            Vector2 work = new Vector2(corr.x, _mirrored ? -corr.y : corr.y);
-            _pos += TerraCollision.TileCollision(_t, _pos, work, W, H, false, false, out _, out _, out _);
+            MoveStepped(Vector2.ClampMagnitude(new Vector2(corr.x, _mirrored ? -corr.y : corr.y), MaxRopePull));
             _vel = Vector2.ClampMagnitude(_pos - _prevPos, RotMaxSpeed);
             _fallStart = TerraCollision.Cell(_pos.y);
         }

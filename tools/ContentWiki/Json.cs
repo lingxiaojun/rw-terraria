@@ -102,7 +102,6 @@ static class Json
         return b.ToString();
     }
 
-    /// <summary>紧凑输出；IDictionary 的键一律转字符串。</summary>
     internal static string Write(object v)
     {
         var b = new StringBuilder();

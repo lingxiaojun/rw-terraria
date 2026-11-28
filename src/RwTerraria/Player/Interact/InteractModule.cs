@@ -1,15 +1,18 @@
 namespace RwTerraria.PlayerSys
 {
-    // 交互：右键拾取雨世界实物、进管道口；避难所按雨世界规则自动关门，"没有输入"和"按住下"按泰拉输入判断。
+    // 玩家与雨世界实物、管道、避难所、床和坐骑的交互。
     internal static class InteractModule
     {
         internal static void Enable()
         {
             RwGrasps.Enable();
             RwPickup.Enable();
+            Items.CritterItems.Enable();
             HeldRwObject.Enable();
             PipeInteract.Enable();
             ShelterAuto.Enable();
+            BedSleep.Enable();
+            Riding.Enable();
         }
     }
 }

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RWCustom;
 using RwTerraria.Core;
 using RwTerraria.Items;
@@ -16,13 +15,13 @@ namespace RwTerraria.WorldSys
         internal LifeCrystalView View;
     }
 
-    // 生命水晶：每区域按存档种子洗牌候选房间逐个放一颗，挖掉或脚下地面没了即掉出物品。
+    // 生命水晶：每区域按存档种子放一颗，挖掉或脚下地面没了即掉出物品。
     internal static class LifeCrystals
     {
         internal const int Item = 29, LifeStep = 20, LifeCap = 400, BaseLife = 100;
         private const string TakenFlag = "lifeCrystal:", VoidFlag = "lifeCrystalVoid:";
 
-        private static readonly ConditionalWeakTable<Room, LifeCrystal> InRoom = new ConditionalWeakTable<Room, LifeCrystal>();
+        private static readonly GameTable<Room, LifeCrystal> InRoom = new GameTable<Room, LifeCrystal>();
 
         internal static List<string> Rooms(World world)
         {
@@ -66,10 +65,19 @@ namespace RwTerraria.WorldSys
             InRoom.Remove(room);
             c.View?.Destroy();
             FineGrid g = FineGrid.For(room);
-            WorldItem.Spawn(room, new Vector2((c.Sx + 1) * 16f, (g.Height - 1 - c.Sy) * 16f), Item, 1);
+            WorldItem.Spawn(room, new Vector2((c.Sx + 1) * TerraTiles.Tile, (g.Height - 1 - c.Sy) * TerraTiles.Tile), Item, 1);
             KillSounds(room, c.Sx, c.Sy);
             SaveFlags.Set(room.game, TakenFlag + c.Room);
-            AutoTest.Runner.Trace($"life crystal broken in {c.Room} -> drop {Item}");
+        }
+
+        internal static void TakenElsewhere(RainWorldGame game, string key)
+        {
+            if (!key.StartsWith(TakenFlag)) return;
+            Room room = game.world?.GetAbstractRoom(key.Substring(TakenFlag.Length))?.realizedRoom;
+            LifeCrystal c = In(room);
+            if (c == null) return;
+            InRoom.Remove(room);
+            c.View?.Destroy();
         }
 
         internal static void KillSounds(Room room, int sx, int sy)
@@ -77,7 +85,7 @@ namespace RwTerraria.WorldSys
             FineGrid g = FineGrid.For(room);
             for (int i = 0; i < 2; i++)
                 for (int j = 0; j < 2; j++)
-                    Audio.TerraSound.Play(Audio.TerraSoundID.Dig, room, TerraScale.ToRoom(new Vector2((sx + i) * 16f, (g.Height - 1 - (sy + j)) * 16f), g.Height * 10f));
+                    Audio.TerraSound.Play(Audio.TerraSoundID.Dig, room, TerraScale.ToRoom(new Vector2((sx + i) * TerraTiles.Tile, (g.Height - 1 - (sy + j)) * TerraTiles.Tile), g.Height * 10f));
         }
 
         internal static bool CanUse(Player p) => PlayerHealth.For(p).MaxLife < LifeCap;
@@ -87,8 +95,8 @@ namespace RwTerraria.WorldSys
             PlayerHealth h = PlayerHealth.For(p);
             h.MaxLife = Mathf.Min(LifeCap, h.MaxLife + LifeStep);
             h.Heal(LifeStep);
+            DamageNumber.OnPlayer(p, LifeStep.ToString(), DamageNumber.HealLife);
             Saves.CharacterStore.Current.MaxLife = h.MaxLife;
-            AutoTest.Runner.Trace($"life crystal used: max life {h.MaxLife}, life {h.Life}");
         }
 
         internal static void Tick(Player p)

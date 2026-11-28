@@ -4,11 +4,10 @@ using RwTerraria.Core;
 
 namespace RwTerraria.Saves
 {
-    // 存档的版本即写入它的 mod 版本（modinfo.json 的 version，形如 1.2.3）。没有版本的存档按 Baseline。
-    // 写盘记 Stamp：未发布的 next 段有 n 条时为“版本+n”，表示 next 的前 n 条已执行；next 只追加，发布时整段定名为新版本，前 n 条照样跳过。
+    // 存档版本即写入它的 mod 版本；未发布的 next 段执行了 n 条时记作“版本+n”；比 Oldest 旧的存档不再支持，没记版本的按 Oldest 算。
     internal static class SaveVersion
     {
-        internal const string Baseline = "0.0.1";
+        internal const string Oldest = "0.1.0";
         internal const string Next = "next";
 
         private static string _current;
@@ -21,7 +20,7 @@ namespace RwTerraria.Saves
                 string path = Path.Combine(Path.GetDirectoryName(ContentDb.Dir) ?? "", "modinfo.json");
                 try { _current = ContentDb.Str(Json.Deserialize(File.ReadAllText(path)) as System.Collections.Generic.Dictionary<string, object>, "version", null); }
                 catch (Exception e) { Log.Error($"modinfo.json: {e.Message}"); }
-                return _current = _current ?? Baseline;
+                return _current = _current ?? Oldest;
             }
         }
 
@@ -37,7 +36,7 @@ namespace RwTerraria.Saves
         internal static string Base(string v, out int applied)
         {
             applied = 0;
-            v = v ?? Baseline;
+            v = v ?? Oldest;
             int i = v.IndexOf('+');
             if (i < 0) return v;
             int.TryParse(v.Substring(i + 1), out applied);
@@ -59,6 +58,8 @@ namespace RwTerraria.Saves
         }
 
         internal static bool TooNew(string v) => v != null && Compare(v, Stamp) > 0;
+
+        internal static bool TooOld(string v) => Compare(v ?? Oldest, Oldest) < 0;
 
         internal static string Newer(string a, string b) => a == null ? b : b == null ? a : Compare(a, b) >= 0 ? a : b;
 

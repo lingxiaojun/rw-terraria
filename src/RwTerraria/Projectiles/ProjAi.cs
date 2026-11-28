@@ -46,11 +46,8 @@ namespace RwTerraria.Projectiles
             return _styles.TryGetValue(aiStyle, out ProjAi r) ? r : Fallback;
         }
 
-        internal static bool Implemented(int aiStyle)
-        {
-            For(aiStyle);
-            return _styles.ContainsKey(aiStyle);
-        }
+        /// <summary>离手后不靠主人：主人钻管期间原地停住，出来还在同一房间就接着飞；其余弹幕进管时收走。</summary>
+        internal virtual bool Independent => false;
 
         internal virtual void OnSpawn(Proj p) { }
 
@@ -58,16 +55,20 @@ namespace RwTerraria.Projectiles
 
         internal virtual void AfterMove(Proj p) { }
 
-        internal virtual bool AutoDirection => true;
 
         internal virtual bool OnTileCollide(Proj p, Vector2 lastVelocity) => true;
 
         internal virtual bool FallThrough(Proj p) => true;
 
-        internal virtual void CollisionSize(Proj p, out int w, out int h)
+        internal void CollisionSize(Proj p, out int w, out int h)
         {
+            int t = p.Type, ai = p.Def.AiStyle;
             w = p.Width;
             h = p.Height;
+            if (ai == 29 || t == 28) { w -= 8; h -= 8; }
+            else if (t == 3) w = h = 6;
+            else if (t == 6 || t == 52 || Ai003Boomerang.IsPhaseblade(t)) w = h = 10;
+            else if (ai == 27) { w -= 12; h -= 12; }
         }
 
         internal virtual bool Anchored(Proj p) => false;
@@ -76,11 +77,15 @@ namespace RwTerraria.Projectiles
 
         internal virtual Rect DamageHitbox(Proj p) => p.Box;
 
+        internal virtual bool? AutoDirection => null;
+
         internal virtual bool? Colliding(Proj p, Creature c, Rect box) => null;
 
         internal virtual bool? CollidingPlayer(Proj p, Rect body) => null;
 
         internal virtual void ModifyHit(Proj p, Creature c, ref int damage, ref float knockBack, ref int hitDirection) { }
+
+        internal virtual bool ForceCrit(Proj p, Creature c) => false;
 
         internal virtual void OnHit(Proj p, Creature c) { }
 

@@ -1,0 +1,12 @@
+{
+  "body": {"from": "SpitLizard"},
+  "bestiary": {"region": "SU"},
+  "damageRatio": { "hit": 0.75 },
+  "knockbackResist": 0.7,
+  "drops": {
+    "items": [
+      { "item": "rw:LizardScale", "min": 1, "max": 2 },
+      { "item": "Bone", "chance": "1/2" }
+    ]
+  }
+}

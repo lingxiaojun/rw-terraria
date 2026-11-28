@@ -6,18 +6,16 @@ using UnityEngine;
 
 namespace RwTerraria.Combat
 {
-    /// <summary>生物身上的增益格。</summary>
     internal sealed class CreatureBuffs
     {
         internal const int MaxBuffs = 20;
 
-        internal const int Poisoned = 20, OnFire = 24, Bleeding = 30, Confused = 31, Slow = 32, CursedInferno = 39,
-            Frozen = 47, Venom = 70, Midas = 72, Slimed = 137, Webbed = 149, ShadowFlame = 153, OnFire3 = 323;
+        internal const int Poisoned = 20, OnFire = 24, Slow = 32, Frozen = 47, Webbed = 149;
 
         private readonly CreatureHealth _h;
         internal readonly int[] Type = new int[MaxBuffs], Time = new int[MaxBuffs];
 
-        internal bool Poison, Bleed, Fire, Fire2, Fire3, Venomed, Shadowflamed, Gold, Confuse, Slimy, Slowed, Freeze, Web;
+        internal bool Poison, Fire, Slowed, Web;
 
         private int _lifeRegen, _lifeRegenCount;
 
@@ -43,12 +41,6 @@ namespace RwTerraria.Combat
 
         internal bool Has(int type) => Find(type) >= 0;
 
-        internal int TimeLeft(int type)
-        {
-            int i = Find(type);
-            return i < 0 ? 0 : Time[i];
-        }
-
         internal bool Add(int type, int time)
         {
             if (type <= 0 || time <= 0 || _h.IsImmune(type)) return false;
@@ -73,12 +65,6 @@ namespace RwTerraria.Combat
             Type[slot] = type;
             Time[slot] = time;
             return true;
-        }
-
-        internal void Remove(int type)
-        {
-            for (int i = 0; i < MaxBuffs; i++)
-                if (Type[i] == type) { Delete(i); return; }
         }
 
         internal void Clear()
@@ -108,7 +94,7 @@ namespace RwTerraria.Combat
         internal void Frame()
         {
             ResetFlags();
-            SetFlags(true);
+            SetFlags();
             for (int i = 0; i < MaxBuffs; i++)
                 if (Type[i] > 0 && Time[i] <= 0) Delete(i);
             ApplyDots();
@@ -119,29 +105,20 @@ namespace RwTerraria.Combat
         private void ResetFlags()
         {
             _lifeRegen = 0;
-            Poison = Bleed = Fire = Fire2 = Fire3 = Venomed = Shadowflamed = Gold = Confuse = Slimy = Slowed = Freeze = Web = false;
+            Poison = Fire = Slowed = Web = false;
         }
 
-        internal void SetFlags(bool lowerTime)
+        private void SetFlags()
         {
             for (int i = 0; i < MaxBuffs; i++)
             {
                 if (Type[i] <= 0 || Time[i] <= 0) continue;
-                if (lowerTime) Time[i]--;
+                Time[i]--;
                 switch (Type[i])
                 {
                     case Poisoned: Poison = true; break;
-                    case Bleeding: Bleed = true; break;
-                    case Venom: Venomed = true; break;
                     case OnFire: Fire = true; break;
-                    case Midas: Gold = true; break;
-                    case Confused: Confuse = true; break;
-                    case CursedInferno: Fire2 = true; break;
-                    case Slimed: Slimy = true; break;
-                    case ShadowFlame: Shadowflamed = true; break;
-                    case OnFire3: Fire3 = true; break;
                     case Slow: Slowed = true; break;
-                    case Frozen: Freeze = true; break;
                     case Webbed: Web = true; break;
                 }
             }
@@ -159,12 +136,7 @@ namespace RwTerraria.Combat
             if (_h.DontTakeDamage || _h.Dead) return;
             int num = -1;
             if (Poison) Lose(12, ref num, 0);
-            if (Bleed) Lose(24, ref num, 4);
-            if (Fire) Lose(Slimy ? 16 : 8, ref num, 0);
-            if (Fire3) Lose(Slimy ? 60 : 30, ref num, 5);
-            if (Fire2) Lose(Slimy ? 96 : 48, ref num, 10);
-            if (Venomed) Lose(60, ref num, 15);
-            if (Shadowflamed) Lose(Slimy ? 60 : 30, ref num, 5);
+            if (Fire) Lose(8, ref num, 0);
             if (_lifeRegen <= -240 && num < 2) num = 2;
             _lifeRegenCount += _lifeRegen;
             while (_lifeRegenCount >= 120)
@@ -177,23 +149,27 @@ namespace RwTerraria.Combat
             {
                 _lifeRegenCount += 120 * chunk;
                 _h.HurtByDebuff(chunk);
+                if (_h.LastAttacker?.realizedCreature is Player p && PlayerSys.TerraPlayers.IsTerra(p) && _h.Owner != null) PlayerSys.PlayerSocial.Harm(p, _h.Owner, chunk);
             }
         }
 
+        private const float BossSlowShare = 1f / 3f;
+
         internal void Physics(Creature c)
         {
-            if (Freeze || Web)
+            if (Web)
             {
                 c.stun = Mathf.Max(c.stun, 2);
                 foreach (BodyChunk ch in c.bodyChunks)
                 {
-                    ch.vel.x *= Web ? 0.2f : 0.5f;
+                    ch.vel.x *= 0.2f;
                     if (ch.vel.y > 0f) ch.vel.y *= 0.5f;
                 }
             }
             else
             {
-                float k = Mathf.Min(Slowed ? 0.85f : 1f, Projectiles.Blowgun.Slow(c));
+                float k = Mathf.Min(Slowed ? 0.85f : 1f, Projectiles.PoisonNeedle.Slow(c));
+                if (_h.Boss) k = 1f - (1f - k) * BossSlowShare;
                 if (k < 1f)
                     foreach (BodyChunk ch in c.bodyChunks)
                     {
@@ -224,74 +200,27 @@ namespace RwTerraria.Combat
                 d.NoGravity = true;
                 d.FadeIn = 1.9f;
             }
-            if (Venomed && UnityEngine.Random.Range(0, 10) == 0)
-            {
-                TerraDust d = fx.NewDustDirect(pos, w, hh, 171, 0f, 0f, 100, default, 0.5f);
-                d.NoGravity = true;
-                d.FadeIn = 1.5f;
-            }
-            if (Bleed && UnityEngine.Random.Range(0, 2) == 0)
-            {
-                TerraDust d = fx.NewDustDirect(pos, w, hh, 5);
-                d.Velocity.y += 0.5f;
-                d.Velocity *= 0.35f;
-            }
-            if (Shadowflamed && UnityEngine.Random.Range(0, 5) < 4)
-            {
-                TerraDust d = fx.NewDustDirect(big, w + 4, hh + 4, 27, vel.x * 0.4f, vel.y * 0.4f, 180, default, 1.95f);
-                d.NoGravity = true;
-                d.Velocity *= 0.75f;
-                d.Velocity.x *= 0.75f;
-                d.Velocity.y -= 1f;
-                if (UnityEngine.Random.Range(0, 4) == 0) { d.NoGravity = false; d.Scale *= 0.5f; }
-            }
-            if (Fire) FireDust(fx, big, w, hh, vel, 6, 1.8f, light, 1f, 0.3f, 0.1f, room);
-            if (Fire3) FireDust(fx, big, w, hh, vel, 6, 1.8f, light, 1f, 0.3f, 0.1f, room);
-            if (Slimy && UnityEngine.Random.Range(0, 4) != 0 && UnityEngine.Random.Range(0, 2) == 0)
-                Drip(fx, big, w + 4, hh + 2, 4, 175, new Color32(0, 80, 255, 100), 1.4f, vel);
-            if (Fire2) FireDust(fx, big, w, hh, vel, 75, 1.8f, light, 1f, 0.3f, 0.1f, room);
+            if (Fire) FireDust(fx, big, w, hh, vel, light, room);
             if (Web && UnityEngine.Random.Range(0, 20) == 0) fx.NewDustDirect(pos, w, hh, 30, 0f, 0f, 0, default, 0.8f).Velocity *= 0.2f;
-            if (Freeze && UnityEngine.Random.Range(0, 6) == 0) fx.NewDustDirect(pos, w, hh, 67, 0f, 0f, 100, default, 0.8f).NoGravity = true;
         }
 
-        private static void FireDust(TileFeedback fx, Vector2 at, int w, int h, Vector2 vel, int type, float speed, Vector2 light, float r, float g, float b, Room room)
+        private static void FireDust(TileFeedback fx, Vector2 at, int w, int h, Vector2 vel, Vector2 light, Room room)
         {
             if (UnityEngine.Random.Range(0, 4) < 3)
             {
-                TerraDust d = fx.NewDustDirect(at, w + 4, h + 4, type, vel.x * 0.4f, vel.y * 0.4f, 100, default, 3.5f);
+                TerraDust d = fx.NewDustDirect(at, w + 4, h + 4, 6, vel.x * 0.4f, vel.y * 0.4f, 100, default, 3.5f);
                 d.NoGravity = true;
-                d.Velocity *= speed;
+                d.Velocity *= 1.8f;
                 d.Velocity.y -= 0.5f;
                 if (UnityEngine.Random.Range(0, 4) == 0) { d.NoGravity = false; d.Scale *= 0.5f; }
             }
-            TerraLights.Add(room, light, r, g, b);
-        }
-
-        private static void Drip(TileFeedback fx, Vector2 at, int w, int h, int type, int alpha, Color color, float scale, Vector2 vel)
-        {
-            TerraDust d = fx.NewDustDirect(at, w, h, type, 0f, 0f, alpha, color, scale);
-            FadeAlpha(d);
-            d.NoLight = true;
-            d.Velocity *= 0.2f;
-            d.Velocity.y += 0.2f;
-            d.Velocity += vel;
-        }
-
-        private static void FadeAlpha(TerraDust d)
-        {
-            if (UnityEngine.Random.Range(0, 2) == 0) d.Alpha += 25;
-            if (UnityEngine.Random.Range(0, 2) == 0) d.Alpha += 25;
+            TerraLights.Add(room, light, 1f, 0.3f, 0.1f);
         }
 
         internal bool Tint(out Color m)
         {
             float r = 1f, g = 1f, b = 1f;
             if (Poison) { r *= 0.65f; b *= 0.75f; }
-            if (Venomed) { g *= 0.45f; r *= 0.75f; }
-            if (Bleed) { g *= 0.85f; b *= 0.85f; }
-            if (Gold) { b *= 0.3f; r *= 0.85f; }
-            if (Slimy) { r *= 0.8f; g *= 0.8f; }
-            if (Freeze) { r *= 0.6f; g *= 0.85f; }
             m = new Color(r, g, b, 1f);
             return r < 1f || g < 1f || b < 1f;
         }

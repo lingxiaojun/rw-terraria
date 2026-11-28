@@ -1,0 +1,11 @@
+{
+  "body": { "from": "MirosBird" },
+  "bestiary": {"region": "SH"},
+  "lethality": "mid",
+  "knockbackResist": 0.3,
+  "drops": {
+    "items": [
+      { "item": "rw:SteelBeakBlade", "chance": "1", "min": 1, "max": 2, "expertMin": 2, "expertMax": 2 }
+    ]
+  }
+}

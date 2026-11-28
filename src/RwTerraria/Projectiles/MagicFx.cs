@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>法术类弹幕共用：HSL 取色、粉尘。</summary>
     internal static class MagicFx
     {
         internal static TileFeedback Fx(Proj p) => TileFeedback.For(p.Room);
@@ -27,14 +26,6 @@ namespace RwTerraria.Projectiles
             if (t < 0.5f) return q;
             if (t < 2f / 3f) return p + (q - p) * (2f / 3f - t) * 6f;
             return p;
-        }
-
-        internal static float Lerp01(float from, float to, float t) => Mathf.Clamp01((t - from) / (to - from));
-
-        internal static Vector2 Circular(float rx, float ry)
-        {
-            float a = Random.value * Mathf.PI * 2f, r = Mathf.Sqrt(Random.value);
-            return new Vector2(Mathf.Cos(a) * rx * r, Mathf.Sin(a) * ry * r);
         }
     }
 }

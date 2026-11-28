@@ -1,0 +1,265 @@
+{
+  "enabled": true,
+  "spill": {"zh": "你拿不下，我放在你脚边了。", "en": "You cannot carry it. I left it at your feet."},
+  "states": {
+    "fp": ["met", "fought", "won", "briefed", "deployed", "reported"],
+    "rot": ["asked", "modding", "active", "done"]
+  },
+  "npc": {
+    "lines": [
+      {"zh": "那东西不会等你。", "en": "That thing will not wait for you."},
+      {"zh": "我很忙。", "en": "I am busy."},
+      {"zh": "别碰那些珍珠。", "en": "Do not touch those pearls."}
+    ]
+  },
+  "branches": [
+    {
+      "id": "debrief",
+      "when": {"state": {"fp": "won"}},
+      "lines": [
+        {"say": {"zh": "……够了。", "en": "...Enough."}, "wait": 20, "linger": 30},
+        {"say": {"zh": "你比我预计的耐打。", "en": "You are more durable than I estimated."}, "linger": 20},
+        {"say": {"zh": "我的清除协议对你无效。我不喜欢解释不了的东西。", "en": "My purge protocol does not work on you. I dislike what I cannot explain."}, "linger": 30},
+        {"say": {"zh": "但我没有余力浪费。我的监视者都没了，结构在一点点坏掉。", "en": "But I have no margin to waste. My overseers are gone, and my structure is slowly falling apart."}, "linger": 30},
+        {"say": {"zh": "既然你还在，就做点有用的事。", "en": "Since you are still here, make yourself useful."}, "linger": 20},
+        {"do": [{"fx": "karma"}]},
+        {"wait": 60},
+        {"say": {"zh": "业力门拦不住你了。", "en": "The karma gates will not stop you now."}, "linger": 10},
+        {"say": {"zh": "给你一个监视者胚体。", "en": "Here is an overseer embryo."}, "linger": 20},
+        {"do": [{"give": "rw:OverseerSeed", "tally": "fp_seeds"}]},
+        {"say": {"zh": "从上面的门出去，沿外墙顶走到尽头，塞进最大的通风口。", "en": "Leave through the gate above, follow the top of the outer wall to its end, and push it into the largest vent."}, "linger": 20},
+        {"say": {"zh": "做完了我会知道。", "en": "I will know when it is done."}, "linger": 40}
+      ],
+      "then": [{"state": "fp", "to": "briefed", "milestone": true}]
+    },
+    {
+      "id": "seed_in_hand",
+      "when": {"state": {"fp": "briefed"}, "has": "rw:OverseerSeed", "notBoss": "moon_lord"},
+      "lines": [{"say": {"zh": "它还在你手上。去部署。", "en": "It is still in your hands. Deploy it."}, "wait": 10, "linger": 40}]
+    },
+    {
+      "id": "seed_away",
+      "when": {"state": {"fp": "briefed"}, "not": {"has": "rw:OverseerSeed"}, "owned": "rw:OverseerSeed", "notBoss": "moon_lord"},
+      "lines": [{"say": {"zh": "它不在你身上。我感觉得到它还在。拿回来。", "en": "It is not on you. I can sense it is still out there. Bring it back."}, "wait": 10, "linger": 40}]
+    },
+    {
+      "id": "seed_first",
+      "when": {"state": {"fp": "briefed"}, "counter": "fp_seeds", "max": 0, "notBoss": "moon_lord"},
+      "lines": [
+        {"say": {"zh": "给你一个监视者胚体。", "en": "Here is an overseer embryo."}, "wait": 10, "linger": 20},
+        {"do": [{"give": "rw:OverseerSeed", "tally": "fp_seeds"}]},
+        {"say": {"zh": "从上面的门出去，沿外墙顶走到尽头，塞进最大的通风口。", "en": "Leave through the gate above, follow the top of the outer wall to its end, and push it into the largest vent."}, "linger": 20},
+        {"say": {"zh": "做完了我会知道。", "en": "I will know when it is done."}, "linger": 40}
+      ]
+    },
+    {
+      "id": "seed_lost",
+      "when": {"state": {"fp": "briefed"}, "counter": "fp_seeds", "max": 1, "notBoss": "moon_lord"},
+      "lines": [
+        {"say": {"zh": "……弄丢了。", "en": "...You lost it."}, "wait": 10, "linger": 30},
+        {"say": {"zh": "再给你一个。别再有下次。", "en": "Here is another. Do not let it happen again."}, "linger": 40},
+        {"do": [{"give": "rw:OverseerSeed", "tally": "fp_seeds"}]}
+      ]
+    },
+    {
+      "id": "seed_lost_again",
+      "when": {"state": {"fp": "briefed"}, "notBoss": "moon_lord"},
+      "lines": [
+        {"say": {"zh": "……又丢了。", "en": "...Lost again."}, "wait": 10, "linger": 30},
+        {"say": {"zh": "又给你一个。", "en": "Here is another."}, "linger": 40},
+        {"do": [{"give": "rw:OverseerSeed", "tally": "fp_seeds"}]}
+      ]
+    },
+    {
+      "id": "report",
+      "via": "overseer",
+      "when": {"state": {"fp": "deployed"}, "notBoss": "moon_lord"},
+      "resume": {"zh": "……信号断了。听着。", "en": "...The signal dropped. Listen."},
+      "lines": [
+        {"say": {"zh": "……连上了。", "en": "...Connected."}, "para": true, "wait": 20, "linger": 30},
+        {"say": {"zh": "它们在扩散。比预计的快。", "en": "They are spreading. Faster than expected."}, "linger": 30},
+        {"scan": 240},
+        {"say": {"zh": "等等。", "en": "Wait."}, "para": true, "linger": 30},
+        {"say": {"zh": "有一块读数不对。", "en": "One of the readings is wrong."}, "linger": 30},
+        {"say": {"zh": "监视者看得到的地方里，那里是一片空白。", "en": "Among everything my overseers can see, that spot is blank."}, "linger": 40},
+        {"say": {"zh": "不管那是什么，它在往深处汇聚。", "en": "Whatever it is, it is gathering deeper down."}, "linger": 40},
+        {"say": {"zh": "……", "en": "..."}, "linger": 60},
+        {"say": {"zh": "反正你都要到处跑。", "en": "You run around everywhere anyway."}, "para": true, "linger": 30},
+        {"say": {"zh": "往西，穿过农场阵列，在大地裂开的地方下去，<LINE>一直到最深处，古人建神殿的地方。找到源头，处理掉。", "en": "Go west, through the Farm Arrays, and down where the earth splits open,<LINE>to the very bottom, where the ancients built their temple. Find the source and deal with it."}, "linger": 60},
+        {"say": {"zh": "它和你身上的读数同源。这本来就是你的事。", "en": "It shares an origin with the reading on you. This was always your business."}, "linger": 60}
+      ],
+      "then": [{"state": "fp", "to": "reported", "milestone": true}]
+    },
+    {
+      "id": "rot_call",
+      "via": "overseer",
+      "when": {"cyclesSince": {"fp.deployed": 1, "npc.steampunker": 2}, "npc": "steampunker", "not": {"reached": {"rot": "asked"}}},
+      "lines": [
+        {"say": {"zh": "那个新来的蒸汽朋克样子的家伙，她好像带着很特殊的喷洒装置。", "en": "The new arrival, the one dressed like a steampunk. She seems to carry an unusual spraying device."}, "wait": 20, "linger": 40},
+        {"say": {"zh": "买一台，带来给我。", "en": "Buy one. Bring it to me."}, "linger": 40}
+      ],
+      "then": [{"state": "rot", "to": "asked"}]
+    },
+    {
+      "id": "moon_lord_done",
+      "when": {"boss": "moon_lord", "notFlag": "fp_moon_lord_done"},
+      "lines": [
+        {"say": {"zh": "你做完了你该做的。", "en": "You have done what you had to do."}, "wait": 10, "linger": 40},
+        {"say": {"zh": "不要来烦我了。", "en": "Do not bother me again."}, "linger": 40, "when": {"not": {"reached": {"rot": "asked"}}}}
+      ],
+      "then": [
+        {"set": "fp_moon_lord_done"},
+        {"branch": "rot_modding", "when": {"state": {"rot": "modding"}}},
+        {"branch": "rot_progress", "when": {"state": {"rot": "active"}, "has": "rw:RotSprayer"}},
+        {"branch": "rot_refill", "when": {"state": {"rot": "active"}, "has": "rw:RotSprayer", "ownedUnder": [["rw:RotSolution", 200]]}},
+        {"branch": "rot_away", "when": {"state": {"rot": "active"}, "not": {"has": "rw:RotSprayer"}, "owned": "rw:RotSprayer"}},
+        {"branch": "rot_lost", "when": {"state": {"rot": "active"}, "not": {"owned": "rw:RotSprayer"}}},
+        {"branch": "rot_waiting", "when": {"state": {"rot": "asked"}}},
+        {"branch": "rot_handover", "when": {"state": {"rot": "asked"}, "has": "Clentaminator"}},
+        {"branch": "rot_cleared", "when": {"reached": {"rot": "asked"}, "not": {"state": {"rot": "done"}}, "rotLeft": 0}}
+      ]
+    },
+    {
+      "id": "rot_cleared",
+      "when": {"reached": {"rot": "asked"}, "not": {"state": {"rot": "done"}}, "rotLeft": 0},
+      "lines": [
+        {"say": {"zh": "都清掉了。", "en": "All of it is gone."}, "wait": 10, "linger": 30},
+        {"say": {"zh": "……谢谢。", "en": "...Thank you."}, "linger": 40},
+        {"say": {"zh": "这个算是个小谢礼，应该对你有用。", "en": "Consider this a small token of thanks. It should be of use to you."}, "linger": 40},
+        {"do": [{"give": "rw:AffinityReader"}, {"state": "rot", "to": "done"}]}
+      ]
+    },
+    {
+      "id": "rot_modding",
+      "when": {"state": {"rot": "modding"}},
+      "lines": [
+        {"say": {"zh": "装置还没改好。", "en": "The device is not ready yet."}, "wait": 10, "linger": 40, "when": {"not": {"cyclesSince": {"rot.modding": 1}}}},
+        {"say": {"zh": "拿去。我改过了。", "en": "Take it. I have modified it."}, "wait": 10, "linger": 30, "when": {"cyclesSince": {"rot.modding": 1}, "counter": "rot_sprayers", "max": 0}},
+        {"say": {"zh": "拿去。", "en": "Take it."}, "wait": 10, "linger": 30, "when": {"cyclesSince": {"rot.modding": 1}, "counter": "rot_sprayers", "min": 1}},
+        {"do": [{"give": "rw:RotSprayer", "tally": "rot_sprayers"}, {"give": "rw:RotSolution", "count": 1000}, {"state": "rot", "to": "active"}], "when": {"cyclesSince": {"rot.modding": 1}}},
+        {"say": {"zh": "它现在只对一种东西有用。", "en": "It is good for only one thing now."}, "linger": 30, "when": {"state": {"rot": "active"}, "counter": "rot_sprayers", "max": 1}},
+        {"say": {"zh": "我结构的下层被腐化占了一片。你见过那些蓝色的东西。", "en": "Rot has taken a section of my lower structure. You have seen the blue growths."}, "linger": 40, "when": {"state": {"rot": "active"}, "counter": "rot_sprayers", "max": 1}},
+        {"say": {"zh": "喷上去，它会死。我要看它怎么死。", "en": "Spray it and it dies. I want to watch how it dies."}, "linger": 40, "when": {"state": {"rot": "active"}, "counter": "rot_sprayers", "max": 1}}
+      ],
+      "then": [{"branch": "rot_progress", "when": {"state": {"rot": "active"}}}]
+    },
+    {
+      "id": "rot_refill",
+      "when": {"state": {"rot": "active"}, "has": "rw:RotSprayer", "ownedUnder": [["rw:RotSolution", 200]]},
+      "lines": [
+        {"say": {"zh": "溶液不多了，我给你补一些。", "en": "You are low on solution. I will give you more."}, "linger": 40},
+        {"do": [{"give": "rw:RotSolution", "count": 1000}]}
+      ],
+      "then": [{"branch": "rot_progress"}]
+    },
+    {
+      "id": "rot_progress",
+      "when": {"state": {"rot": "active"}, "has": "rw:RotSprayer"},
+      "lines": [
+        {"say": {"zh": "腐化还剩 {rotLeft} 处。", "en": "{rotLeft} patches of rot left."}, "wait": 10, "linger": 40}
+      ]
+    },
+    {
+      "id": "rot_away",
+      "when": {"state": {"rot": "active"}, "not": {"has": "rw:RotSprayer"}, "owned": "rw:RotSprayer"},
+      "lines": [{"say": {"zh": "装置不在你身上。拿回来。", "en": "The device is not on you. Bring it back."}, "wait": 10, "linger": 40}]
+    },
+    {
+      "id": "rot_lost",
+      "when": {"state": {"rot": "active"}, "not": {"owned": "rw:RotSprayer"}},
+      "lines": [
+        {"say": {"zh": "装置呢？", "en": "Where is the device?"}, "wait": 10, "linger": 30},
+        {"say": {"zh": "……再买一台带来。", "en": "...Buy another and bring it."}, "linger": 40}
+      ],
+      "then": [{"state": "rot", "to": "asked"}]
+    },
+    {
+      "id": "rot_handover",
+      "when": {"state": {"rot": "asked"}, "has": "Clentaminator"},
+      "lines": [
+        {"say": {"zh": "……给我。", "en": "...Give it to me."}, "wait": 10, "linger": 30},
+        {"do": [{"take": "Clentaminator"}, {"state": "rot", "to": "modding"}]},
+        {"say": {"zh": "下个周期再来。", "en": "Come back next cycle."}, "linger": 40}
+      ]
+    },
+    {
+      "id": "rot_waiting",
+      "when": {"state": {"rot": "asked"}},
+      "lines": [{"say": {"zh": "装置呢？", "en": "Where is the device?"}, "wait": 10, "linger": 40}]
+    },
+    {
+      "id": "rot_done_after_moon_lord",
+      "when": {"state": {"rot": "done"}, "boss": "moon_lord"},
+      "lines": [{"say": {"zh": "有什么事吗。", "en": "What is it."}, "wait": 10, "linger": 40}]
+    },
+    {
+      "id": "after_moon_lord",
+      "when": {"boss": "moon_lord"},
+      "lines": [{"say": {"zh": "事情已经结束了。你还来做什么？", "en": "It is over. Why are you still here?"}, "wait": 10, "linger": 40}]
+    },
+    {
+      "id": "after_trial",
+      "when": {"reached": {"fp": "won"}},
+      "lines": [{"say": {"zh": "我这里没有你要的东西。", "en": "There is nothing here for you."}, "wait": 10, "linger": 40}]
+    },
+    {
+      "id": "soul_first",
+      "manual": true,
+      "lines": [{"say": {"zh": "……有意思。", "en": "...Interesting."}, "wait": 10, "linger": 30}],
+      "then": [{"trigger": "fp_trial"}]
+    },
+    {
+      "id": "soul_again",
+      "manual": true,
+      "lines": [{"say": {"zh": "继续吧。", "en": "Continue."}, "wait": 10, "linger": 20}],
+      "then": [{"trigger": "fp_trial"}]
+    },
+    {
+      "id": "fight_resume",
+      "when": {"state": {"fp": "fought"}},
+      "lines": [{"say": {"zh": "……还不够？", "en": "...Not enough yet?"}, "wait": 10, "linger": 20}],
+      "then": [{"trigger": "fp_trial"}]
+    },
+    {
+      "id": "retry",
+      "when": {"state": {"fp": "met"}},
+      "lines": [{"say": {"zh": "又是你。你已经有过机会了。", "en": "You again. You have had your chance."}, "wait": 10, "linger": 30}],
+      "then": [{"branch": "fight_intro"}]
+    },
+    {
+      "id": "attacked",
+      "manual": true,
+      "lines": [
+        {"say": {"zh": "……你在攻击我？", "en": "...Are you attacking me?"}, "linger": 20},
+        {"say": {"zh": "我的耐心用完了。", "en": "My patience has run out."}, "linger": 30}
+      ],
+      "then": [{"branch": "fight_intro"}]
+    },
+    {
+      "id": "fight_intro",
+      "manual": true,
+      "lines": [
+        {"aim": {"zh": "……", "en": "..."}, "delay": 20, "after": 40},
+        {"say": {"zh": "你到底是什么东西。", "en": "What exactly are you?"}, "linger": 30},
+        {"say": {"zh": "那就用你听得懂的方式。", "en": "Then let us speak in a way you understand."}, "linger": 30}
+      ],
+      "then": [{"state": "fp", "to": "fought"}, {"trigger": "fp_trial"}]
+    },
+    {
+      "id": "first_meeting",
+      "lines": [
+        {"say": {"zh": "……", "en": "..."}, "wait": 30, "linger": 30},
+        {"image": "scan", "time": 330},
+        {"mark": 200},
+        {"say": {"zh": "……另一种架构。", "en": "...A different architecture."}, "linger": 30},
+        {"say": {"zh": "又是哪个同类随手丢下的东西。", "en": "Another thing some peer of mine carelessly dropped here."}, "linger": 30},
+        {"say": {"zh": "你身上有一道标记。像循环的标记，又不完全是。", "en": "You carry a mark. Like the mark of the cycle, but not quite."}, "linger": 40},
+        {"say": {"zh": "谁给你的？", "en": "Who gave it to you?"}, "linger": 30},
+        {"say": {"zh": "……", "en": "..."}, "linger": 80},
+        {"say": {"zh": "不知道。当然。", "en": "You do not know. Of course."}, "linger": 30},
+        {"say": {"zh": "我没有时间研究你。从竖井出去。", "en": "I have no time to study you. Leave through the shaft."}, "linger": 30}
+      ],
+      "then": [{"state": "fp", "to": "met"}, {"oracle": "throwOut"}]
+    }
+  ]
+}

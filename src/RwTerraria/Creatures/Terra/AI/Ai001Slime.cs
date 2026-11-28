@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 史莱姆：着地计时起跳，空中朝目标微调，卡住掉头；可配置死时分裂。
     [NpcAiStyle(1)]
     internal sealed class Ai001Slime : NpcAi
     {
@@ -23,7 +22,6 @@ namespace RwTerraria.Creatures
             float[] ai = n.AiState;
             var data = n.AiData;
             bool angry = Phenomena.Night(n.room) || n.Life != n.LifeMax || ContentDb.Bool(data, "angry");
-            float boost = ContentDb.Float(data, "timerBoost", 0f);
             int dust = ContentDb.Int(data, "dust", -1);
             if (dust >= 0)
                 TileFeedback.For(n.room).NewDustDirect(n.Position, n.Width, n.Height, dust, n.Velocity.x * 0.2f, n.Velocity.y * 0.2f, 100, default, 1.7f).NoGravity = true;
@@ -62,7 +60,7 @@ namespace RwTerraria.Creatures
                 n.Velocity.x *= 0.8f;
                 if (n.Velocity.x > -0.1f && n.Velocity.x < 0.1f) n.Velocity.x = 0f;
                 if (angry) ai[0] += 1f;
-                ai[0] += 1f + boost;
+                ai[0] += 1f;
                 int jump = 0;
                 if (ai[0] >= 0f) jump = 1;
                 if (ai[0] >= Cycle && ai[0] <= Cycle * 0.5f) jump = 2;

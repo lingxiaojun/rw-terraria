@@ -1,0 +1,9 @@
+{
+  "body": { "from": "EggBug" },
+  "bestiary": {"region": "SU"},
+  "lethality": "none",
+  "passive": true,
+  "drops": {
+    "items": []
+  }
+}

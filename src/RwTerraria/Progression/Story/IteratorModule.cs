@@ -9,7 +9,6 @@ namespace RwTerraria.Progression
         internal static void Shown(string text)
         {
             Log.Info($"iterator {Talking}/{Branch}: \"{text}\"");
-            AutoTest.Runner.Trace($"iterator {Talking}/{Branch}: \"{text}\"");
         }
 
         internal static void Began(string who, string branch)
@@ -33,6 +32,7 @@ namespace RwTerraria.Progression
             FpOverseers.Enable();
             MoonTalk.Enable();
             MoonNeurons.Enable();
+            EchoTalk.Enable();
             On.RainWorldGame.ShutDownProcess += (orig, self) =>
             {
                 Talking = Branch = null;

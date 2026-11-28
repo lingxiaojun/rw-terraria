@@ -6,10 +6,8 @@ using UnityEngine;
 
 namespace RwTerraria.Online
 {
-    // 化身的弹幕：本机把自己宿主里当前房间的弹幕状态发出去，远端在对方化身的宿主里摆成镜像弹幕。
     internal sealed class TerraProjData : OnlineEntity.EntityData
     {
-        // 一次同步的弹幕上限，超出的不发（大量同时存在的弹幕只影响别人眼里的画面）
         private const int Max = 64;
 
         private State _latest, _applied;

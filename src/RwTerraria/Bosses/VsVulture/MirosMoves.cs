@@ -26,16 +26,16 @@ namespace RwTerraria.Bosses.VsVulture
 
         internal MirosLaser(VultureHost host) : base(host, "laser") { }
 
-        internal override void Begin(Player p)
+        internal override void Begin(Creature p)
         {
             _left = Mathf.Max(1, Mathf.RoundToInt(Num("shots", 1f)));
             _fired = 0;
             _point = p != null ? Target(p) : H.Head.pos + HeadDir() * 300f;
             _aim = (_point - H.Head.pos).normalized;
-            Enter("laserTrack", Stage.Telegraph, Seconds("track", 1.6f));
+            Enter("laserTrack", Seconds("track", 1.6f));
         }
 
-        internal override void Tick(Player p)
+        internal override void Tick(Creature p)
         {
             switch (State)
             {
@@ -44,7 +44,7 @@ namespace RwTerraria.Bosses.VsVulture
                     Hold(true, false);
                     if (T < Len) return;
                     V.AirBrake(6);
-                    Enter("laserLock", Stage.Telegraph, Seconds("lock", 0.5f));
+                    Enter("laserLock", Seconds("lock", 0.5f));
                     return;
                 case "laserLock":
                     H.Dest = V.mainBodyChunk.pos;
@@ -53,11 +53,11 @@ namespace RwTerraria.Bosses.VsVulture
                     Fire(p);
                     if (--_left > 0)
                     {
-                        Enter("laserTrack", Stage.Active, Seconds("interval", 0.6f));
+                        Enter("laserTrack", Seconds("interval", 0.6f));
                         return;
                     }
                     Hold(false, false);
-                    Enter("laserRecover", Stage.Recovery, Seconds("recovery", 0.5f));
+                    Enter("laserRecover", Seconds("recovery", 0.5f));
                     return;
                 case "laserRecover":
                     if (T >= Len) End(Result.Done);
@@ -65,7 +65,7 @@ namespace RwTerraria.Bosses.VsVulture
             }
         }
 
-        // 激光线亮着（雨世界倒计时压在 100，不会走到 10 的自爆）、头指向瞄准方向
+        // 雨世界倒计时压在 100，不会走到 10 的自爆。
         private void Hold(bool on, bool flash)
         {
             V.laserCounter = on ? 100 : 0;
@@ -77,7 +77,6 @@ namespace RwTerraria.Bosses.VsVulture
             H.AfterBody = Orient;
         }
 
-        // 雨世界骨架跑完后：头绕脖子末端转到正对瞄准点（保持当前颈长），速度跟随末端；瞄准点在身体背后时给身体前后两节一点反向的横向速度让它转身
         private void Orient()
         {
             if (V?.room == null || V.laserCounter <= 0) return;
@@ -96,25 +95,24 @@ namespace RwTerraria.Bosses.VsVulture
             }
         }
 
-        private Vector2 AimPoint(Player p)
+        private Vector2 AimPoint(Creature p)
         {
             Vector2 c = Target(p);
             float lead = _left == 1 ? Num("lead", 0f) : 0f;
-            // TerraPlayerState.Vel 为雨世界 px/tick
-            if (lead > 0f) c += PlayerSys.TerraPlayerState.For(p).Vel * (lead * 40f);
+            if (lead > 0f) c += MoveBehavior.Vel(p) * (lead * 40f);
             return c;
         }
 
         private Vector2 HeadDir() => (H.Head.pos - V.neck.Tip.pos).normalized;
 
-        private void Fire(Player p)
+        private void Fire(Creature p)
         {
             Room room = V.room;
             Vector2 from = H.Head.pos, dir = HeadDir();
             bool wall = Ray(room, from, dir, out Vector2 end);
             _fired++;
             bool hit = p != null && Beam(p, from, end, Num("beamWidth", 14f) * 0.5f);
-            if (hit) H.HitPlayer(p, Key, MoveBehavior.Center(p).x >= from.x ? 1 : -1);
+            if (hit) H.Hit(p, Key, MoveBehavior.Center(p).x >= from.x ? 1 : -1);
             int n = wall ? Count("shards") : 0;
             Note($"laser shot {_fired}: {(hit ? "hit" : "miss")}, from {from} aim {Custom.VecToDeg(dir):0} end {end}{(wall ? "" : " (open)")}, player {(p != null ? Target(p).ToString() : "-")} (to player {(p != null ? Custom.VecToDeg((Target(p) - from).normalized).ToString("0") : "-")}), shards {n}");
             if (!wall) return;
@@ -136,9 +134,9 @@ namespace RwTerraria.Bosses.VsVulture
             return false;
         }
 
-        private static bool Beam(Player p, Vector2 a, Vector2 b, float r)
+        private static bool Beam(Creature p, Vector2 a, Vector2 b, float r)
         {
-            Rect box = MoveBehavior.PlayerBox(p);
+            Rect box = MoveBehavior.Box(p);
             Vector2 ab = b - a;
             float best = float.MaxValue;
             for (int i = 0; i <= 24; i++)
@@ -155,20 +153,20 @@ namespace RwTerraria.Bosses.VsVulture
     {
         internal MirosPounce(VultureHost host) : base(host, "pounce") { }
 
-        internal override void Begin(Player p)
+        internal override void Begin(Creature p)
         {
             V.AirBrake(8);
-            Enter("pounceWind", Stage.Telegraph, Seconds("windup", 0.35f));
+            Enter("pounceWind", Seconds("windup", 0.35f));
         }
 
-        internal override void Tick(Player p)
+        internal override void Tick(Creature p)
         {
             switch (State)
             {
                 case "pounceWind":
                     H.Dest = V.mainBodyChunk.pos;
                     if (T < Len) return;
-                    Enter("pounce", Stage.Active, Seconds("chase", 1.6f));
+                    Enter("pounce", Seconds("chase", 1.6f));
                     return;
                 case "pounce":
                     if (p == null) { End(Result.Cancelled); return; }
@@ -180,7 +178,7 @@ namespace RwTerraria.Bosses.VsVulture
                     if (T < Len) return;
                     Note($"pounce end: head {H.Head.pos}, player {c}, gap {Vector2.Distance(H.Head.pos, c):0}, jaw {V.jawOpen:0.00}");
                     V.AirBrake(10);
-                    Enter("pounceRecover", Stage.Recovery, Sec("recovery", 0.6f));
+                    Enter("pounceRecover", Sec("recovery", 0.6f));
                     return;
                 case "pounceRecover":
                     H.Dest = V.mainBodyChunk.pos + new Vector2(0f, 120f);

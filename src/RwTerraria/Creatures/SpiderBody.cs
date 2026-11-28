@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 狼蛛类身体的外观：怪的 body 给了 scale / legs / bulk / tint / bristle 时在构造时改质量、连接长度与图形；半径保持原版（寻路按原版体型规划），受击范围由 body.hitScale 放大。
+    // 狼蛛类身体外观：按 body 改质量、连接长度与图形，半径保持不变（寻路按原体型规划）。
     internal static class SpiderBody
     {
         internal static void Enable()

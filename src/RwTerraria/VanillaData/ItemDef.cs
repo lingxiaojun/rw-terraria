@@ -10,6 +10,9 @@ namespace RwTerraria.VanillaDataSys
         internal int[] CoordHeights = { 16 };
         internal int[] Bottom, Top, Left, Right;
         internal bool Wall;
+        /// <summary>0 不限，1 只在朝左时，2 只在朝右时。</summary>
+        internal int Dir;
+        internal Placement[] Variants;
 
         internal static bool Has(int[] anchor) => anchor != null && anchor[0] != 0 && anchor[1] > 0;
     }
@@ -46,18 +49,18 @@ namespace RwTerraria.VanillaDataSys
         internal int Shoot, CreateTile = -1, CreateWall = -1, PlaceStyle;
         internal float ShootSpeed;
         internal bool NoMelee, NoUseGraphic, Accessory;
-        /// <summary>UseAmmo 为消耗的弹药类别，Ammo 为自身类别；0 为无。</summary>
         internal int UseAmmo, Ammo;
         internal bool NotAmmo;
         internal int Width, Height;
         internal int Rare;
-        internal int Value, Defense, Crit, Mana, HealLife, HealMana, LifeRegen, ReuseDelay, BuffType, BuffTime;
-        internal bool Material, Melee, Ranged, Magic, Summon, Vanity, Potion;
+        internal int Value, Defense, Crit, Mana, HealLife, HealMana, LifeRegen, ReuseDelay, BuffType, BuffTime, ArmorPenetration, BonusTagDamage;
+        internal bool Material, Melee, Ranged, Magic, Summon, Vanity, Potion, Staff;
         internal int HeadSlot = -1, BodySlot = -1, LegSlot = -1;
         internal int FishingPole, Bait, TileWand = -1;
-        /// <summary>手持发光贴图号，-1 为无；StringColor 为悠悠球线的颜料色号。</summary>
         internal int GlowMask = -1, StringColor;
-        internal bool QuestItem, ExpertOnly;
+        internal bool QuestItem, Expert, ExpertOnly;
+        /// <summary>专家物品为 -12（彩虹色）。</summary>
+        internal int ShownRare => Expert ? -12 : Rare;
         internal int WingSlot = -1;
         internal int MountType = -1;
         internal int BalloonSlot = -1, ShoeSlot = -1, BackSlot = -1, FrontSlot = -1, HandOnSlot = -1, HandOffSlot = -1, ShieldSlot = -1, NeckSlot = -1, FaceSlot = -1, WaistSlot = -1;
@@ -67,10 +70,9 @@ namespace RwTerraria.VanillaDataSys
         internal Placement Place;
         internal string DisplayName;
         internal RwItem Rw;
-        /// <summary>换皮的原版物品号：装备与使用效果照它算；0 为不是换皮。</summary>
+        /// <summary>换皮的原版物品号，装备与使用效果照它算；0 为不是换皮。</summary>
         internal int Reskin;
         internal int EquipType => Reskin > 0 ? Reskin : Type;
-        /// <summary>开始使用时播的声音（泰拉 UseSound，null 为无），UseSoundPitch 为附加音调；SkipsInitialUseSound 为 ItemID.Sets 同名表。</summary>
         internal Audio.TerraSoundStyle UseSound;
         internal float UseSoundPitch;
         internal bool SkipsInitialUseSound;
@@ -82,8 +84,6 @@ namespace RwTerraria.VanillaDataSys
 
         private static readonly Dictionary<int, ItemDef> All = new Dictionary<int, ItemDef>();
         private static bool _loaded;
-
-        internal static bool FromVanilla { get; private set; }
 
         internal static ItemDef Get(int type)
         {
@@ -114,15 +114,17 @@ namespace RwTerraria.VanillaDataSys
         {
             if (_loaded) return;
             _loaded = true;
-            FromVanilla = LoadVanilla();
-            if (!FromVanilla) AddFallback();
+            bool vanilla = LoadVanilla();
+            if (!vanilla) AddFallback();
             RwItems.Register(Add);
-            Log.Info($"ItemDef: {All.Count} items, {TileProps.All.Count} tiles, vanilla {FromVanilla}");
+            BuildingItems.Register(Add);
+            Log.Info($"ItemDef: {All.Count} items, {TileProps.All.Count} tiles, vanilla {vanilla}");
         }
 
         private static bool LoadVanilla()
         {
-            List<object> items = VanillaData.List("items");
+            ItemNames.EnsureBuilt();
+            List<object> items = VanillaData.Take("items");
             if (items == null) return false;
             foreach (object o in items)
             {
@@ -163,6 +165,7 @@ namespace RwTerraria.VanillaDataSys
                     Rare = VanillaData.Int(r, "rare"),
                     Value = VanillaData.Int(r, "value"),
                     Material = VanillaData.Bool(r, "material"),
+                    Staff = VanillaData.Bool(r, "staff"),
                     Defense = VanillaData.Int(r, "defense"),
                     Crit = VanillaData.Int(r, "crit"),
                     Mana = VanillaData.Int(r, "mana"),
@@ -185,6 +188,7 @@ namespace RwTerraria.VanillaDataSys
                     Bait = VanillaData.Int(r, "bait"),
                     QuestItem = VanillaData.Bool(r, "questItem"),
                     TileWand = VanillaData.Int(r, "tileWand", -1),
+                    Expert = VanillaData.Bool(r, "expert"),
                     ExpertOnly = VanillaData.Bool(r, "expertOnly"),
                     WingSlot = VanillaData.Int(r, "wingSlot", -1),
                     MountType = VanillaData.Int(r, "mountType", -1),
@@ -204,7 +208,6 @@ namespace RwTerraria.VanillaDataSys
                     UseSoundPitch = VanillaData.Float(r, "useSoundPitch"),
                     SkipsInitialUseSound = VanillaData.Bool(r, "skipsInitialUseSound"),
                 };
-                // 可带前缀的物品实际不会叠在一起
                 if (VanillaData.Bool(r, "prefixable"))
                 {
                     d.MaxStack = 1;
@@ -233,7 +236,18 @@ namespace RwTerraria.VanillaDataSys
             return All.Count > 0;
         }
 
-        private static Placement ReadPlacement(Dictionary<string, object> p) => new Placement
+        private static Placement ReadPlacement(Dictionary<string, object> p)
+        {
+            Placement main = ReadOne(p);
+            var all = new List<Placement> { main };
+            if (p.TryGetValue("alts", out object a) && a is List<object> alts)
+                foreach (object o in alts)
+                    if (o is Dictionary<string, object> d) all.Add(ReadOne(d));
+            main.Variants = all.ToArray();
+            return main;
+        }
+
+        private static Placement ReadOne(Dictionary<string, object> p) => new Placement
         {
             W = VanillaData.Int(p, "w", 1),
             H = VanillaData.Int(p, "h", 1),
@@ -250,19 +264,19 @@ namespace RwTerraria.VanillaDataSys
             Left = VanillaData.Ints(p.TryGetValue("left", out object l) ? l : null),
             Right = VanillaData.Ints(p.TryGetValue("right", out object r) ? r : null),
             Wall = VanillaData.Bool(p, "wall"),
+            Dir = VanillaData.Int(p, "dir"),
         };
 
         private static void Add(ItemDef d) => All[d.Type] = d;
 
         private static void AddFallback()
         {
-            Add(new ItemDef { Type = 3507, NameKey = "CopperShortsword", MaxStack = 1, Damage = 5, KnockBack = 4, UseStyle = 13, UseAnimation = 13, UseTime = 13, Scale = 0.8f, Shoot = 938, ShootSpeed = 2.1f, NoMelee = true, NoUseGraphic = true, Width = 50, Height = 18, Melee = true });
-            Add(new ItemDef { Type = 3509, NameKey = "CopperPickaxe", MaxStack = 1, Damage = 4, KnockBack = 2, UseStyle = 1, UseAnimation = 23, UseTime = 15, AutoReuse = true, UseTurn = true, Scale = 0.9f, Pick = 35, TileBoost = -1, Width = 24, Height = 28, Melee = true });
-            Add(new ItemDef { Type = 3506, NameKey = "CopperAxe", MaxStack = 1, Damage = 3, KnockBack = 4.5f, UseStyle = 1, UseAnimation = 30, UseTime = 21, AutoReuse = true, UseTurn = true, Axe = 7, TileBoost = -1, Width = 24, Height = 28, Melee = true });
-            Add(new ItemDef { Type = 39, NameKey = "WoodenBow", MaxStack = 1, Damage = 4, UseStyle = 5, UseAnimation = 30, UseTime = 30, Shoot = 1, ShootSpeed = 6.1f, UseAmmo = 40, NoMelee = true, Width = 12, Height = 28, Ranged = true });
-            Add(new ItemDef { Type = 40, NameKey = "WoodenArrow", Damage = 5, KnockBack = 2, Shoot = 1, ShootSpeed = 3f, Consumable = true, Ammo = 40, Width = 10, Height = 28, Ranged = true });
-            Add(new ItemDef { Type = 187, NameKey = "Flipper", MaxStack = 1, Rare = 1, Accessory = true, Width = 28, Height = 28 });
-            Add(new ItemDef { Type = 953, NameKey = "ClimbingClaws", MaxStack = 1, Rare = 1, Accessory = true, Width = 16, Height = 24 });
+            Add(new ItemDef { Type = 4, NameKey = "IronBroadsword", MaxStack = 1, Damage = 12, KnockBack = 5.5f, UseStyle = 1, UseAnimation = 20, UseTime = 20, Width = 24, Height = 28, Value = 1800, Melee = true });
+            Add(new ItemDef { Type = 1, NameKey = "IronPickaxe", MaxStack = 1, Damage = 5, KnockBack = 2, UseStyle = 1, UseAnimation = 20, UseTime = 13, AutoReuse = true, UseTurn = true, Pick = 40, Width = 24, Height = 28, Value = 2000, Melee = true });
+            Add(new ItemDef { Type = 7, NameKey = "IronHammer", MaxStack = 1, Damage = 7, KnockBack = 5.5f, UseStyle = 1, UseAnimation = 30, UseTime = 20, AutoReuse = true, UseTurn = true, Hammer = 40, Width = 24, Height = 28, Value = 1600, Melee = true });
+            Add(new ItemDef { Type = 90, NameKey = "IronHelmet", MaxStack = 1, Defense = 2, HeadSlot = 2, Width = 18, Height = 18, Value = 3000 });
+            Add(new ItemDef { Type = 81, NameKey = "IronChainmail", MaxStack = 1, Defense = 3, BodySlot = 2, Width = 18, Height = 18, Value = 5000 });
+            Add(new ItemDef { Type = 77, NameKey = "IronGreaves", MaxStack = 1, Defense = 2, LegSlot = 2, Width = 18, Height = 18, Value = 4000 });
             Add(new ItemDef { Type = 20, NameKey = "CopperBar", Width = 20, Height = 20, Material = true });
             Add(new ItemDef { Type = 22, NameKey = "IronBar", Width = 20, Height = 20, Material = true });
             Add(new ItemDef { Type = 703, NameKey = "TinBar", Width = 20, Height = 20, Material = true });

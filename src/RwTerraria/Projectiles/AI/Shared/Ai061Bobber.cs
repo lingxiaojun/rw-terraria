@@ -9,8 +9,6 @@ namespace RwTerraria.Projectiles
     [AiStyle(61)]
     internal sealed class Ai061Bobber : ProjAi
     {
-        internal override bool AutoDirection => false;
-
         internal static float WaterLine(Proj p) =>
             p.Room != null && p.Room.water ? p.Host.ToTerra(new Vector2(0f, p.Room.floatWaterLevel)).y : float.PositiveInfinity;
 
@@ -132,7 +130,7 @@ namespace RwTerraria.Projectiles
                 Vector2 r = p.Host.ToRoom(p.Center);
                 at.y += (p.Room.floatWaterLevel - p.Room.FloatWaterLevel(r)) / TerraScale.Px;
             }
-            Color line = LineColor(PlayerInventory.For(p.Host.Player).Held?.Type ?? 0);
+            Color line = new Color32(200, 200, 200, 100);
             Vector2 d = at - tip;
             float sag = p.Ai[0] != 0f || p.Ai[1] != 0f ? 0f : Mathf.Min(d.magnitude * 0.2f, 48f);
             Vector2 mid = (tip + at) * 0.5f + new Vector2(0f, sag);
@@ -146,17 +144,6 @@ namespace RwTerraria.Projectiles
             }
             string el = ProjDraw.FrameElement(p.Def.Texture, 0, p.Def.Frames, out Vector2 size);
             g.Sprite(el, at, size, size * 0.5f, p.Rotation, p.Scale, false, ProjDraw.Opacity(p));
-        }
-
-        private static Color LineColor(int pole)
-        {
-            Color32 c;
-            switch (pole)
-            {
-                case 2293: c = new Color32(203, 190, 210, 100); break;
-                default: c = new Color32(200, 200, 200, 100); break;
-            }
-            return c;
         }
     }
 }

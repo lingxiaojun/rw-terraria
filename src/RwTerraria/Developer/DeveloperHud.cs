@@ -23,10 +23,10 @@ namespace RwTerraria.Developer
         private readonly List<KeyValuePair<Rect, Action>> _hits = new List<KeyValuePair<Rect, Action>>();
         private readonly Dictionary<string, TextInput> _fields = new Dictionary<string, TextInput>();
         private readonly WorldPanel _world = new WorldPanel();
-        private readonly StagePanel _stage = new StagePanel();
         private readonly TravelPanel _travel = new TravelPanel();
         private readonly PlayerPanel _player = new PlayerPanel();
         private readonly MonsterPanel _monsters = new MonsterPanel();
+        private readonly AffectionPanel _affection = new AffectionPanel();
         private TextInput _focus;
         private Action _submit;
         private int _tab, _lastTick = -1;
@@ -38,7 +38,8 @@ namespace RwTerraria.Developer
         internal float X, Y;
         internal Vector2 Mouse { get; private set; }
         internal Player Owner => hud.owner as Player;
-        internal bool Captures => DeveloperTravel.CanCancel && _cancelTravelRect.Contains(MouseNow) || _shown && (_dragging || _bounds.Contains(MouseNow) || _monsters.Armed != null || _monsters.Selecting);
+        internal bool Captures => DeveloperTravel.CanCancel && _cancelTravelRect.Contains(MouseNow) || _shown && (_dragging || _bounds.Contains(MouseNow) || WorldActive);
+        private bool WorldActive => _monsters.Active;
         private Vector2 MouseNow => new Vector2(TerraInput.MouseScreen.x, UI.Ui.H - TerraInput.MouseScreen.y);
 
         internal DeveloperHud(HUD.HUD hud) : base(hud)
@@ -68,16 +69,16 @@ namespace RwTerraria.Developer
             bool escape = TerraInput.RawKey(KeyCode.Escape);
             bool cancel = escape && !_escapeHeld;
             _escapeHeld = escape;
-            if ((cancel || TerraInput.PressedRaw(TerraAction.Inventory)) && (_focus != null || _monsters.Armed != null || _monsters.Selecting))
+            if ((cancel || TerraInput.PressedRaw(TerraAction.Inventory)) && (_focus != null || _monsters.Active))
             {
                 TerraInput.Consume(TerraAction.Inventory);
-                Focus(null, cancel: true); _monsters.Cancel();
+                Focus(null, cancel: true); CancelPanels();
                 return;
             }
-            if (TerraInput.Pressed(TerraAction.Interact) && (_monsters.Armed != null || _monsters.Selecting))
+            if (TerraInput.Pressed(TerraAction.Interact) && (_monsters.Active))
             {
                 TerraInput.Consume(TerraAction.Interact);
-                _monsters.Cancel();
+                CancelPanels();
             }
             else if (TerraInput.Pressed(TerraAction.Interact) && _bounds.Contains(MouseNow)) TerraInput.Consume(TerraAction.Interact);
             if (!(TerraInput.Frozen ? TerraInput.PressedRaw(TerraAction.UseItem) : TerraInput.Pressed(TerraAction.UseItem))) return;
@@ -95,7 +96,7 @@ namespace RwTerraria.Developer
             }
             if (_bounds.Contains(mouse)) { Focus(null); TerraInput.Consume(TerraAction.UseItem); return; }
             if (_focus != null) { Focus(null); TerraInput.Consume(TerraAction.UseItem); return; }
-            if (!TerraInput.Frozen && (_monsters.Armed != null || _monsters.Selecting))
+            if (!TerraInput.Frozen && WorldActive)
             {
                 TerraInput.Consume(TerraAction.UseItem);
                 try { _monsters.ClickWorld(this); }
@@ -156,26 +157,26 @@ namespace RwTerraria.Developer
             Fill("header", new Rect(X, Y, Width, 38f), new Color(0.09f, 0.105f, 0.125f));
             Label("title", L("title"), X + 12f, y);
             Hit(new Rect(X, Y, Width - 72f, 32f), () => { _dragging = true; _dragOffset = MouseNow - new Vector2(X, Y); });
-            Button("collapse", _collapsed ? "+" : "−", new Rect(X + Width - 70f, Y + 3f, 30f, 28f), () => { _collapsed = !_collapsed; _monsters.Cancel(); Focus(null); });
+            Button("collapse", _collapsed ? "+" : "−", new Rect(X + Width - 70f, Y + 3f, 30f, 28f), () => { _collapsed = !_collapsed; CancelPanels(); Focus(null); });
             Button("hide", "×", new Rect(X + Width - 36f, Y + 3f, 30f, 28f), DeveloperModule.Toggle);
             y += 32f;
             if (!_collapsed)
             {
-                string[] tabs = { "world", "stage", "travel", "player", "monsters" };
+                string[] tabs = { "world", "travel", "player", "monsters", "like" };
                 for (int i = 0; i < tabs.Length; i++)
                 {
                     int tab = i;
-                    Button("tab" + i, L("tab." + tabs[i]), new Rect(X + 8f + i * 81f, y, 77f, 28f), () => { _tab = tab; Focus(null); _monsters.Cancel(); }, _tab == i);
+                    Button("tab" + i, L("tab." + tabs[i]), new Rect(X + 8f + i * 51f, y, 48f, 28f), () => { _tab = tab; Focus(null); CancelPanels(); }, _tab == i, scale: 0.85f);
                 }
-                Fill("tabLine", new Rect(X + 8f + _tab * 81f, y + 28f, 77f, 2f), Accent);
+                Fill("tabLine", new Rect(X + 8f + _tab * 51f, y + 28f, 48f, 2f), Accent);
                 y += 40f;
                 switch (_tab)
                 {
                     case 0: _world.Draw(this, ref y); break;
-                    case 1: _stage.Draw(this, ref y); break;
-                    case 2: _travel.Draw(this, ref y); break;
-                    case 3: _player.Draw(this, ref y); break;
-                    case 4: _monsters.Draw(this, ref y); break;
+                    case 1: _travel.Draw(this, ref y); break;
+                    case 2: _player.Draw(this, ref y); break;
+                    case 3: _monsters.Draw(this, ref y); break;
+                    case 4: _affection.Draw(this, ref y); break;
                 }
                 string message = !string.IsNullOrEmpty(_message) && Time.realtimeSinceStartup < _messageUntil ? _message : null;
                 if (!string.IsNullOrEmpty(message))
@@ -187,18 +188,19 @@ namespace RwTerraria.Developer
             }
             _bounds = new Rect(X, Y, Width, y - Y + 6f);
             UI.Ui.Stretch(_background, Futile.atlasManager.GetElementWithName("pixel"), X, Y, Width, _bounds.height, Surface);
-            if (_monsters.Armed != null && !_bounds.Contains(Mouse))
+            if (!_collapsed && !_bounds.Contains(Mouse))
             {
-                Label("ghost", _monsters.Armed.Name, Mouse.x + 18f, Mouse.y + 18f, Accent);
-                Label("ghostHint", L(_monsters.Armed.FixedSpot ? "monsters.denHint" : "monsters.placeHint"), Mouse.x + 18f, Mouse.y + 42f);
+                string ghost, hint;
+                _monsters.Hints(out ghost, out hint);
+                if (ghost != null) Label("ghost", ghost, Mouse.x + 18f, Mouse.y + 18f, Accent);
+                if (hint != null) Label("ghostHint", hint, Mouse.x + 18f, Mouse.y + (ghost != null ? 42f : 18f), ghost != null ? Color.white : Accent);
             }
-            else if (_monsters.Selecting && !_bounds.Contains(Mouse))
-                Label("selectHint", L("monsters.selectHint"), Mouse.x + 18f, Mouse.y + 18f, Accent);
             _monsters.DrawSelection(this, timeStacker);
             Ui.End();
         }
 
         internal bool IsFocused(TextInput input) => _focus == input;
+        internal bool Typing => _focus != null;
         internal void Focus(TextInput input, Action submit = null, bool cancel = false)
         {
             if (_focus == input) return;
@@ -206,19 +208,18 @@ namespace RwTerraria.Developer
             if (_focus != null) TextInput.Release();
             _focus = input;
             _submit = submit;
-            TerraInput.KeyboardCaptured = input != null;
             if (!cancel) previous?.Invoke();
         }
         internal void Message(string text) { _message = text; _messageUntil = Time.realtimeSinceStartup + 5f; }
         internal void Hit(Rect rect, Action action) => _hits.Add(new KeyValuePair<Rect, Action>(rect, action));
         internal void Label(string id, string text, float x, float y, Color? color = null, float width = float.PositiveInfinity) => Ui.Text(id, text, TerraFontId.MouseText, x, y, 0f, 0f, 1f, color ?? Color.white, width);
         internal void LineLabel(string id, string text, ref float y) { Label(id, text, X + 12f, y, width: Width - 24f); y += Row; }
-        internal void Button(string id, string text, Rect rect, Action action, bool selected = false, bool list = false, bool enabled = true, bool icon = false)
+        internal void Button(string id, string text, Rect rect, Action action, bool selected = false, bool list = false, bool enabled = true, bool icon = false, float scale = 1f)
         {
             Ui.Place(id, rect); if (enabled) Hit(rect, () => { Focus(null); action(); });
             Color back = selected ? new Color(0.13f, 0.24f, 0.28f) : rect.Contains(Mouse) ? new Color(0.16f, 0.18f, 0.21f) : list ? Color.clear : new Color(0.1f, 0.12f, 0.145f);
             Fill(id + ".back", rect, back);
-            Ui.Text(id, text, TerraFontId.MouseText, list ? rect.x + (icon ? 40f : 8f) : rect.center.x, rect.center.y, list ? 0f : 0.5f, 0.5f, 1f, !enabled ? Color.gray : selected ? Accent : Color.white, rect.width - (list ? icon ? 48f : 16f : 8f));
+            Ui.Text(id, text, TerraFontId.MouseText, list ? rect.x + (icon ? 40f : 8f) : rect.center.x, rect.center.y, list ? 0f : 0.5f, 0.5f, scale, !enabled ? Color.gray : selected ? Accent : Color.white, rect.width - (list ? icon ? 48f : 16f : 8f));
         }
         internal void Buttons(ref float y, string[] ids, string[] labels, Action[] actions, int selected = -1)
         {
@@ -251,7 +252,8 @@ namespace RwTerraria.Developer
             int wheel = rect.Contains(Mouse) ? Mathf.RoundToInt(Input.mouseScrollDelta.y) : 0;
             return Mathf.Clamp(value - wheel * 3, 0, Mathf.Max(0, count - rows));
         }
-        private void ReleaseInteraction() { Focus(null, cancel: true); _monsters.Cancel(); _dragging = false; _hits.Clear(); }
+        private void CancelPanels() { _monsters.Cancel(); }
+        private void ReleaseInteraction() { Focus(null, cancel: true); CancelPanels(); _dragging = false; _hits.Clear(); }
         internal void Hide() { _shown = false; ReleaseInteraction(); _container.isVisible = false; }
         public override void ClearSprites()
         {

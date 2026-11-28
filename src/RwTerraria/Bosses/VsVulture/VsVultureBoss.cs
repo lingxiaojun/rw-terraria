@@ -7,8 +7,6 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.VsVulture
 {
-    // 管道堆场 Boss：钢鹫，一直在空中；招式间隙盘在玩家斜上方，嘴照雨世界一直开合，每次合嘴时头够得着玩家（bite.reach px）就按 bite 命中。
-    // 按血量分三段（boss.json 的 phases），各段的激光、猛扑参数与招式间的空档 gap（秒）写在段里。
     [BossBehavior("vs_vulture")]
     internal sealed class VsVultureBoss : Boss
     {
@@ -30,7 +28,7 @@ namespace RwTerraria.Bosses.VsVulture
 
         internal static void Enable()
         {
-            // 雨世界钢鹫受伤即放激光、倒计时自爆：Boss 本体只按招式放
+            // 雨世界钢鹫受伤即放激光、倒计时自爆，Boss 本体只按招式放。
             On.Vulture.FireLaser += (orig, self) => { if (VultureHost.Of(self) == null) orig(self); };
             On.VultureGraphics.DrawSprites += (orig, self, sLeaser, rCam, timeStacker, camPos) =>
             {
@@ -41,7 +39,6 @@ namespace RwTerraria.Bosses.VsVulture
             };
         }
 
-        // 雨世界钢鹫激光只有 1 px：加粗到 LaserWidth、两端不透明；锁定时红白交替闪
         private static void Widen(CustomFSprite s, VultureHost h)
         {
             Vector2 a = (s.vertices[0] + s.vertices[1]) * 0.5f, b = (s.vertices[2] + s.vertices[3]) * 0.5f, d = (b - a).normalized, n = new Vector2(-d.y, d.x) * (h.LaserWidth * 0.5f);
@@ -51,7 +48,7 @@ namespace RwTerraria.Bosses.VsVulture
             s.MoveVertice(3, b + n);
             var c = new Color(1f, 0.85f, 0.1f);
             if (h.LaserFlash) c = (h.V.room.game.clock / 3) % 2 == 0 ? Color.white : new Color(1f, 0.2f, 0.15f);
-            // 雨世界的全息着色器沿长度渐隐、被地形遮，整条线换成普通着色器
+            // 雨世界的全息着色器沿长度渐隐、被地形遮，所以换成普通着色器。
             if (s.shader != FShader.defaultShader) s.shader = FShader.defaultShader;
             s.alpha = 1f;
             for (int i = 0; i < 4; i++) s.verticeColors[i] = new Color(c.r, c.g, c.b, i < 2 ? 1f : 0.85f);
@@ -63,7 +60,7 @@ namespace RwTerraria.Bosses.VsVulture
             _body.Phase = () => PhaseData;
             _body.Source = Def.Id;
             _body.Noter = Note;
-            Creature c = SpawnAtDenOr(room, Def.Spawn ?? new IntVector2(room.TileWidth / 2, room.TileHeight / 2));
+            Creature c = SpawnFromSkyOr(room, Def.Spawn ?? new IntVector2(room.TileWidth / 2, room.TileHeight / 2));
             if (c != null) c.abstractCreature.saveCreature = false;
             _body.Reset();
             _body.Dest = null;
@@ -94,27 +91,25 @@ namespace RwTerraria.Bosses.VsVulture
             if (_pounceCd > 0) _pounceCd--;
             if (_gap > 0) _gap--;
             if (_biteCd > 0) _biteCd--;
-            Bite(v, player);
-            if (_body.Update(player) && v.Consious && player != null) Decide(v, player);
+            Creature target = FightTarget(player);
+            Bite(v, target);
+            if (_body.Update(target) && v.Consious && target != null) Decide(v, target);
         }
 
-        // 雨世界的咬要嘴在头前 20 px 处碰到身体节、还要恰好那一帧合上，太难中：合嘴瞬间头到玩家碰撞箱的距离不超过 reach 即算咬中；
-        // 咬中后 cooldown 秒内不再咬（嘴照常开合），免得下一口落进玩家无敌帧里白咬
-        private void Bite(Vulture v, Player p)
+        // 雨世界的咬要嘴恰好那帧合上碰到身体节，太难中，所以合嘴时头离玩家不超过 reach 即算咬中。
+        private void Bite(Vulture v, Creature p)
         {
             if (p == null || _biteCd > 0 || !v.Consious || v.laserCounter > 0 || !(v.lastJawOpen > 0.3f && v.jawOpen <= 0.16f)) return;
-            Rect box = MoveBehavior.PlayerBox(p);
+            Rect box = MoveBehavior.Box(p);
             Vector2 h = _body.Head.pos;
             float dx = Mathf.Max(box.xMin - h.x, 0f, h.x - box.xMax), dy = Mathf.Max(box.yMin - h.y, 0f, h.y - box.yMax);
             float reach = ContentDb.Float(ContentDb.Obj(MonsterData, "bite"), "reach", 30f);
             if (dx * dx + dy * dy > reach * reach) return;
-            PlayerSys.PlayerHealth ph = PlayerSys.PlayerHealth.For(p);
-            int before = ph.Immune;
-            _body.HitPlayer(p, "bite", MoveBehavior.Center(p).x >= h.x ? 1 : -1);
-            if (ph.Immune > before) _biteCd = Ticks(ContentDb.Float(ContentDb.Obj(MonsterData, "bite"), "cooldown", 0.9f));
+            int before = p is Player pl ? PlayerSys.PlayerHealth.For(pl).Immune : -1;
+            _body.Hit(p, "bite", MoveBehavior.Center(p).x >= h.x ? 1 : -1);
+            if (!(p is Player hp) || PlayerSys.PlayerHealth.For(hp).Immune > before) _biteCd = Ticks(ContentDb.Float(ContentDb.Obj(MonsterData, "bite"), "cooldown", 0.9f));
         }
 
-        /// <summary>测试用：按招式键直接出招；hold 停止自己出招（只盘旋），free 恢复。</summary>
         internal override bool ForceMove(string key, Player p)
         {
             if (key == "hold" || key == "free") { _hold = key == "hold"; return true; }
@@ -123,7 +118,7 @@ namespace RwTerraria.Bosses.VsVulture
             return false;
         }
 
-        private void Decide(Vulture v, Player p)
+        private void Decide(Vulture v, Creature p)
         {
             _body.Dest = Hover(v, p);
             if (_hold || _gap > 0) return;
@@ -134,7 +129,6 @@ namespace RwTerraria.Bosses.VsVulture
             if (_pounceCd == 0 && InRange(_pounce.Key, d, 120f, 700f)) _pounce.Begin(p);
         }
 
-        // 招式参数 range：[最近, 最远]（雨世界 px）
         private bool InRange(string key, float d, float lo, float hi)
         {
             float[] r = ContentDb.Floats(ContentDb.Obj(MonsterData, key), "range");
@@ -142,8 +136,7 @@ namespace RwTerraria.Bosses.VsVulture
             return d >= lo && d <= hi;
         }
 
-        // 盘在玩家斜上方（本体所在一侧）
-        private Vector2 Hover(Vulture v, Player p)
+        private Vector2 Hover(Vulture v, Creature p)
         {
             Vector2 c = MoveBehavior.Center(p);
             var hover = ContentDb.Obj(MonsterData, "hover");

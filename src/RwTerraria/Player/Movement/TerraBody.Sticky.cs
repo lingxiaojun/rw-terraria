@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 粘着（只有蛛网）：碰到蛛网时速度被钳住、跳跃中断、不算摔落；移动中累计，超过 20~100 帧就把它扯掉。
-    // 镜像时在镜像空间里照常规重力算，查蛛网用真实位置。
+    // 粘着（只有蛛网）：碰到时速度被钳住，移动中累计到阈值就扯掉；镜像时查蛛网用真实位置。
     internal sealed partial class TerraBody
     {
         private int _stickyBreak;

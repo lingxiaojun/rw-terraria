@@ -5,18 +5,15 @@ using RWCustom;
 
 namespace RwTerraria.Core
 {
-    // 本 mod 自己的文本：base/lang/<雨世界语言名>/*.json（如 Chinese/ui.json、English/ui.json），同一语言目录下的文件合并成一张“键 → 文本”表；台词直接写在对话文件里（Text）。
-    // 键按 模块.用途 命名（ui.pause.resume），文件按模块分。语言跟随雨世界设置；缺译依次回落 English、Chinese，再回落键本身。
-    // 占位符写 {名字}，由调用方按名字代入。
+    // 本 mod 的文本表，缺译依次回落 English、Chinese、键本身。
     internal static class Lang
     {
         private static readonly string[] Fallbacks = { "English", "Chinese" };
         private static readonly Dictionary<string, Dictionary<string, string>> Tables = new Dictionary<string, Dictionary<string, string>>(),
             RwTables = new Dictionary<string, Dictionary<string, string>>();
 
-        internal static string Override;
 
-        internal static string Current => Override ?? Custom.rainWorld?.inGameTranslator?.currentLanguage?.value ?? "English";
+        internal static string Current => Custom.rainWorld?.inGameTranslator?.currentLanguage?.value ?? "English";
 
         internal static bool Has(string key) => Raw(key) != null;
 
@@ -29,10 +26,6 @@ namespace RwTerraria.Core
             return s;
         }
 
-        /// <summary>
-        /// 内容里直接写的一句：{"zh": …, "en": …}，按当前语言取（键为泰拉文化名的前两个字母），缺译回落 en、zh；
-        /// 写字符串时是文本键，本表没有就交给 missing（缺省原样返回）。
-        /// </summary>
         internal static string Text(object t, System.Func<string, string> missing = null)
         {
             if (t is string key) return Raw(key) ?? (missing != null ? missing(key) : key);
@@ -55,7 +48,7 @@ namespace RwTerraria.Core
         {
             if (Tables.TryGetValue(lang, out Dictionary<string, string> t)) return t;
             t = new Dictionary<string, string>();
-            foreach (Dictionary<string, object> file in ContentDb.ReadAll("base/lang/" + lang).Values)
+            foreach (Dictionary<string, object> file in ContentDb.ReadAll("lang/" + lang).Values)
                 foreach (KeyValuePair<string, object> kv in file)
                     if (kv.Value is string s && !kv.Key.StartsWith("_"))
                     {
@@ -65,7 +58,6 @@ namespace RwTerraria.Core
             return Tables[lang] = t;
         }
 
-        /// <summary>雨世界自己的译文（strings.txt，如生物名、子区域名），按 Current；Current 不是雨世界语言时读英文。没有为 null。</summary>
         internal static string RainWorld(string key)
         {
             if (!RwTables.TryGetValue(Current, out Dictionary<string, string> dict)) RwTables[Current] = dict = ReadRainWorld();
@@ -100,7 +92,6 @@ namespace RwTerraria.Core
             return dict;
         }
 
-        /// <summary>雨世界语言名 → 泰拉本地化的文化名；泰拉没有的语言用英文。</summary>
         internal static string TerrariaCulture(string lang)
         {
             switch (lang)

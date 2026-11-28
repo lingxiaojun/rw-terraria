@@ -6,49 +6,37 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    /// <summary>盔甲乘色与发光层，颜色为 XNA 预乘语义，已含无敌闪烁淡出；发光色透明为不画。</summary>
-    internal struct ArmorFx
-    {
-        internal Color32 HeadColor, BodyColor, LegsColor;
-        internal Texture2D HeadGlow, NeckGlow;
-        internal Color32 HeadGlowColor, NeckGlowColor;
-
-        internal static ArmorFx None => new ArmorFx { HeadColor = White, BodyColor = White, LegsColor = White };
-        internal static readonly Color32 White = new Color32(255, 255, 255, 255);
-    }
-
-    /// <summary>
-    /// 装备引起、与移动无关的身上视觉，按泰拉帧推进：残影与描边、套装粉尘、盔甲着色与发光层、饰品发光与粉尘、受击 / 回血粉尘、
-    /// 增益减益的染色与粉尘。
-    /// </summary>
+    /// <summary>装备引起、与移动无关的身上视觉（残影、粉尘、染色），按泰拉帧推进。</summary>
     internal sealed class EquipVisuals
     {
-        /// <summary>残影：Absolute 时 Pos 为房间 px 的脚底位置，否则为相对当前位置的房间 px 偏移；Alpha 为 1 − 泰拉 shadow。</summary>
+        /// <summary>Alpha 为 1 − 泰拉 shadow。</summary>
         internal struct Ghost
         {
             internal Vector2 Pos;
-            internal bool Absolute;
             internal float Alpha;
         }
 
         private const float W = TerraScale.PlayerW, H = TerraScale.PlayerH;
 
         internal readonly List<Ghost> Ghosts = new List<Ghost>();
-        /// <summary>乘在身体与盔甲上（不含发光层、手持物品、坐骑）；BuffFullBright 时着火，身体不受光照、不乘色。</summary>
         internal Color BuffTint = Color.white;
         internal bool BuffFullBright;
 
-        private bool _shadow, _outlines;
+        private bool _shadow;
         private readonly Vector2[] _shadowPos = new Vector2[3];
         private int _shadowCount;
         private bool _shadowInit;
-        private float _ghostFade, _ghostDir = 1f;
-        private float _shadowDodgeCount;
         private float _frameAcc;
+
+        internal void Shift(float dx)
+        {
+            for (int i = 0; i < _shadowPos.Length; i++) _shadowPos[i].x += dx;
+            for (int i = 0; i < Ghosts.Count; i++) Ghosts[i] = new Ghost { Pos = Ghosts[i].Pos + new Vector2(dx, 0f), Alpha = Ghosts[i].Alpha };
+        }
 
         internal void Update(global::Player p, TerraPlayerState s, ArmorLook armor, bool visible)
         {
-            SetFlags(p, armor, s);
+            _shadow = armor.Head == 7 && armor.Body == 7 && armor.Legs == 7;
             Vector2 feet = s.Feet + new Vector2(0f, s.StepOffsetY);
             if (!_shadowInit)
             {
@@ -60,28 +48,13 @@ namespace RwTerraria.PlayerSys
             for (_frameAcc += TerraScale.FramesPerTick; _frameAcc >= 1f; _frameAcc -= 1f)
             {
                 SocialShadow(feet);
-                if (_outlines) GhostFade(0.075f);
-                _shadowDodgeCount = Mathf.Clamp(_shadowDodgeCount + (st.Flag("shadowDodge") ? 1f : -1f), 0f, 30f);
                 if (visible && p.room != null)
                 {
                     Dust(p, armor);
                     BuffDust(p, s, st);
                 }
             }
-            BuildGhosts(s);
-        }
-
-        private void SetFlags(global::Player p, ArmorLook a, TerraPlayerState s)
-        {
-            int h = a.Head, b = a.Body, l = a.Legs;
-            _shadow = _outlines = false;
-            TerraBody body = TerraBody.Of(p);
-            if (s.MountType == SlimeMount && body != null && body.Velocity.y != 0f && !body.SlimeDontHyperJump) _shadow = true;
-            if (s.EocDash <= 0 && s.DashDelay < 0) _shadow = true;
-            if ((h == 5 && b == 5 && l == 5) || (h == 7 && b == 7 && l == 7) || (h == 22 && b == 14 && l == 14)) _shadow = true;
-            if (b == 17 && l == 16 && (h == 29 || h == 30 || h == 31)) _shadow = true;
-            if (b == 19 && l == 18 && (h == 35 || h == 36 || h == 37)) _outlines = true;
-            if (b == 24 && l == 23 && (h == 43 || h == 41 || h == 42 || h == 254)) _outlines = _shadow = true;
+            BuildGhosts();
         }
 
         private void SocialShadow(Vector2 feet)
@@ -96,39 +69,12 @@ namespace RwTerraria.PlayerSys
             }
         }
 
-        private void GhostFade(float step)
-        {
-            _ghostFade += _ghostDir * step;
-            if (_ghostFade < 0.1f) { _ghostDir = 1f; _ghostFade = 0.1f; }
-            else if (_ghostFade > 0.9f) { _ghostDir = -1f; _ghostFade = 0.9f; }
-        }
-
-        private void BuildGhosts(TerraPlayerState s)
+        private void BuildGhosts()
         {
             Ghosts.Clear();
-            int eoc = Mathf.Min(s.EocDash / 4, 3);
-            for (int j = 0; j < eoc; j++) Abs(_shadowPos[j], 0.5f + 0.2f * j);
-            if (_outlines)
-            {
-                float d = _ghostFade * 5f;
-                Rel(d, 0f, _ghostFade);
-                Rel(-d, 0f, _ghostFade);
-                Rel(0f, d, _ghostFade);
-                Rel(0f, -d, _ghostFade);
-            }
             if (_shadow)
-                for (int n = 0; n < 3; n++) Abs(_shadowPos[n], 0.5f + 0.2f * n);
-            if (_shadowDodgeCount > 0f)
-            {
-                Rel(_shadowDodgeCount, 0f, 0.5f + Random.Range(-10, 11) * 0.005f);
-                Rel(-_shadowDodgeCount, 0f, 0.5f + Random.Range(-10, 11) * 0.005f);
-            }
+                for (int n = 0; n < 3; n++) Ghosts.Add(new Ghost { Pos = _shadowPos[n], Alpha = 0.5f - 0.2f * n });
         }
-
-        private void Abs(Vector2 feet, float shadow) => Ghosts.Add(new Ghost { Pos = feet, Absolute = true, Alpha = 1f - shadow });
-
-        private void Rel(float tx, float ty, float shadow) =>
-            Ghosts.Add(new Ghost { Pos = new Vector2(tx * TerraScale.Px, -ty * TerraScale.Px), Alpha = 1f - shadow });
 
         private static void Dust(global::Player p, ArmorLook a)
         {
@@ -137,35 +83,15 @@ namespace RwTerraria.PlayerSys
             Vector2 pos = u.TopLeft, vel = u.Velocity;
             Vector2 trail = pos - vel * 2f - new Vector2(0f, 2f);
             bool walking = Mathf.Abs(vel.x) + Mathf.Abs(vel.y) > 1f;
-            int h = a.Head, b = a.Body, l = a.Legs;
-            TerraDust d;
-            if (h == 5 && b == 5 && l == 5 && Random.Range(0, 10) == 0)
-                fx.NewDustDirect(pos, (int)W, (int)H, 14, 0f, 0f, 200, default, 1.2f);
-            if (((h == 6 && b == 6 && l == 6) || (h == 9 && b == 9 && l == 9)) && walking)
+            if (a.Head == 6 && a.Body == 6 && a.Legs == 6 && walking)
                 for (int i = 0; i < 2; i++)
                 {
-                    d = fx.NewDustDirect(trail, (int)W, (int)H, 6, 0f, 0f, 100, default, 2f);
+                    TerraDust d = fx.NewDustDirect(trail, (int)W, (int)H, 6, 0f, 0f, 100, default, 2f);
                     d.NoGravity = true;
                     d.NoLight = true;
                     d.Velocity -= vel * 0.5f;
                 }
-            if (h == 8 && b == 8 && l == 8 && walking)
-            {
-                d = fx.NewDustDirect(trail, (int)W, (int)H, 40, 0f, 0f, 50, default, 1.4f);
-                d.NoGravity = true;
-                d.Velocity = vel * 0.25f;
-            }
-            bool mythril = b == 18 && l == 17 && (h == 32 || h == 33 || h == 34) && Random.Range(0, 10) == 0;
-            bool hallowed = b == 24 && l == 23 && (h == 43 || h == 41 || h == 42 || h == 254) && walking && vel.y != 0f && Random.Range(0, 10) == 0;
-            if (mythril || hallowed)
-            {
-                d = fx.NewDustDirect(trail, (int)W, (int)H, 43, 0f, 0f, 100, default, 0.3f);
-                d.FadeIn = 0.8f;
-                d.Velocity = Vector2.zero;
-            }
         }
-
-        private const int SlimeMount = 3;
 
         private void SetBuffTint(PlayerStats st)
         {
@@ -311,49 +237,10 @@ namespace RwTerraria.PlayerSys
             d.Position = Vector2.Lerp(d.Position, center, 0.5f);
         }
 
-        internal static int MouseTextColor
-        {
-            get
-            {
-                int t = (int)(TerraInput.Ticks * TerraScale.FramesPerTick) % 130;
-                return t < 65 ? 190 + t : 255 - (t - 65);
-            }
-        }
-
-        internal ArmorFx Fx(ArmorLook a, AccessoryLook acc, float brightness, float fade)
-        {
-            ArmorFx fx = ArmorFx.None;
-            float pulse = MouseTextColor / 255f;
-            pulse *= pulse;
-            switch (a.Head)
-            {
-                case 268: Head(ref fx, 302, Scale(ArmorFx.White, pulse)); break;
-                case 285: Head(ref fx, 367, new Color32(255, 255, 255, 0)); break;
-            }
-            fx.HeadGlowColor = Scale(fx.HeadGlowColor, fade);
-            if (acc.Neck == MagiluminescenceNeck)
-            {
-                fx.NeckGlow = Textures.Load("Images/Glow_310");
-                fx.NeckGlowColor = Scale(new Color32(140, 140, 35, 12), 1f - brightness * fade);
-            }
-            return fx;
-        }
-
-        private const int MagiluminescenceNeck = 11;
-
-        private static void Head(ref ArmorFx fx, int glow, Color32 c)
-        {
-            fx.HeadGlow = Textures.Load("Images/Glow_" + glow);
-            fx.HeadGlowColor = c;
-        }
-
-        private static Color32 Scale(Color32 c, float k) => AccessoryLayers.Premul(c, k);
-
         internal static int HurtDust(global::Player p)
         {
-            if (PlayerStats.Of(p).Flag("wereWolf")) return 5;
             PlayerInventory inv = PlayerInventory.For(p);
-            int h = inv.Armor[0]?.Def?.HeadSlot ?? -1, b = inv.Armor[1]?.Def?.BodySlot ?? -1, l = inv.Armor[2]?.Def?.LegSlot ?? -1;
+            int h = inv.LookArmor(0)?.Def?.HeadSlot ?? -1, b = inv.LookArmor(1)?.Def?.BodySlot ?? -1, l = inv.LookArmor(2)?.Def?.LegSlot ?? -1;
             if ((h == 75 || h == 7) && b == 7 && l == 7) return 26;
             return 5;
         }

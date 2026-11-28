@@ -1,0 +1,12 @@
+{
+  "body": { "from": "YellowLizard" },
+  "bestiary": {"region": "UW"},
+  "knockbackResist": 0.8,
+  "drops": {
+    "items": [
+      { "item": "rw:LizardScale" },
+      { "item": "rw:LizardAntennae", "chance": "1/12" },
+      { "item": "Bone", "chance": "1/2" }
+    ]
+  }
+}

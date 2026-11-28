@@ -1,14 +1,13 @@
 using RwTerraria.Audio;
 using RwTerraria.Items;
 using UnityEngine;
+using RwTerraria.PlayerSys;
 
 namespace RwTerraria.Projectiles
 {
     [AiStyle(15)]
     internal sealed class Ai015Flail : ProjAi
     {
-        internal override bool AutoDirection => false;
-
         private struct Stats
         {
             internal int Num, HitCD, SpinCD, ThrowCD, Num14, SpinRadius;
@@ -20,15 +19,9 @@ namespace RwTerraria.Projectiles
         {
             var s = new Stats
             {
-                Num = 10, Launch = 24f, MaxDist = 800f, Accel = 3f, Retract = 16f, Num6 = 6f, Num7 = 48f, Num8 = 1f, Num9 = 14f,
+                Num = 13, Launch = 12f, MaxDist = 800f, Accel = 3f, Retract = 8f, Num6 = 6f, Num7 = 13f, Num8 = 1f, Num9 = 14f,
                 Num10 = 60, HitCD = 10, SpinCD = 15, ThrowCD = 10, SpinRadius = 30,
             };
-            switch (p.Type)
-            {
-                case 947: case 948: s.Num = 13; s.Launch = 12f; s.Retract = 8f; s.Num7 = 13f; break;
-                case 26: s.Num = 15; s.Launch = 16f; s.Retract = 13f; s.Num7 = 17f; s.SpinRadius = 32; break;
-                case 35: s.Num = 15; s.Launch = 17f; s.Retract = 14f; s.Num7 = 18f; s.SpinRadius = 37; break;
-            }
             s.Num14 = s.Num + 5;
             float k = 1f / p.Host.Owner.Stats.MeleeSpeed;
             s.Launch *= k; s.Num8 *= k; s.Num9 *= k; s.Accel *= k; s.Retract *= k; s.Num6 *= k; s.Num7 *= k;
@@ -44,7 +37,7 @@ namespace RwTerraria.Projectiles
             if (owner.Player.dead || Vector2.Distance(p.Center, mc) > 900f * (1f / owner.Stats.MeleeSpeed)) { p.Kill(); return; }
             if (p.Type == 948 && p.Wet) p.ChangeType(947);
             Stats s = For(p);
-            bool spinning = false, fastDust = false;
+            bool spinning = false;
             p.LocalCooldown = s.HitCD;
             switch ((int)p.Ai[0])
             {
@@ -52,14 +45,12 @@ namespace RwTerraria.Projectiles
                 {
                     spinning = true;
                     Vector2 toMouse = Proj.SafeNormalize(owner.MouseWorld - mc, new Vector2(owner.Direction, 0f));
-                    bool offhand = IsOffhand(p);
-                    owner.ChangeDir(offhand ? (toMouse.x < 0f ? 1 : -1) : (toMouse.x > 0f ? 1 : -1));
+                    owner.ChangeDir(toMouse.x > 0f ? 1 : -1);
                     if (!owner.Channel)
                     {
                         p.Ai[0] = 1f;
                         p.Ai[1] = 0f;
                         p.Velocity = toMouse * s.Launch + owner.Velocity;
-                        if (offhand) p.Velocity.x *= -1f;
                         p.Center = mc;
                         p.LocalImmune.Clear();
                         p.LocalCooldown = s.ThrowCD;
@@ -77,7 +68,6 @@ namespace RwTerraria.Projectiles
                 }
                 case 1:
                 {
-                    fastDust = true;
                     bool back = p.Ai[1]++ >= s.Num || p.Distance(mc) >= s.MaxDist;
                     if (owner.ControlUseItem)
                     {
@@ -192,44 +182,15 @@ namespace RwTerraria.Projectiles
             float rot = Mathf.Atan2(from.y, from.x);
             if (p.Center.x < mc.x) rot += Mathf.PI;
             owner.ItemRotation = Mathf.Repeat(rot + Mathf.PI, Mathf.PI * 2f) - Mathf.PI;
-            Dust(p, fastDust);
+            Dust(p);
         }
 
-        private static bool IsOffhand(Proj p)
+        private static void Dust(Proj p)
         {
-            if (p.Type != 26 && p.Type != 35) return false;
-            if (Items.PlayerInventory.For(p.Host.Player).Held?.Def?.Shoot == p.Type) return false;
-            return p.Host.Count(p.Type == 26 ? 35 : 26) > 0;
-        }
-
-        private static void Dust(Proj p, bool fast)
-        {
-            var fx = TileFeedback.For(p.Room);
-            switch (p.Type)
-            {
-                case 26:
-                {
-                    TerraDust d = fx.NewDustDirect(p.Position, p.Width, p.Height, 172, p.Velocity.x * 0.4f, p.Velocity.y * 0.4f, 100, default, 1.5f);
-                    d.NoGravity = true;
-                    d.Velocity /= 2f;
-                    break;
-                }
-                case 948:
-                    if (!p.Wet)
-                    {
-                        TerraDust d = fx.NewDustDirect(p.Position, p.Width, p.Height, 6, p.Velocity.x * 0.4f, p.Velocity.y * 0.4f, 100, default, 1.2f);
-                        d.NoGravity = true;
-                        d.Velocity = (d.Velocity * 4f + p.Velocity) / 2f;
-                    }
-                    break;
-                case 35:
-                {
-                    TerraDust d = fx.NewDustDirect(p.Position, p.Width, p.Height, 6, p.Velocity.x * 0.4f, p.Velocity.y * 0.4f, 100, default, 3f);
-                    d.NoGravity = true;
-                    d.Velocity *= 2f;
-                    break;
-                }
-            }
+            if (p.Type != 948 || p.Wet) return;
+            TerraDust d = TileFeedback.For(p.Room).NewDustDirect(p.Position, p.Width, p.Height, 6, p.Velocity.x * 0.4f, p.Velocity.y * 0.4f, 100, default, 1.2f);
+            d.NoGravity = true;
+            d.Velocity = (d.Velocity * 4f + p.Velocity) / 2f;
         }
 
         private static Vector2 MoveTowards(Vector2 cur, Vector2 target, float maxDelta)
@@ -273,22 +234,22 @@ namespace RwTerraria.Projectiles
             var fx = TileFeedback.For(p.Room);
             Vector2 origin = p.Center;
             bool shock = false;
-            for (int i = (int)(p.Position.x / 16f); i <= (int)((p.Position.x + p.Width) / 16f); i++)
-                for (int j = (int)(p.Position.y / 16f); j <= (int)((p.Position.y + p.Height) / 16f); j++)
+            for (int i = (int)(p.Position.x / TerraTiles.Tile); i <= (int)((p.Position.x + p.Width) / TerraTiles.Tile); i++)
+                for (int j = (int)(p.Position.y / TerraTiles.Tile); j <= (int)((p.Position.y + p.Height) / TerraTiles.Tile); j++)
                 {
-                    var tile = new Vector2(i * 16f, j * 16f);
+                    var tile = new Vector2(i * TerraTiles.Tile, j * TerraTiles.Tile);
                     if (Vector2.Distance(origin, tile) > p.Width) continue;
                     if (!p.SolidAt(tile + new Vector2(8f, 8f)) || p.SolidAt(tile + new Vector2(8f, -8f))) continue;
                     shock = true;
                     for (int k = 0; k < 6; k++)
                     {
-                        TerraDust d = fx.NewDustDirect(tile, 16, 16, 1);
+                        TerraDust d = fx.NewDustDirect(tile, TerraTiles.Tile, TerraTiles.Tile, 1);
                         d.Velocity.y = (d.Velocity.y - 9f) * Random.value;
                         d.Scale += 0.12f;
                     }
                     for (int k = 0; k < 5; k++)
                     {
-                        TerraDust d = fx.NewDustDirect(tile, 16, 16, 1);
+                        TerraDust d = fx.NewDustDirect(tile, TerraTiles.Tile, TerraTiles.Tile, 1);
                         d.Velocity.y = (d.Velocity.y - 5f) * Random.value;
                     }
                 }
@@ -326,11 +287,7 @@ namespace RwTerraria.Projectiles
         internal override void ModifyHit(Proj p, Creature c, ref int damage, ref float knockBack, ref int hitDirection)
         {
             float mult = 1f;
-            if (p.Ai[0] == 0f)
-            {
-                mult = 1.2f;
-                if ((p.Type == 26 || p.Type == 35) && p.Host.Count(p.Type == 26 ? 35 : 26) > 0) mult *= 0.8f;
-            }
+            if (p.Ai[0] == 0f) mult = 1.2f;
             else if (p.Ai[0] == 1f || p.Ai[0] == 2f) mult = 2f;
             damage = (int)(damage * mult);
             hitDirection = p.Host.OwnerBody.Center.x < p.Host.CreatureCenter(c).x ? 1 : -1;
@@ -338,20 +295,9 @@ namespace RwTerraria.Projectiles
             if (p.Ai[0] == 6f) knockBack *= 0.5f;
         }
 
-        private static string ChainOf(int type)
-        {
-            switch (type)
-            {
-                case 35: return "Images/Chain6";
-                case 947: return "Images/Chain41";
-                case 948: return "Images/Chain43";
-                default: return "Images/Chain3";
-            }
-        }
-
         internal override void Draw(Proj p, ProjDraw g)
         {
-            string chain = ChainOf(p.Type);
+            string chain = p.Type == 948 ? "Images/Chain43" : "Images/Chain41";
             float step = RwTerraria.Core.Textures.Size(chain).y;
             Vector2 c = p.Center;
             Vector2 start = Vector2.MoveTowards(p.Host.Owner.ArmPosition, c, 4f);
@@ -373,8 +319,7 @@ namespace RwTerraria.Projectiles
                 Vector2 sz = RwTerraria.Core.Textures.Size(tex);
                 g.Sprite(el, at, sz, sz * 0.5f, rot, 1f, false, Color.white, bright);
             }
-            bool big = p.Type == 947 || p.Type == 948;
-            g.Generic(p, big ? -4f : 0f, big ? 4f : 0f);
+            g.Generic(p, -4f, 4f);
         }
     }
 }

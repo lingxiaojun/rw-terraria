@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace RwTerraria.VanillaDataSys
 {
-    /// <summary>从本机 Terraria.exe 导出到本机数据目录的泰拉数据（物品、配方、弹幕、NPC、装备与增益效果）；取不到时 Root 为 null，调用方用内置后备值。</summary>
+    /// <summary>从本机 Terraria.exe 导出的泰拉数据；取不到时 Root 为 null，调用方用内置后备值。</summary>
     internal static class VanillaData
     {
         private const int WaitMs = 60000;
@@ -136,7 +136,6 @@ namespace RwTerraria.VanillaDataSys
                 if (!string.Equals(Path.GetFileName(f), Path.GetFileName(FilePath), StringComparison.OrdinalIgnoreCase)) yield return f;
         }
 
-        /// <summary>导不出当前版本时退用最近一次的导出（旧泰拉版本的物品号仍然有效）。</summary>
         private static string Previous()
         {
             string best = null;
@@ -153,6 +152,14 @@ namespace RwTerraria.VanillaDataSys
         }
 
         internal static List<object> List(string key) => Root != null && Root.TryGetValue(key, out object v) ? v as List<object> : null;
+
+        // 只在加载时读一次的大节：读完从树上摘掉，免得几十万个节点常驻、拖长每次 GC
+        internal static List<object> Take(string key)
+        {
+            List<object> l = List(key);
+            Root?.Remove(key);
+            return l;
+        }
 
         internal static Dictionary<string, object> Dict(string key) => Root != null && Root.TryGetValue(key, out object v) ? v as Dictionary<string, object> : null;
 

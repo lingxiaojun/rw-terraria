@@ -1,0 +1,146 @@
+{
+  "regions": ["SU", "HI", "DS", "SH", "CC", "GW", "UW", "SS", "SI", "SL", "LF", "SB", "LC", "VS", "OE"],
+  "bossRespawnCycles": 3,
+  "denNoPlaceRadius": 5,
+  "poleLife": 100,
+  "shelterOpenSeconds": 300,
+  "rainWear": {"0": 0.5, "30": 0.5, "53": 0.5, "57": 0.5, "59": 0.5, "225": 0.5, "1": 0.05},
+  "rotSpray": {"bulbShare": 0.95, "speckShare": 0.7, "crumbleSeconds": 3, "bodySeconds": {"DaddyLongLegs": 4, "BrotherLongLegs": 2}},
+  "placedBreak": {"large": 3, "telegraph": 1.0, "remember": 4.0, "pad": 6, "spearHits": 3, "blast": 0.5, "singularity": 240},
+  "balance": {
+    "unknownDamage": 20,
+    "fall": 40,
+    "zapCoil": 220,
+    "rainPerSecond": 35,
+    "drown": 2,
+    "thrown": {"Spear": 25, "Rock": 5},
+    "immuneTicks": 27, "immuneTicksLight": 13, "immuneTicksLong": 53,
+    "breathCooldown": 7, "dotInterval": 10,
+    "gravity": 0.4, "maxFall": 10, "jumpSpeed": 5.01, "jumpHeight": 15,
+    "wetGravity": 0.2, "wetMaxFall": 5, "wetJumpSpeed": 6.01, "wetMove": 0.5, "wetJumpHeight": 30,
+    "safeFallTiles": 40, "fallDamagePerTile": 10,
+    "knockbackX": 4.5, "knockbackY": -3.5,
+    "slideSpeed": 0.5, "slideDownSpeed": 4, "wallJumpX": 3,
+    "externalMoveTolerance": 30,
+    "manaCrystalStep": 20, "manaBaseMax": 20, "manaCrystalCap": 200
+  },
+  "refreshCycles": [1, 2],
+  "voidSea": {"lifePerSecond": 0.05, "depthsFilter": 0.05, "minFps": 30},
+  "rain": {"lifePerSecond": 0.05, "bossLifePerSecond": 0.005},
+  "starfall": 1200,
+  "meteorite": {"fromCycle": 5, "chance": 0.3333,"regions": ["HI", "CC"], "blocks": [120, 180]},
+  "echoPowers": {"blinkEchoes": 1, "stanceEchoes": 2, "offerEchoes": 3, "stillEchoes": 4, "reviveEchoes": 5, "ascendEchoes": 6,
+    "blinkTiles": 12, "blinkCooldown": 4, "blinkImmune": 0.5, "offerCooldown": 10, "stillSeconds": 5, "stillSpeed": 0.2, "stillCooldown": 30, "soulDelay": 1, "reviveLife": 0.5, "reviveImmune": 3,
+    "stanceSeconds": 10, "stanceCooldown": 5, "stanceSpeed": 0.5, "chargeSeconds": 1.5, "ascendRadius": 60},
+  "clans": {
+    "region": "OE",
+    "count": 3,
+    "size": [4, 6],
+    "pups": [1, 2],
+    "twoClanChance": 0.12,
+    "staleCycles": 6,
+    "catchUpCap": 8,
+    "farShare": 0.5,
+    "deepShare": 0.5,
+    "growMin": 3,
+    "growMax": 6,
+    "refillChance": 0.5,
+    "birthChance": 0.25,
+    "birthAdults": 2,
+    "splitCycles": 10,
+    "life": {
+      "rainMargin": 600, "fedMargin": 7200, "threatHalf": 300, "campValue": 0.02, "unseenFood": 2,
+      "restedAt": 0.4,
+      "scoutTicks": 30,
+      "forageGiveUp": 400,
+      "shareRange": 10,
+      "pupPlay": 1000,
+      "pupHop": 0.02,
+      "glanceChance": 0.003
+    },
+    "foeBites": {"Centipede": 0.999, "BigSpider": 0.999, "DropBug": 0.999},
+    "foeSpeeds": {"AquaCenti": 8.8, "BigSpider": 8.0, "SpitterSpider": 4.5, "MotherSpider": 4.6, "Spider": 6.5, "DropBug": 7.8, "EggBug": 9.4, "FireBug": 9.4, "Yeek": 2.7, "LanternMouse": 6.4,
+      "Vulture": 19.9, "KingVulture": 19.9, "MirosVulture": 19.9, "MirosBird": 15.0, "CicadaA": 18.7, "CicadaB": 18.7, "BigNeedleWorm": 14.2, "JetFish": 7.3, "BigEel": 5.5,
+      "Leech": 11.0, "SeaLeech": 11.0, "JungleLeech": 11.0, "Inspector": 7.0, "Deer": 2.7, "DaddyLongLegs": 4.7, "BrotherLongLegs": 4.7, "TerrorLongLegs": 4.7, "HunterDaddy": 4.0, "TempleGuard": 4.03, "SlugNPC": 3.3},
+    "hunt": {
+      "nerveLow": 0.6, "nerveHigh": 1.3,
+      "planEvery": 10, "horizon": 150,
+      "pupWeight": 3, "chiefWeight": 2, "needValue": 0.05, "starveValue": 0.3, "spareValue": 0.03,
+      "throwTiles": 10, "aimTicks": 10, "throwTicks": 30, "reachHalf": 200, "foodHalf": 600, "switchTicks": 20,
+      "minGain": 0.01, "spanMax": 2000, "tiredRisk": 1.5, "restStep": 40, "spearValue": 0.04, "foeSpeed": 2.5, "foeHaste": 1.2, "motionTicks": 200, "arriveSigma": 0.15, "clutchTick": 10, "clutchKelp": 30, "clutchMimic": 20, "clutchPole": 5, "mimicSpread": 60, "arriveMargin": 10, "throwEscape": 10, "pickTicks": 10,
+      "meleeCooldown": 160, "meleeRetry": 30,
+      "slamMinDrop": 5, "slamTicks": 120, "slamLaunchTicks": 24,
+      "rollRange": 40, "rollRunUp": 3, "rollStartMax": 14, "rollApproach": 300, "rollRunTicks": 40, "rollTicks": 50, "rollOvershoot": 3
+    }
+  },
+  "scavCity": {
+    "tiers": [["walkway"], ["hut", "plaza", "nest", "yard"], ["stall", "workshop", "emporium", "rack", "flag", "lamp", "rope", "totem", "beacon"]],
+    "beforeChief": 1,
+    "buildCycles": 5,
+    "startDelay": 2,
+    "plazaPull": 150,
+    "plazaTilesPer": 3,
+    "citizensPerHome": 1,
+    "stockPerCycle": 1,
+    "stockPerFetch": 0.25,
+    "theft": 0.3,
+    "dig": 0.1,
+    "repairCost": 0.05,
+    "chiefLike": 0.7,
+    "offenseLimit": 20,
+    "offenseRelief": 1,
+    "hideAt": 0.5,
+    "lightsOutAfter": 2,
+    "lightsOutCycles": 5,
+    "nightSeconds": 120
+  },
+  "scavShop": {
+    "resale": 0.2,
+    "barterScale": 0.5,
+    "tally": 500,
+    "coinLike": 0.05,
+    "coinLikeCap": 0.3,
+    "forge": [{"item": "rw:Spear", "weight": 3}, {"item": "rw:ScavengerBomb", "weight": 2}, {"item": "rw:ExplosiveSpear", "weight": 2}, {"item": "rw:ElectricSpear", "weight": 1}],
+    "items": {
+      "rw:Rock": 100, "rw:Spear": 900, "rw:ExplosiveSpear": 20000, "rw:ElectricSpear": 30000, "rw:Lantern": 10000, "rw:ScavengerBomb": 10000, "rw:FlareBomb": 4000,
+      "rw:PuffBall": 2000, "rw:FirecrackerPlant": 3000, "rw:DataPearl": 60000, "rw:VultureMask": 100000,
+      "rw:DangleFruit": 500, "rw:SlimeMold": 900, "rw:Mushroom": 1000, "rw:WaterNut": 400, "rw:SwollenWaterNut": 600, "rw:EggBugEgg": 1000,
+      "rw:JellyFish": 1000, "rw:KarmaFlower": 30000, "rw:BubbleGrass": 2000, "rw:FlyLure": 2000,
+      "rw:SporePlant": 20000, "rw:SingularityBomb": 60000, "rw:LillyPuck": 20000, "rw:GooieDuck": 100, "rw:GlowWeed": 10000
+    },
+    "zones": [
+      {
+        "rooms": ["LC_longslum", "LC_floorpipes", "LC_streets", "LC_fence"],
+        "pool": [
+          {"item": "rw:DangleFruit", "weight": 3}, {"item": "rw:Lantern", "weight": 2}, {"item": "rw:SlimeMold", "weight": 2}, {"item": "rw:Mushroom", "weight": 2}, {"item": "rw:SwollenWaterNut", "weight": 2},
+          {"item": "rw:FirecrackerPlant", "weight": 1}, {"item": "rw:FlareBomb", "weight": 1}
+        ]
+      },
+      {
+        "rooms": ["LC_A04", "LC_A05", "LC_tallSlums", "LC_slumtowers"],
+        "pool": [
+          {"item": "rw:ScavengerBomb", "weight": 2}, {"item": "rw:FlareBomb", "weight": 2}, {"item": "rw:FirecrackerPlant", "weight": 2}, {"item": "rw:ExplosiveSpear", "weight": 2}, {"item": "rw:PuffBall", "weight": 2},
+          {"item": "rw:DangleFruit", "weight": 2}, {"item": "rw:Lantern", "weight": 1}
+        ]
+      },
+      {
+        "rooms": ["LC_templeentrance", "LC_templegate", "LC_LAB01", "LC_LAB02", "LC_midlab", "LC_dome", "LC_westdome", "LC_eastdome"],
+        "pool": [
+          {"item": "rw:VultureMask", "weight": 1}, {"item": "rw:Lantern", "weight": 2}, {"item": "rw:ExplosiveSpear", "weight": 2}, {"item": "rw:FlareBomb", "weight": 2}, {"item": "rw:SlimeMold", "weight": 2}, {"item": "rw:Mushroom", "weight": 2}
+        ]
+      },
+      {
+        "rooms": ["LC_FINAL"],
+        "pool": [
+          {"item": "rw:DangleFruit", "weight": 3}, {"item": "rw:Lantern", "weight": 2}, {"item": "rw:SlimeMold", "weight": 2}, {"item": "rw:Mushroom", "weight": 2}, {"item": "rw:SwollenWaterNut", "weight": 2}, {"item": "rw:FirecrackerPlant", "weight": 2},
+          {"item": "rw:FlareBomb", "weight": 2}, {"item": "rw:ScavengerBomb", "weight": 2}, {"item": "rw:ExplosiveSpear", "weight": 2}, {"item": "rw:PuffBall", "weight": 2}, {"item": "rw:VultureMask", "weight": 1}
+        ]
+      }
+    ]
+  },
+  "difficulty": {
+    "classic": {"life": 1.0, "damage": 1.0, "knockback": 1.0, "defense": 0.5, "money": 1.0, "fleeLife": 0.25},
+    "expert": {"life": 2.0, "damage": 2.0, "knockback": 0.9, "defense": 0.75, "money": 2.5, "fleeLife": 0.2},
+    "master": {"life": 3.0, "damage": 3.0, "knockback": 0.8, "defense": 1.0, "money": 2.5, "fleeLife": 0.15}
+  }
+}

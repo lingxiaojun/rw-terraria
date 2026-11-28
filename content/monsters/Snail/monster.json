@@ -1,0 +1,10 @@
+{
+  "body": { "from": "Snail" },
+  "bestiary": {"region": "DS"},
+  "lethality": "none",
+  "passive": true,
+  "knockbackResist": 0.9,
+  "drops": {
+    "items": []
+  }
+}

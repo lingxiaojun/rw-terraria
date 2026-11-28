@@ -1,0 +1,6 @@
+{
+  "body": { "from": "PoleMimic" },
+  "bestiary": {"region": "SU"},
+  "lethality": "none",
+  "drops": { "value": 0, "items": [] }
+}

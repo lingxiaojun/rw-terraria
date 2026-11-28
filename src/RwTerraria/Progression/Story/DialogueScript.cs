@@ -7,13 +7,13 @@ namespace RwTerraria.Progression
     {
         internal string Who, Id;
         internal bool Manual;
-        /// <summary>不当面说、经由谁传话（如 overseer：五块卵石的监视者远程传话），null 为当面。</summary>
+        /// <summary>经由谁传话（如 overseer），null 为当面。</summary>
         internal string Via;
         internal object When, Resume;
         internal List<object> Lines, Then;
     }
 
-    // 台词文本直接写在 say 里（Lang.Text），{名字} 由 Vars 代入；wait、linger、still 单位为帧，still 等迭代器停稳
+    // 台词的 {名字} 由 Vars 代入；wait、linger 单位为帧。
     internal sealed class DialogueScript
     {
         internal static readonly Dictionary<string, System.Func<RainWorldGame, string>> Vars = new Dictionary<string, System.Func<RainWorldGame, string>>();
@@ -30,13 +30,14 @@ namespace RwTerraria.Progression
 
         internal string Who;
         internal bool Enabled;
+        internal object Spill;
         internal readonly List<DialogueBranch> Branches = new List<DialogueBranch>();
 
         internal static DialogueScript Get(string who)
         {
             if (Cache.TryGetValue(who, out DialogueScript s)) return s;
-            Dictionary<string, object> d = ContentDb.Read("base/dialogue/" + who + ".json");
-            s = new DialogueScript { Who = who, Enabled = d != null && ContentDb.Bool(d, "enabled", true) };
+            Dictionary<string, object> d = ContentDb.Read("dialogue/" + who + ".json");
+            s = new DialogueScript { Who = who, Enabled = d != null && ContentDb.Bool(d, "enabled", true), Spill = d != null && ContentDb.Has(d, "spill") ? d["spill"] : null };
             foreach (object o in ContentDb.List(d, "branches"))
             {
                 if (!(o is Dictionary<string, object> b)) continue;
@@ -65,9 +66,8 @@ namespace RwTerraria.Progression
 
         internal DialogueBranch Find(string id) => Branches.Find(b => b.Id == id);
 
-        /// <summary>stillPause 为 null 时 still 当作 wait；custom 先于内置项处理，返回 null 表示不认得。say 与 do 的 when 轮到该行时才判断（看得到前面动作的结果），其余在开始时判断。</summary>
-        internal static void Fill(Conversation conv, DialogueBranch b, ActionContext ctx, System.Func<int, Conversation.DialogueEvent> stillPause,
-            System.Func<Dictionary<string, object>, Conversation.DialogueEvent> custom = null)
+        /// <summary>custom 先于内置项处理，返回 null 表示不认得；say 与 do 的 when 轮到该行时才判断。</summary>
+        internal static void Fill(Conversation conv, DialogueBranch b, ActionContext ctx, System.Func<Dictionary<string, object>, Conversation.DialogueEvent> custom = null)
         {
             foreach (object o in b.Lines)
             {
@@ -75,13 +75,12 @@ namespace RwTerraria.Progression
                 if (!(o is Dictionary<string, object> l)) continue;
                 object when = ContentDb.Has(l, "when") ? l["when"] : null;
                 if (ContentDb.Has(l, "say")) conv.events.Add(new DialogueText(conv, ContentDb.Int(l, "wait", 0), Say(l["say"], ctx.Game), ContentDb.Int(l, "linger", 0), when, ctx.Game));
-                else if (ContentDb.Has(l, "do")) conv.events.Add(new DialogueAction(conv, ContentDb.List(l, "do"), ctx, when));
+                else if (ContentDb.Has(l, "do")) conv.events.Add(new DialogueAction(conv, ContentDb.List(l, "do"), ctx, when, Get(b.Who).Spill));
                 else if (!Conditions.Check(when, ctx.Game)) continue;
                 else if (custom?.Invoke(l) is Conversation.DialogueEvent ev) conv.events.Add(ev);
-                else if (ContentDb.Has(l, "still") && stillPause != null) conv.events.Add(stillPause(ContentDb.Int(l, "still", 0)));
-                else if (ContentDb.Has(l, "still") || ContentDb.Has(l, "wait")) conv.events.Add(new Conversation.WaitEvent(conv, ContentDb.Int(l, ContentDb.Has(l, "still") ? "still" : "wait", 0)));
+                else if (ContentDb.Has(l, "wait")) conv.events.Add(new Conversation.WaitEvent(conv, ContentDb.Int(l, "wait", 0)));
             }
-            if (b.Then.Count > 0) conv.events.Add(new DialogueAction(conv, b.Then, ctx));
+            if (b.Then.Count > 0) conv.events.Add(new DialogueAction(conv, b.Then, ctx, null, Get(b.Who).Spill));
         }
     }
 
@@ -113,19 +112,23 @@ namespace RwTerraria.Progression
         private readonly List<object> _actions;
         private readonly ActionContext _ctx;
 
-        private readonly object _when;
+        private readonly object _when, _spill;
 
-        internal DialogueAction(Conversation owner, List<object> actions, ActionContext ctx, object when = null) : base(owner, 0)
+        internal DialogueAction(Conversation owner, List<object> actions, ActionContext ctx, object when = null, object spill = null) : base(owner, 0)
         {
             _actions = actions;
             _ctx = ctx;
             _when = when;
+            _spill = spill;
         }
 
+        /// <summary>events[0] 是正在进行的这一项。</summary>
         public override void Activate()
         {
             base.Activate();
+            _ctx.Spilled = 0;
             if (Conditions.Check(_when, _ctx.Game)) StoryActions.Run(_actions, _ctx);
+            if (_ctx.Spilled > 0) owner.events.Insert(1, new DialogueText(owner, 0, _spill != null ? Lang.Text(_spill) : Lang.Get("dialogue.spill"), 40));
         }
     }
 }

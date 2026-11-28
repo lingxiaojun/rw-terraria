@@ -1,11 +1,11 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using RwTerraria.Progression;
 using RwTerraria.VanillaDataSys;
 using RwTerraria.WorldSys;
 using UnityEngine;
+using RwTerraria.PlayerSys;
 
 namespace RwTerraria.Npcs
 {
@@ -14,7 +14,7 @@ namespace RwTerraria.Npcs
     {
         internal string Id, Name, Room;
         internal int HomeX = -1, HomeY = -1;
-        /// <summary>脚底中点；X &lt; 0 表示还没摆放。</summary>
+        /// <summary>脚底中点；X &lt; 0 为还没摆放。</summary>
         internal float X = -1f, Y = -1f;
         internal int Life = -1, DiedCycle = -1;
 
@@ -47,15 +47,13 @@ namespace RwTerraria.Npcs
         private static float Float(string s) => float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : -1f;
     }
 
-    /// <summary>
-    /// 开局从存档串读，冬眠成功时写回（与房间记录同步回滚）；所在房间实体化时生成 TownNpc，卸载时记回位置、血量。
-    /// </summary>
+    /// <summary>住户存档：冬眠成功时写回，与房间记录同步回滚。</summary>
     internal sealed class NpcWorld
     {
         internal const string Key = "RWTNPC";
         internal const string GuideId = "guide", GuideRoom = "SU_A22", GuideShelter = "SU_S01";
 
-        private static readonly ConditionalWeakTable<RainWorldGame, NpcWorld> Worlds = new ConditionalWeakTable<RainWorldGame, NpcWorld>();
+        private static readonly GameTable<RainWorldGame, NpcWorld> Worlds = new GameTable<RainWorldGame, NpcWorld>();
 
         internal readonly List<Resident> Residents = new List<Resident>();
         internal readonly Dictionary<Resident, TownNpc> Live = new Dictionary<Resident, TownNpc>();
@@ -63,30 +61,19 @@ namespace RwTerraria.Npcs
 
         private NpcWorld(RainWorldGame game) => Game = game;
 
-        /// <summary>故事模式以外为 null。</summary>
         internal static NpcWorld For(RainWorldGame game)
         {
             if (!(game?.session is StoryGameSession s)) return null;
             return Worlds.GetValue(game, g => Load(g, s.saveState));
         }
 
-        /// <summary>丢掉内存中的住户（实体一并移除），下次访问从存档串重读。</summary>
-        internal static void Forget(RainWorldGame game)
-        {
-            if (Worlds.TryGetValue(game, out NpcWorld w))
-                foreach (Resident r in new List<Resident>(w.Live.Keys)) w.Unrealize(r);
-            Worlds.Remove(game);
-        }
-
         internal Resident Get(string id) => Residents.Find(r => r.Id == id);
 
-        /// <summary>解不出或重名的住户串原样写回，不丢。</summary>
         private readonly List<string> _raw = new List<string>();
 
         private static NpcWorld Load(RainWorldGame game, SaveState save)
         {
             var w = new NpcWorld(game);
-            if (Aftermath.Closed(game)) return w;
             foreach (string e in save.unrecognizedSaveStrings)
                 if (e.StartsWith(Key + "<svB>"))
                 {
@@ -107,7 +94,6 @@ namespace RwTerraria.Npcs
             foreach (Resident r in Residents) save.unrecognizedSaveStrings.Add(Key + "<svB>" + r.Encode());
         }
 
-        /// <summary>某房间里有家的活着的住户（ignore 除外）。</summary>
         internal List<Housing.Occupant> Occupants(string room, string ignore = null)
         {
             var l = new List<Housing.Occupant>();
@@ -116,14 +102,13 @@ namespace RwTerraria.Npcs
             return l;
         }
 
-
         internal void OnRoomLoaded(Room room)
         {
             string name = room.abstractRoom.name;
             FineGrid g = FineGrid.For(room);
             foreach (Resident r in Residents)
             {
-                if (!r.Alive || r.Room != name || Live.ContainsKey(r) || r.Def == null || r.Def.Disabled) continue;
+                if (!r.Alive || r.Room != name || Live.ContainsKey(r) || r.Def == null) continue;
                 if (!r.Homeless)
                 {
                     if (Housing.StillHome(g, r.HomeX, r.HomeY, r.Id, Occupants(name, r.Id))) { r.HomeX = Housing.BestX; r.HomeY = Housing.BestY; }
@@ -131,6 +116,7 @@ namespace RwTerraria.Npcs
                     {
                         Log.Info($"npc {r.Id}: house in {name} at ({r.HomeX},{r.HomeY}) no longer valid, homeless");
                         r.HomeX = r.HomeY = -1;
+                        UI.TerraChat.Add(Core.Lang.Get("msg.npc.homeless", "name", r.FullName), new Color(1f, 0.85f, 0.4f));
                     }
                 }
                 Realize(room, r);
@@ -173,18 +159,15 @@ namespace RwTerraria.Npcs
             RoomRecord rec = WorldRefresh.Record(room);
             if (rec == null) return;
             rec.Houses.Clear();
-            rec.Houses.AddRange(Housing.Scan(FineGrid.For(room)));
+            rec.Houses.AddRange(Housing.Scan(FineGrid.For(room), For(room.game)?.Occupants(room.abstractRoom.name) ?? new List<Housing.Occupant>()));
         }
 
-
-        /// <summary>周期切换：先重查已加载房间的房屋，再逐个入住，直到没有空房屋或没有要来的 NPC。</summary>
         internal List<Resident> CycleArrivals()
         {
             WorldMapData.For(Game).Complete();
             foreach (AbstractRoom a in Game.world.abstractRooms)
                 if (a?.realizedRoom != null) RecordHouses(a.realizedRoom);
             var came = new List<Resident>();
-            if (Aftermath.Closed(Game)) return came;
             for (int n = 0; n <= NpcDefs.All.Count; n++)
             {
                 Resident r = ArriveOne();
@@ -194,24 +177,20 @@ namespace RwTerraria.Npcs
             return came;
         }
 
-        /// <summary>
-        /// 阶段够的 NPC 里，先是在场无家的、再是未来过或死后满重生周期的，各按泰拉 NPC 类型号顺序，第一个住进任一空房屋。
-        /// 向导开局在 SU_A22 无家，同样入住；死后满周期而无空房屋时回到 SU_A22 无家。第一次入住记剧情时间戳 npc.&lt;id&gt;。
-        /// </summary>
         private Resident ArriveOne()
         {
             int tier = Stages.Tier(Game), cycle = Stages.Cycle(Game);
             RoomStore store = RoomStore.For(Game);
-            // 已在场的无家 NPC 先入住，之后才来新的或重生的
             foreach (bool homelessPass in new[] { true, false })
             foreach (NpcDef def in NpcDefs.All)
             {
-                if (def.Stage > tier || def.Disabled || !Progression.Conditions.Check(def.MoveInWhen, Game)) continue;
+                if (def.Stage > tier || !Progression.Conditions.Check(def.MoveInWhen, Game)) continue;
                 Resident r = Get(def.Id);
                 if (r?.Room != null && WorldMapData.LocationError(Game, r.Room.Split('_')[0], r.Room) != null) continue;
                 bool homeless = r != null && r.Alive && r.Homeless;
                 if (homeless != homelessPass) continue;
-                bool due = homeless || r == null || (!r.Alive && cycle >= r.DiedCycle + def.RespawnCycles);
+                // 这里在周期结束时跑，入住的是下一个周期
+                bool due = homeless || r == null || (!r.Alive && cycle + 1 >= r.DiedCycle + def.RespawnCycles);
                 if (!due) continue;
                 bool housed = FreeHouse(store, def.Id, out string room, out Vector2Int home);
                 if (!housed && def.Id == GuideId && r != null && !r.Alive)
@@ -242,15 +221,14 @@ namespace RwTerraria.Npcs
             Log.Info($"npc {r.Id} moved in: room {r.Room} home ({r.HomeX},{r.HomeY})");
         }
 
-        /// <summary>复活或入住到 room 的家（-1 = 无家），所在房间已实体化则立即生成。</summary>
         internal void Revive(Resident r, string room, int homeX, int homeY)
         {
             Unrealize(r);
             r.Room = room;
             r.HomeX = homeX;
             r.HomeY = homeY;
-            r.X = homeX >= 0 ? homeX * 16f + 8f : -1f;
-            r.Y = homeX >= 0 ? homeY * 16f : -1f;
+            r.X = homeX >= 0 ? homeX * TerraTiles.Tile + 8f : -1f;
+            r.Y = homeX >= 0 ? homeY * TerraTiles.Tile : -1f;
             r.Life = -1;
             r.DiedCycle = -1;
             Room loaded = RoomByName(room);
@@ -264,7 +242,6 @@ namespace RwTerraria.Npcs
             return a?.realizedRoom != null && a.realizedRoom.fullyLoaded ? a.realizedRoom : a?.realizedRoom;
         }
 
-        /// <summary>记录里第一个空着的房屋（房间按名字排序）。</summary>
         private bool FreeHouse(RoomStore store, string who, out string room, out Vector2Int home)
         {
             room = null;
@@ -288,7 +265,6 @@ namespace RwTerraria.Npcs
             return false;
         }
 
-        /// <summary>过 respawnCycles 个周期后在周期切换时重新入住。</summary>
         internal void Died(Resident r)
         {
             r.DiedCycle = Stages.Cycle(Game);

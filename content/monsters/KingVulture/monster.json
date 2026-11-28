@@ -1,0 +1,12 @@
+{
+  "body": { "from": "KingVulture" },
+  "bestiary": {"region": "CC"},
+  "lethality": "mid",
+  "damageRatio": { "tusk": 1.16 },
+  "knockbackResist": 0.1,
+  "drops": {
+    "items": [
+      { "item": "rw:VultureMask", "chance": "1/5" }
+    ]
+  }
+}

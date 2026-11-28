@@ -1,6 +1,5 @@
 namespace RwTerraria.Projectiles
 {
-    /// <summary>环境改造枪的喷流：不可见，射程内只对腐化生效。</summary>
     [AiStyle(31)]
     internal sealed class Ai031Spray : ProjAi
     {
@@ -10,11 +9,9 @@ namespace RwTerraria.Projectiles
         {
             if (p.Item?.Type == Items.RwItems.RotSprayer)
             {
-                if (p.Ai[0] * p.Velocity.magnitude > WorldSys.RotGrowth.Tuning("range") * 20f / Core.TerraScale.Px) { p.Kill(); return; }
                 UnityEngine.Vector2 at = p.Host.ToRoom(p.Center);
                 WorldSys.RotGrowth.Spray(p.Room, at);
                 Combat.LongLegs.Spray(p.Host.Player, p.Room, p.Box, p.Host.RoomH);
-                Bosses.SsRot.RotBoss.Spray(p.Room, at);
             }
             if (p.TimeLeft > 133) p.TimeLeft = 133;
             float n = p.Ai[0]++;

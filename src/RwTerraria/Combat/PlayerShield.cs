@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.CompilerServices;
 using RwTerraria.Items;
 using RwTerraria.PlayerSys;
 using RwTerraria.Projectiles;
@@ -7,32 +6,28 @@ using UnityEngine;
 
 namespace RwTerraria.Combat
 {
-    /// <summary>举盾：按住右键举盾，防御加成、移速降低。</summary>
+    /// <summary>举盾与格挡：原版只有手持中士联盾能举，紫蜥颅盾让手持没有右键用法的物品时也能举。</summary>
     internal sealed class PlayerShield
     {
-        private static readonly ConditionalWeakTable<Player, PlayerShield> Table = new ConditionalWeakTable<Player, PlayerShield>();
+        private static readonly GameTable<Player, PlayerShield> Table = new GameTable<Player, PlayerShield>();
 
         internal static PlayerShield For(Player p) => Table.GetValue(p, _ => new PlayerShield());
 
-        internal const int ParryDuration = 20, LowerCooldown = 15, LowerAttackCooldown = 20, RaisedDefense = 20;
+        internal const int LowerCooldown = 15, LowerAttackCooldown = 20;
+        internal static int ParryDuration(Player p) => PlayerStats.Of(p).Flag("lizardSet") ? 30 : 20;
+        internal static int RaisedDefense(Player p) => PlayerStats.Of(p).Flag("lizardSet") ? 25 : 20;
         internal const int StrikingMomentBuff = 198, StrikingMomentTime = 300, StrikingMomentMult = 5;
-        private const int BouncingShield = 4760, BouncingShieldProj = 866;
 
         internal bool Raised;
         internal int ParryTimeLeft;
         internal int ParryCooldown;
 
-        internal static bool IsShieldWeapon(int type) => type == BouncingShield;
-
-        internal static bool HasRaisable(Player p) => PlayerStats.Of(p).Flag("hasRaisableShield") || BouncingShieldInHand(p);
-
-        internal static bool BouncingShieldInHand(Player p) =>
-            PlayerInventory.For(p).Held?.Type == BouncingShield && ProjectileHost.For(p).Count(BouncingShieldProj) < 1;
+        internal static bool HasRaisable(Player p) => PlayerStats.Of(p).Flag("hasRaisableShield") || PlayerStats.Of(p).Flag("skullShield");
 
         internal void Frame(Player p)
         {
             if (ParryCooldown > 0 && --ParryCooldown == 0) ReadyEffect(p);
-            if (ParryTimeLeft > 0 && ++ParryTimeLeft > ParryDuration) ParryTimeLeft = 0;
+            if (ParryTimeLeft > 0 && ++ParryTimeLeft > ParryDuration(p)) ParryTimeLeft = 0;
         }
 
         private static void ReadyEffect(Player p)
@@ -60,17 +55,21 @@ namespace RwTerraria.Combat
         internal static bool TryParryContact(Player p, PlayerHealth h, Creature attacker, int rolled, int hitDir)
         {
             if (!For(p).CanParryAgainst(p, ProjectileHost.For(p).CreatureCenter(attacker).x, attacker.mainBodyChunk.vel)) return false;
-            PlayerCombat.Thorns(p, attacker, rolled, hitDir);
+            Thorns(p, attacker, rolled, hitDir);
             h.GiveImmuneTimeForCollisionAttack(PlayerStats.Of(p).LongInvince ? 60 : 30);
             PlayerBuffs.For(p).Add(StrikingMomentBuff, StrikingMomentTime);
-            AutoTest.Runner.Trace($"player parried {Creatures.Monsters.Of(attacker)}");
             return true;
+        }
+
+        private static void Thorns(Player p, Creature attacker, int rolled, int hitDir)
+        {
+            if (attacker == null || attacker.dead || Targeting.IsFriendly(attacker) || Targeting.DontTakeDamage(attacker)) return;
+            PlayerHits.Direct(p, attacker, Mathf.Min(1000, rolled * 2), 5f, -hitDir, false, "thorns", at: p.mainBodyChunk.pos);
         }
 
         internal static bool TryParryShot(Player p, float x, Vector2 vel, string what)
         {
             if (!For(p).CanParryAgainst(p, x, vel)) return false;
-            AutoTest.Runner.Trace($"player parried {what}");
             return true;
         }
 
@@ -81,7 +80,5 @@ namespace RwTerraria.Combat
             b.Remove(StrikingMomentBuff);
             return damage * StrikingMomentMult;
         }
-
-        internal static bool AppliesToProj(int type) => type != 181 && type != 566;
     }
 }

@@ -1,0 +1,8 @@
+{
+  "body": { "from": "SmallCentipede" },
+  "bestiary": {"region": "SU"},
+  "damage": { "default": 8 },
+  "drops": {
+    "items": []
+  }
+}

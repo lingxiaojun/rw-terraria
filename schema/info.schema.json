@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "信息饰品 base/items/info.json",
+  "title": "信息饰品 items/info.json",
   "type": "object",
   "properties": {
     "items": {

@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>分节随从（百足翼）：头、身、尾逐节相连跟随。</summary>
     internal static class Ai121StardustDragon
     {
         internal static int HeadOf(int type) => type >= RwItems.CentiwingMinion && type <= RwItems.CentiwingMinion + 3 ? RwItems.CentiwingMinion : 0;
@@ -48,7 +47,7 @@ namespace RwTerraria.Projectiles
             p.Velocity = Vector2.zero;
             Vector2 d = aheadCenter - p.Center;
             if (aheadRot != p.Rotation) d = Geom.Rotate(d, MinionMath.WrapAngle(aheadRot - p.Rotation) * 0.1f);
-            p.Rotation = MinionMath.ToRotation(d) + Mathf.PI / 2f;
+            p.Rotation = Geom.Angle(d) + Mathf.PI / 2f;
             Resize(p, scale, size);
             if (d != Vector2.zero) p.Center = aheadCenter - d.normalized * 16f * scale;
             p.SpriteDirection = d.x > 0f ? 1 : -1;

@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace RwTerraria.Items
 {
-    /// <summary>泰拉前缀。带前缀的物品定义是原定义改好数值的副本，按 (原定义, 前缀) 缓存。</summary>
+    /// <summary>前缀：带前缀的物品定义是原定义改好数值的副本，按 (原定义, 前缀) 缓存。</summary>
     internal static class Prefixes
     {
         private static readonly string[] Names =
@@ -83,7 +83,6 @@ namespace RwTerraria.Items
 
         private static ItemDef Base(ItemDef d) => d?.Unprefixed ?? d;
 
-        // 改不动前缀声称要改的数值时为 false
         private static bool TryStats(ItemDef d, int p, out Stat s, out float value)
         {
             s = Stats.TryGetValue(p, out Stat st) ? st : S();
@@ -155,10 +154,10 @@ namespace RwTerraria.Items
             return s.Prefix;
         }
 
-        internal static int ReforgeCost(ItemStack s)
+        internal static int ReforgeCost(ItemStack s, float priceAdjust)
         {
             if (s?.Def == null) return 0;
-            long v = (long)s.Def.Value * s.Stack;
+            long v = (long)((long)s.Def.Value * s.Stack * priceAdjust);
             return (int)(v / 3);
         }
 
@@ -182,6 +181,8 @@ namespace RwTerraria.Items
             c.Scale = b.Scale * s.Size;
             c.ShootSpeed = b.ShootSpeed * s.Sht;
             c.Crit = b.Crit + s.Crt;
+            c.ArmorPenetration = b.ArmorPenetration + s.Pen;
+            c.BonusTagDamage = b.BonusTagDamage + s.Tag;
             int rare = b.Rare;
             if (value >= 1.2f) rare += 2;
             else if (value >= 1.05f) rare++;
@@ -193,8 +194,6 @@ namespace RwTerraria.Items
             Cache[key] = c;
             return c;
         }
-
-        internal static int Count => Names.Length;
 
         internal static string Name(int p) => p > 0 && p < Names.Length ? TerraLang.Get("Prefix." + Names[p]) : "";
 
@@ -246,6 +245,12 @@ namespace RwTerraria.Items
             Pct(d.Scale, b.Scale, 43);
             Pct(d.ShootSpeed, b.ShootSpeed, 44);
             Pct(d.KnockBack, b.KnockBack, 45);
+            void Flat(int diff, string key)
+            {
+                if (diff != 0) l.Add(new KeyValuePair<string, bool>(string.Format(System.Globalization.CultureInfo.InvariantCulture, TerraLang.Get(key), diff), diff > 0));
+            }
+            Flat(d.ArmorPenetration - b.ArmorPenetration, "CommonItemTooltip.PrefixArmorPenetration");
+            Flat(d.BonusTagDamage - b.BonusTagDamage, "CommonItemTooltip.PrefixTagDamage");
             int p = d.Prefix;
             if (p >= 62 && p <= 65) l.Add(new KeyValuePair<string, bool>("+" + (p - 61) + Tip(25), true));
             if (p == 66) l.Add(new KeyValuePair<string, bool>("+20 " + Tip(31), true));

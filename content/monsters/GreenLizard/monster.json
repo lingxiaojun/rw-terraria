@@ -1,0 +1,11 @@
+{
+  "body": { "from": "GreenLizard" },
+  "bestiary": {"region": "SU"},
+  "knockbackResist": 0.8,
+  "drops": {
+    "items": [
+      { "item": "rw:LizardScale", "min": 1, "max": 2 },
+      { "item": "Bone", "chance": "1/2" }
+    ]
+  }
+}

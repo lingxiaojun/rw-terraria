@@ -1,0 +1,8 @@
+{
+  "body": { "from": "Scavenger" },
+  "bestiary": {"region": "SU"},
+  "lethality": "low",
+  "drops": {
+    "items": []
+  }
+}

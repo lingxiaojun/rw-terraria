@@ -55,10 +55,12 @@ namespace RwTerraria.Developer
         private static void Bind(RainCycle cycle)
         {
             if (_cycle == cycle) return;
+            // 强制天气中换了世界：新周期里拷来的是强制值，自然值沿用已记下的
+            bool carried = _cycle != null && Weather != WeatherControl.Natural;
             Restore();
             _cycle = cycle;
             _rain = cycle.world.game.globalRain;
-            _timer = cycle.timer; _preTimer = cycle.preTimer; _deathHit = cycle.deathRainHasHit;
+            if (!carried) { _timer = cycle.timer; _preTimer = cycle.preTimer; _deathHit = cycle.deathRainHasHit; }
             _death = _rain.deathRain;
             _intensity = _rain.Intensity; _flood = _rain.flood; _floodSpeed = _rain.floodSpeed;
             // The saved death-rain object must not be mutated by the forced weather.

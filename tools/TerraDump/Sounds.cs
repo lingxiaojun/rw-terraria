@@ -19,8 +19,6 @@ static partial class Program
         float vol = (float)Get(s, "Volume"), pv = (float)Get(s, "PitchVariance");
         if (vol != 1f) row["vol"] = Math.Round(vol, 4);
         if (pv != 0f) row["pv"] = Math.Round(pv, 4);
-        int max = (int)Get(s, "MaxTrackedInstances");
-        if (max != 0) row["max"] = max;
         int kind = Convert.ToInt32(Get(s, "Type"));
         if (kind != 0) row["kind"] = kind;
         return row;

@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 魔力星：右上角竖排，每星 20 点。
     internal sealed class ManaDisplay
     {
         private const string Dir = "Images/UI/PlayerResourceSets/FancyClassic/";

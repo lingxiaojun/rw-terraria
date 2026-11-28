@@ -5,8 +5,7 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.SpiderQueen
 {
-    // 吐网（泰拉弹幕 472，黑隐士的蛛网）：命中玩家即网住（减益 149）webbed 秒；撞到地形时在落点铺一片临时蛛网。
-    // 参数取发射者的怪数据 web（HostileSource 为 "键 怪id"）。
+    // 吐网：命中玩家即网住，撞地形时铺一片临时蛛网。
     [ProjTypes(472)]
     internal sealed class WebSpit : ProjType
     {

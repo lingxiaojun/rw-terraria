@@ -9,7 +9,7 @@ namespace RwTerraria.Items
     internal sealed class PopupText : CosmeticSprite
     {
         private const int ActiveTime = 60;
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Room, List<PopupText>> Rooms = new System.Runtime.CompilerServices.ConditionalWeakTable<Room, List<PopupText>>();
+        private static readonly GameTable<Room, List<PopupText>> Rooms = new GameTable<Room, List<PopupText>>();
 
         private string _name;
         private long _stack, _coins;
@@ -45,7 +45,7 @@ namespace RwTerraria.Items
             if (coins > 0) t._coins += coins;
             else t._stack += stack;
             t._life = Mathf.Max(t._life, ActiveTime);
-            t._color = UI.UiStrings.RareColor(s.Def?.Rare ?? 0);
+            t._color = UI.UiStrings.RareColor(s.Def?.ShownRare ?? 0);
             if (t._coins > 0) t.CoinLook();
             t.Restart(roomPos);
         }
@@ -133,6 +133,7 @@ namespace RwTerraria.Items
         {
             if (slatedForDeletetion || room == null) { base.DrawSprites(sLeaser, rCam, timeStacker, camPos); return; }
             FContainer c = sLeaser.containers[0];
+            c.isVisible = !UI.TerraHud.HideUI;
             // 镜头离开又回来时容器是新的，要重建文字
             if (_display != _drawn || c.GetChildCount() == 0)
             {

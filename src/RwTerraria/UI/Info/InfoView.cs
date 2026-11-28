@@ -5,7 +5,6 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 物品栏关着时画图标 + 文字行；打开时只画图标作开关（点击隐藏/显示）。常驻行没有开关。
     internal sealed class InfoView
     {
         private const float MaxTextW = 215f;

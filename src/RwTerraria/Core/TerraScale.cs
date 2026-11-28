@@ -8,33 +8,40 @@ namespace RwTerraria.Core
         internal const float Px = 0.625f;
         internal const float FramesPerTick = 1.5f;
 
-        // 泰拉玩家碰撞箱（泰拉 px）
         internal const int PlayerW = 20, PlayerH = 42;
         internal const float HitboxW = PlayerW * Px, HitboxH = PlayerH * Px;
 
-        // 泰拉 px（y 向下）与房间 px（y 向上）互换
         internal static Vector2 ToRoom(Vector2 t, float roomH) => new Vector2(t.x * Px, roomH - t.y * Px);
         internal static Vector2 ToTerra(Vector2 r, float roomH) => new Vector2(r.x / Px, (roomH - r.y) / Px);
 
-        // 房间坐标 ↔ 屏幕坐标（y 向上，即 HUD、Bloom 层的坐标）。镜头缩放（SBCameraScroll）只变换精灵层 0–10，所以按精灵层的实际变换换算；不缩放时就是减去镜头位置。
-        internal static Vector2 CamPos(RoomCamera cam, float timeStacker)
+        // 按精灵层 0–10 的实际变换换算（SBCameraScroll 只缩放这几层）。
+        private static readonly Vector2?[] Drawn = new Vector2?[4];
+
+        internal static void Enable()
         {
-            Vector2 p = Vector2.Lerp(cam.lastPos, cam.pos, timeStacker);
+            On.RoomCamera.SpriteLeaser.Update += (orig, self, timeStacker, rCam, camPos) =>
+            {
+                orig(self, timeStacker, rCam, camPos);
+                if (rCam.cameraNumber < Drawn.Length) Drawn[rCam.cameraNumber] = camPos;
+            };
+        }
+
+        internal static Vector2 CamPos(RoomCamera cam)
+        {
+            if (cam.cameraNumber < Drawn.Length && Drawn[cam.cameraNumber] is Vector2 drawn) return drawn;
+            Vector2 p = cam.pos;
             return new Vector2(Mathf.Floor(p.x), Mathf.Floor(p.y)) + cam.offset + cam.hardLevelGfxOffset;
         }
 
-        /// <summary>精灵层坐标（房间坐标减镜头位置，即 DrawSprites 里的 pos - camPos）→ 屏幕坐标。</summary>
         internal static Vector2 ToScreen(RoomCamera cam, Vector2 layerPos) => cam.SpriteLayers[0].LocalToStage(layerPos);
-        internal static Vector2 RoomToScreen(RoomCamera cam, Vector2 room, float timeStacker) => ToScreen(cam, room - CamPos(cam, timeStacker));
-        internal static Vector2 ScreenToRoom(RoomCamera cam, Vector2 screen, float timeStacker) => cam.SpriteLayers[0].StageToLocal(screen) + CamPos(cam, timeStacker);
-        /// <summary>镜头此刻看得到的房间范围。</summary>
-        internal static Rect ViewRect(RoomCamera cam, float timeStacker)
+        internal static Vector2 RoomToScreen(RoomCamera cam, Vector2 room) => ToScreen(cam, room - CamPos(cam));
+        internal static Vector2 ScreenToRoom(RoomCamera cam, Vector2 screen) => cam.SpriteLayers[0].StageToLocal(screen) + CamPos(cam);
+        internal static Rect ViewRect(RoomCamera cam)
         {
-            Vector2 a = ScreenToRoom(cam, Vector2.zero, timeStacker), b = ScreenToRoom(cam, cam.sSize, timeStacker);
+            Vector2 a = ScreenToRoom(cam, Vector2.zero), b = ScreenToRoom(cam, cam.sSize);
             return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
         }
 
-        /// <summary>房间里的长度到屏幕上的倍数。</summary>
         internal static float Zoom(RoomCamera cam) => cam.SpriteLayers[0].scaleX;
     }
 }

@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    /// <summary>可悬停地图图标，中心为泰拉屏幕坐标；Pylon 非 null 时可点击传送。</summary>
     internal struct MapIcon
     {
         internal Vector2 At, Half;
@@ -15,10 +14,9 @@ namespace RwTerraria.UI
         internal Pylon Pylon;
     }
 
-    // 把区域地图画进屏幕矩形，图标层画在其上并记下悬停区。
-    // 屏幕 = ScreenCenter + (地图 - MapCenter) × Z（y 翻转）。
     internal sealed class MapCanvas
     {
+        private static readonly Color Frame = new Color(0.33f, 0.4f, 0.52f, 0.85f), Hollow = new Color(0f, 0f, 0f, 0.9f), Pick = new Color(1f, 0.85f, 0.45f, 1f);
         private readonly FContainer _c = new FContainer(), _icons = new FContainer();
         private TriangleMesh _mesh;
         private string _meshElement;
@@ -28,6 +26,9 @@ namespace RwTerraria.UI
         internal Vector2 ScreenCenter, MapCenter;
         internal float Z = 2f;
         internal Rect Clip;
+        internal bool Pipes;
+        internal HashSet<string> Sky;
+        internal int SkyHover = -1;
         internal readonly List<MapIcon> Icons = new List<MapIcon>();
 
         internal MapCanvas(FContainer parent)
@@ -53,6 +54,7 @@ namespace RwTerraria.UI
             _used = 0;
             if (m != null) DrawMesh(m, alpha);
             else if (_mesh != null) _mesh.isVisible = false;
+            if (m != null && Sky != null) DrawSky(m);
             if (m != null) DrawIcons(m, p, iconScale, Mathf.Max(alpha, 0.5f * fade));
             for (int i = _used; i < _pool.Count; i++) _pool[i].isVisible = false;
         }
@@ -105,6 +107,7 @@ namespace RwTerraria.UI
             if (s.element != e) s.element = e;
             s.scaleX = scale * (flipX ? -1f : 1f);
             s.scaleY = scale;
+            s.rotation = 0f;
             s.x = Mathf.Round(at.x);
             s.y = Ui.H - Mathf.Round(at.y);
             s.color = color;
@@ -115,8 +118,80 @@ namespace RwTerraria.UI
         private void Icon(Vector2 at, Vector2 size, float scale, string text, Pylon pylon = null) =>
             Icons.Add(new MapIcon { At = at, Half = size * scale / 2f, Text = text, Pylon = pylon });
 
+        private void Line(Vector2 a, Vector2 b, float width, Color color)
+        {
+            Vector2 sa = ToScreen(a), sb = ToScreen(b);
+            if (!Inside(sa, 0f) && !Inside(sb, 0f)) return;
+            FSprite s = Next();
+            s.element = Futile.atlasManager.GetElementWithName("pixel");
+            Vector2 mid = (sa + sb) / 2f;
+            s.x = mid.x;
+            s.y = Ui.H - mid.y;
+            s.scaleX = Vector2.Distance(sa, sb);
+            s.scaleY = width;
+            s.rotation = Mathf.Atan2(sb.y - sa.y, sb.x - sa.x) * Mathf.Rad2Deg;
+            s.color = color;
+            s.isVisible = true;
+        }
+
+        // 飞不进的房间画成黑底框，指着的可飞房间描金边
+        private void DrawSky(RegionMap m)
+        {
+            for (int i = 0; i < m.RoomCount; i++)
+            {
+                int room = m.FirstRoom + i;
+                Rect r = m.RoomRect(room);
+                Vector2 a = ToScreen(new Vector2(r.xMin, r.yMax)), b = ToScreen(new Vector2(r.xMax, r.yMin));
+                if (b.x < Clip.xMin || a.x > Clip.xMax || b.y < Clip.yMin || a.y > Clip.yMax) continue;
+                if (Sky.Contains(m.RoomName(i)))
+                {
+                    if (room != SkyHover) continue;
+                    Box(a.x - 2f, a.y - 2f, b.x + 2f, a.y, Pick);
+                    Box(a.x - 2f, b.y, b.x + 2f, b.y + 2f, Pick);
+                    Box(a.x - 2f, a.y, a.x, b.y, Pick);
+                    Box(b.x, a.y, b.x + 2f, b.y, Pick);
+                    continue;
+                }
+                Box(a.x, a.y, b.x, b.y, Frame);
+                if (b.x - a.x > 2f && b.y - a.y > 2f) Box(a.x + 1f, a.y + 1f, b.x - 1f, b.y - 1f, Hollow);
+            }
+        }
+
+        private void Box(float x0, float y0, float x1, float y1, Color color)
+        {
+            FSprite s = Next();
+            s.element = Futile.atlasManager.GetElementWithName("pixel");
+            s.rotation = 0f;
+            s.x = (x0 + x1) / 2f;
+            s.y = Ui.H - (y0 + y1) / 2f;
+            s.scaleX = x1 - x0;
+            s.scaleY = y1 - y0;
+            s.color = color;
+            s.isVisible = true;
+        }
+
+        private void DrawPipes(RegionMap m, float s, float alpha)
+        {
+            var mouth = new Color(1f, 0.85f, 0.4f, alpha);
+            FAtlasElement dot = Futile.atlasManager.GetElementWithName("pixel");
+            foreach (RegionMap.Link k in m.Links)
+            {
+                bool ea = m.Explored(k.AtA) > 0f, eb = m.Explored(k.AtB) > 0f;
+                if (ea && eb) Line(k.AtA, k.AtB, Mathf.Max(1f, s * 1.5f), new Color(1f, 0.9f, 0.6f, alpha * 0.6f));
+                for (int end = 0; end < 2; end++)
+                {
+                    if (!(end == 0 ? ea : eb)) continue;
+                    Vector2 sc = ToScreen(end == 0 ? k.AtA : k.AtB);
+                    if (!Put(dot, sc, 6f * s, mouth)) continue;
+                    string name = m.RoomName((end == 0 ? k.B : k.A) - m.FirstRoom);
+                    Icons.Add(new MapIcon { At = sc, Half = new Vector2(5f, 5f) * s, Text = Lang.Get("map.pipe", "room", name) });
+                }
+            }
+        }
+
         private void DrawIcons(RegionMap m, Player p, float s, float alpha)
         {
+            if (Pipes && Sky == null) DrawPipes(m, s, alpha);
             var white = new Color(1f, 1f, 1f, alpha);
             RainWorldGame game = p.room?.game ?? p.abstractCreature.world.game;
             HUD.Map.MapData data = m.Source.mapData;
@@ -124,25 +199,34 @@ namespace RwTerraria.UI
             foreach (HUD.Map.MapData.ShelterData sh in data.shelterData ?? new HUD.Map.MapData.ShelterData[0])
             {
                 Vector2 mp = m.ToMap(sh.roomIndex, sh.markerPos);
-                if (m.Explored(mp, m.LayerOf(sh.roomIndex)) <= 0f) continue;
+                if (m.Explored(mp) <= 0f) continue;
                 const string tex = "Images/UI/SpawnBed";
                 Vector2 at = ToScreen(mp);
                 bool isDen = m.RoomName(sh.roomIndex - m.FirstRoom) == den;
-                if (Put(Textures.Get(tex), at, s, isDen ? white : new Color(0.75f, 0.75f, 0.75f, alpha)))
+                if (Put(Textures.Get(tex), at, s, (isDen ? white : new Color(0.75f, 0.75f, 0.75f, alpha))))
                     Icon(at, Textures.Size(tex), s, Lang.Get(isDen ? "map.icon.den" : "map.icon.shelter"));
+            }
+            if (PlayerSys.BedSleep.Spot(game, out string bedRoom, out Vector2 bedPos) && bedRoom == den && game.world?.region?.name == m.Region && game.world.GetAbstractRoom(den) is AbstractRoom bed)
+            {
+                const string tex = "Images/UI/SpawnBed";
+                Vector2 mp = m.ToMap(bed.index, bedPos);
+                Vector2 at = ToScreen(mp);
+                if (m.Explored(mp) > 0f && Put(Textures.Get(tex), at, s, (white)))
+                    Icon(at, Textures.Size(tex), s, Lang.Get("map.icon.bed"));
             }
             foreach (HUD.Map.MapData.GateData g in data.gateData ?? new HUD.Map.MapData.GateData[0])
             {
                 Rect r = m.RoomRect(g.roomIndex);
-                if (m.Explored(r.center, m.LayerOf(g.roomIndex)) <= 0f) continue;
+                if (m.Explored(r.center) <= 0f) continue;
                 string gate = m.RoomName(g.roomIndex - m.FirstRoom);
                 int need = Progression.Gates.Requirement(gate, m.Region);
+                if (need <= 0) continue;
                 FAtlasElement e = Futile.atlasManager.GetElementWithName("smallKarmaNoRing" + Mathf.Clamp(need - 1, 0, 4));
                 Vector2 at = ToScreen(r.center);
                 string other = Progression.Gates.OtherRegion(gate, m.Region);
                 string name = other != null ? Region.GetRegionFullName(other, game.StoryCharacter) : gate;
                 if (game.rainWorld.inGameTranslator != null) name = game.rainWorld.inGameTranslator.Translate(name);
-                if (Put(e, at, s, white)) Icon(at, new Vector2(e.sourceSize.x, e.sourceSize.y), s, Lang.Get("map.icon.gate", "region", name, "karma", need));
+                if (Put(e, at, s, (white))) Icon(at, new Vector2(e.sourceSize.x, e.sourceSize.y), s, Lang.Get("map.icon.gate", "region", name, "karma", need));
             }
             foreach (Pylon y in Pylons.Of(m.Region))
             {
@@ -151,8 +235,8 @@ namespace RwTerraria.UI
                 if (room < 0) continue;
                 Vector2 at = ToScreen(m.ToMap(room, y.Base + new Vector2(0f, 20f)));
                 const string tex = "Images/Extra_182";
-                FAtlasElement e = Textures.Part(tex, y.Style * 30, 0, 30, (int)Textures.Size(tex).y);
-                if (Put(e, at, s, white)) Icon(at, new Vector2(30f, Textures.Size(tex).y), s, Lang.Get("map.icon.pylon", "room", y.Room), y);
+                FAtlasElement e = Textures.Part(tex, 0, 0, 30, (int)Textures.Size(tex).y);
+                if (Put(e, at, s, (white))) Icon(at, new Vector2(30f, Textures.Size(tex).y), s, Lang.Get("map.icon.pylon", "room", y.Room), y);
             }
             if (Meteorites.Mark(game, out string meteor, out Vector2 meteorPos))
             {
@@ -161,7 +245,7 @@ namespace RwTerraria.UI
                 {
                     const string tex = "Images/Item_116";
                     Vector2 at = ToScreen(m.ToMap(room, meteorPos));
-                    if (Put(Textures.Get(tex), at, s, white)) Icon(at, Textures.Size(tex), s, Lang.Get("map.icon.meteorite", "room", meteor));
+                    if (Put(Textures.Get(tex), at, s, (white))) Icon(at, Textures.Size(tex), s, Lang.Get("map.icon.meteorite", "room", meteor));
                 }
             }
             NpcWorld w = NpcWorld.For(game);
@@ -178,7 +262,7 @@ namespace RwTerraria.UI
                     Vector2 mp = m.ToMap(room, feet + new Vector2(0f, 20f));
                     string tex = "Images/NPC_Head_" + r.Def.Head;
                     Vector2 at = ToScreen(mp);
-                    if (Put(Textures.Get(tex), at, s, white)) Icon(at, Textures.Size(tex), s, r.FullName);
+                    if (Put(Textures.Get(tex), at, s, (white))) Icon(at, Textures.Size(tex), s, r.FullName);
                 }
             if (p.room != null && p.room.world.region?.name == m.Region)
             {
@@ -194,7 +278,7 @@ namespace RwTerraria.UI
         private void DrawHead(Player p, Vector2 at, float s, float alpha)
         {
             PlayerSys.TerraAppearance look = Saves.CharacterStore.Current.Look;
-            int helmet = Mathf.Max(0, PlayerInventory.For(p).Armor[0]?.Def?.HeadSlot ?? 0);
+            int helmet = Mathf.Max(0, PlayerInventory.For(p).LookArmor(0)?.Def?.HeadSlot ?? 0);
             var armor = new PlayerSys.ArmorLook { Head = helmet };
             bool left = PlayerSys.TerraPlayerState.For(p).Direction < 0;
             FAtlasElement Part(string tex) => Textures.Part(tex, 0, 0, 40, 28);
@@ -211,13 +295,13 @@ namespace RwTerraria.UI
                 Put(Part(look.HairPath(false)), at, s, C(look.Hair), left);
                 if (helmet == RwItems.VultureMask)
                 {
-                    FAtlasElement mask = Textures.Get(PlayerInventory.For(p).Armor[0].Texture);
+                    FAtlasElement mask = Textures.Get(PlayerInventory.For(p).LookArmor(0).Texture);
                     Put(mask, at + new Vector2((left ? -4f : 4f) * s, 0f), 18f * s / mask.sourcePixelSize.y, new Color(1f, 1f, 1f, alpha), left);
                 }
                 return;
             }
             if (armor.HatHairShown) Put(Part(look.HairPath(true)), at, s, C(look.Hair), left);
-            Put(Part("Images/Armor_Head_" + helmet), at, s, new Color(1f, 1f, 1f, alpha), left);
+            Put(Part(PlayerSys.ArmorLook.HeadPath(helmet, PlayerSys.TerraPlayerState.For(p).CentiPlates)), at, s, new Color(1f, 1f, 1f, alpha), left);
             if (armor.FullHairShown) Put(Part(look.HairPath(false)), at, s, C(look.Hair), left);
         }
 

@@ -46,12 +46,11 @@ namespace RwTerraria.VanillaDataSys
         public override string ToString() => $"tiles [{string.Join(",", new List<int>(AdjTile).ConvertAll(t => t.ToString()).ToArray())}] water {Water} lava {Lava} honey {Honey}";
     }
 
-    // 可用 = 环境满足且材料足够；材料按背包 0-57 计，组按成员数量相加。
     internal sealed class Recipe
     {
         internal int Index, Item, Stack = 1, Tile = -1;
         internal readonly List<Ingredient> Req = new List<Ingredient>();
-        internal bool NeedWater, NeedLava, NeedHoney, NeedSnow, NeedGraveyard, NeedTorchGod, NeedMechdusa;
+        internal bool NeedWater, NeedLava, NeedHoney, NeedSnow, NeedGraveyard, NeedTorchGod, NeedMechdusa, Alchemy;
 
         internal static readonly List<Recipe> All = new List<Recipe>();
         internal static readonly Dictionary<int, RecipeGroup> Groups = new Dictionary<int, RecipeGroup>();
@@ -62,7 +61,7 @@ namespace RwTerraria.VanillaDataSys
             if (_loaded) return;
             _loaded = true;
             ItemDef.EnsureLoaded();
-            List<object> groups = VanillaData.List("groups"), recipes = VanillaData.List("recipes");
+            List<object> groups = VanillaData.Take("groups"), recipes = VanillaData.Take("recipes");
             if (groups != null)
                 foreach (object o in groups)
                 {
@@ -83,6 +82,7 @@ namespace RwTerraria.VanillaDataSys
                         Stack = VanillaData.Int(d, "stack", 1),
                         Tile = VanillaData.Int(d, "tile", -1),
                         NeedWater = VanillaData.Bool(d, "needWater"),
+                        Alchemy = VanillaData.Bool(d, "alchemy"),
                         NeedLava = VanillaData.Bool(d, "needLava"),
                         NeedHoney = VanillaData.Bool(d, "needHoney"),
                         NeedSnow = VanillaData.Bool(d, "needSnowBiome"),
@@ -101,15 +101,26 @@ namespace RwTerraria.VanillaDataSys
             else DropPairedOres();
             ApplyEdits();
             DropInfeasible();
+            MarkMaterials();
             Log.Info($"Recipes: {All.Count} recipes, {Groups.Count} groups");
+        }
+
+        private static void MarkMaterials()
+        {
+            var used = new HashSet<int>();
+            foreach (Recipe r in All)
+                foreach (Ingredient q in r.Req)
+                {
+                    if (!q.IsGroup) used.Add(q.Id);
+                    else if (q.Group != null) used.UnionWith(q.Group.Valid);
+                }
+            foreach (ItemDef d in ItemDef.Each()) d.Material |= used.Contains(d.Type);
         }
 
         internal static HashSet<int> Obtainable { get; private set; }
 
         internal static readonly List<Recipe> Dropped = new List<Recipe>();
 
-        // 只留做得出的配方：从各渠道的来源出发，反复展开要工具的来源、匣子与宝藏袋、可行配方的产物，直到不再增加。
-        // 可行 = 每种材料（组为任一成员）已能拿到，合成站能由拿到的物品放出，所需环境在 mod 里会出现。
         private static void DropInfeasible()
         {
             HashSet<int> have = ItemSources.Direct();
@@ -141,11 +152,9 @@ namespace RwTerraria.VanillaDataSys
             Log.Info($"Recipes: {Dropped.Count} recipes dropped as infeasible, {have.Count} items obtainable");
         }
 
-        // content 的 base/items/recipes.json：remove.items 的物品去掉全部泰拉配方（不引入的物品，依赖它们的配方随后按不可行去掉）；
-        // edit 项把该物品的全部配方改用 tile 合成站（-1 为徒手）、材料换成 req（[[物品, 数量]…]）；add 项新增泰拉没有的配方（item、stack、tile、req）
         private static void ApplyEdits()
         {
-            Dictionary<string, object> cfg = ContentDb.Read("base/items/recipes.json");
+            Dictionary<string, object> cfg = ContentDb.Read("items/recipes.json");
             var removed = new HashSet<int>(ContentDb.Ints(ContentDb.Obj(cfg, "remove"), "items"));
             int before = All.Count;
             All.RemoveAll(r => removed.Contains(r.Item));
@@ -169,6 +178,7 @@ namespace RwTerraria.VanillaDataSys
                 {
                     if (r.Item != item) continue;
                     if (ContentDb.Has(e, "tile")) r.Tile = ContentDb.Int(e, "tile", -1);
+                    if (ContentDb.Has(e, "stack")) r.Stack = ContentDb.Int(e, "stack", 1);
                     if (ContentDb.Has(e, "req"))
                     {
                         r.Req.Clear();
@@ -270,12 +280,36 @@ namespace RwTerraria.VanillaDataSys
             (Tile < 0 || e.AdjTile.Contains(Tile)) && (!NeedWater || e.Water) && (!NeedLava || e.Lava) && (!NeedHoney || e.Honey) &&
             (!NeedSnow || e.Snow) && (!NeedGraveyard || e.Graveyard) && (!NeedTorchGod || e.TorchGod) && !NeedMechdusa;
 
-        internal static Dictionary<int, int> Owned(PlayerInventory inv)
+        private static List<KeyValuePair<ItemStack[], int>> Sources(PlayerInventory inv, List<ItemStack[]> chests)
+        {
+            var l = new List<KeyValuePair<ItemStack[], int>>();
+            for (int i = 0; i < PlayerInventory.TotalSlots; i++) l.Add(new KeyValuePair<ItemStack[], int>(inv.Slots, i));
+            foreach (ItemStack[] c in chests)
+                for (int i = 0; i < c.Length; i++) l.Add(new KeyValuePair<ItemStack[], int>(c, i));
+            return l;
+        }
+
+        private static HashSet<int> _stationTiles;
+
+        internal static bool IsStation(int tile)
+        {
+            if (_stationTiles == null)
+            {
+                EnsureLoaded();
+                _stationTiles = new HashSet<int>();
+                foreach (Recipe r in All) if (r.Tile >= 0) _stationTiles.Add(r.Tile);
+            }
+            var env = new CraftEnv();
+            env.SetAdjTile(tile);
+            return env.AdjTile.Overlaps(_stationTiles);
+        }
+
+        internal static Dictionary<int, int> Owned(PlayerInventory inv, Player p)
         {
             var owned = new Dictionary<int, int>();
-            for (int i = 0; i < PlayerInventory.TotalSlots; i++)
+            foreach (KeyValuePair<ItemStack[], int> at in Sources(inv, Chests.ForCrafting(p)))
             {
-                ItemStack s = inv.Slots[i];
+                ItemStack s = at.Key[at.Value];
                 if (s == null || s.Stack <= 0) continue;
                 owned.TryGetValue(s.Type, out int n);
                 owned[s.Type] = n + s.Stack;
@@ -301,30 +335,50 @@ namespace RwTerraria.VanillaDataSys
             return n;
         }
 
-        internal static void Available(PlayerInventory inv, CraftEnv env, List<Recipe> into)
+        internal static void Available(PlayerInventory inv, Player p, CraftEnv env, List<Recipe> into)
         {
             EnsureLoaded();
             into.Clear();
-            Dictionary<int, int> owned = Owned(inv);
+            Dictionary<int, int> owned = Owned(inv, p);
             foreach (Recipe r in All)
                 if (r.MeetsEnvironment(env) && r.TimesCraftable(owned) > 0) into.Add(r);
         }
 
-        internal void ConsumeIngredients(PlayerInventory inv)
+        internal int ConsumeIngredients(PlayerInventory inv, Player p)
         {
+            int segments = 0;
+            List<ItemStack[]> chests = Chests.ForCrafting(p);
+            List<KeyValuePair<ItemStack[], int>> src = Sources(inv, chests);
+            var touched = new HashSet<ItemStack[]>();
+            var order = new List<int>();
+            for (int i = 0; i < src.Count; i++) order.Add(i);
+            ItemStack At(int k) => src[k].Key[src[k].Value];
+            order.Sort((x, y) =>
+            {
+                int c = CentiItems.Segments(At(y)).CompareTo(CentiItems.Segments(At(x)));
+                return c != 0 ? c : x.CompareTo(y);
+            });
+            const int AlchemyTable = 355;
+            bool alchemy = Alchemy && p != null && Stations.Env(p).AdjTile.Contains(AlchemyTable);
             foreach (Ingredient q in Req)
             {
                 int left = q.Stack;
-                for (int i = 0; i < PlayerInventory.TotalSlots && left > 0; i++)
+                if (alchemy) for (int k = q.Stack; k > 0; k--) if (UnityEngine.Random.Range(0, 3) == 0) left--;
+                foreach (int k in order)
                 {
-                    ItemStack s = inv.Slots[i];
+                    if (left <= 0) break;
+                    ItemStack s = At(k);
                     if (s == null || !q.Matches(s.Type)) continue;
                     int n = System.Math.Min(left, s.Stack);
+                    segments += CentiItems.Segments(s) * n;
                     s.Stack -= n;
                     left -= n;
-                    if (s.Stack <= 0) inv.Slots[i] = null;
+                    if (s.Stack <= 0) src[k].Key[src[k].Value] = null;
+                    touched.Add(src[k].Key);
                 }
             }
+            foreach (ItemStack[] c in chests) if (touched.Contains(c)) Chests.Touched(p.room, c);
+            return segments;
         }
     }
 }

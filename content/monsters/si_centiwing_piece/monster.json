@@ -1,0 +1,7 @@
+{
+  "standalone": false,
+  "body": { "from": "Centiwing", "speed": 1.0 },
+  "knockbackResist": 0.4,
+  "damage": { "shock": 50, "default": 0 },
+  "drops": { "value": 0 }
+}

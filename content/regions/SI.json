@@ -1,0 +1,5 @@
+{
+  "pylons": [{"room": "SI_A23"}, {"room": "SI_D01"}, {"room": "SI_D07"}],
+  "lifeCrystals": 6,
+  "ores": []
+}

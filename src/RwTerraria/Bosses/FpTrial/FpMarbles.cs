@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RWCustom;
 using RwTerraria.Core;
 using RwTerraria.PlayerSys;
@@ -7,7 +6,7 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.FpTrial
 {
-    // 战斗中接管五块卵石房里的弹珠，按 boss.json 的 pearls.rings 排成圈绕本体转，并负责内圈驱赶、齐射与念力追击；停手时交还雨世界。
+    // 战斗中接管五块卵石房里的弹珠排圈出招，停手时交还雨世界。
     internal sealed class FpMarbles
     {
         internal enum Mode { Orbit, Wing, Fly, Return, Seek }
@@ -25,13 +24,14 @@ namespace RwTerraria.Bosses.FpTrial
             internal int Circle;
             internal Vector2 InVel;
             internal Vector2? Rebound;
+            internal bool Touching;
             internal Color Color = Color.white;
             internal bool Streaking => Mode == Mode.Fly || Mode == Mode.Seek;
         }
 
         private sealed class Ring { internal float Radius, Spin, Angle; internal readonly List<M> Ms = new List<M>(); }
 
-        private static readonly ConditionalWeakTable<PebblesPearl, M> Controlled = new ConditionalWeakTable<PebblesPearl, M>();
+        private static readonly GameTable<PebblesPearl, M> Controlled = new GameTable<PebblesPearl, M>();
         private static bool _hooked;
         private static FpMarbles _current;
 
@@ -289,6 +289,9 @@ namespace RwTerraria.Bosses.FpTrial
             foreach (BodyChunk pc in p.bodyChunks)
             {
                 if (Vector2.Distance(Custom.ClosestPointOnLineSegment(ch.lastPos, ch.pos, pc.pos), pc.pos) > pc.rad + ch.rad + 2f) continue;
+                // 追踪珍珠撞后不消失，离开玩家前不重复命中
+                if (m.Touching) return false;
+                m.Touching = true;
                 _boss.St.Attack(p, "pearl", ch.pos)?.Apply(p);
                 Room room = m.P.room;
                 Vector2 dir = ch.vel.normalized;
@@ -298,16 +301,18 @@ namespace RwTerraria.Bosses.FpTrial
                 ch.vel = -dir * 4f + Custom.RNV() * 3f;
                 return true;
             }
+            m.Touching = false;
             return false;
         }
 
-        private static void ToReturn(M m)
+        internal static void ToReturn(M m)
         {
             m.Mode = Mode.Return;
             m.T = 0;
+            m.Touching = false;
         }
 
-        // 撞墙：雨世界在 TerrainImpact 之后才改速度，弹开的速度记下来等 Update 结束再设
+        // 雨世界在 TerrainImpact 之后才改速度，弹开的速度等 Update 结束再设。
         private void Impact(M m, IntVector2 dir)
         {
             Room room = m.P.room;
@@ -327,7 +332,7 @@ namespace RwTerraria.Bosses.FpTrial
         {
             if (_hooked) return;
             _hooked = true;
-            // 接管中跳过雨世界的环绕牵引与高速阻尼（它们只在 oracle 非空时生效）
+            // 雨世界的环绕牵引与高速阻尼只在 oracle 非空时生效，接管中临时置空。
             On.PebblesPearl.Update += (orig, self, eu) =>
             {
                 if (!Controlled.TryGetValue(self, out M m)) { orig(self, eu); return; }
@@ -375,7 +380,6 @@ namespace RwTerraria.Bosses.FpTrial
 
             internal Trail(M m)
             {
-                Creatures.MonsterSprites.Bind(this, "fp_trial");
                 _m = m;
                 pos = lastPos = m.P.firstChunk.pos;
                 for (int i = 0; i < Len; i++) _pts[i] = pos;
@@ -420,7 +424,7 @@ namespace RwTerraria.Bosses.FpTrial
                 base.DrawSprites(sLeaser, rCam, timeStacker, camPos);
             }
 
-            // 画在关卡图之上：中景层会和关卡一起合成墙上的投影，演算室色板下会透出影子
+            // 画在关卡图之上：中景层会和关卡一起合成墙上的投影。
             public override void AddToContainer(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam, FContainer newContainer)
             {
                 foreach (FSprite sp in sLeaser.sprites) rCam.ReturnFContainer("Foreground").AddChild(sp);
@@ -438,7 +442,6 @@ namespace RwTerraria.Bosses.FpTrial
 
             internal ForceRing(M m, int lead)
             {
-                Creatures.MonsterSprites.Bind(this, "fp_trial");
                 _m = m;
                 _lead = Mathf.Max(1, lead);
                 pos = lastPos = m.P.firstChunk.pos;
@@ -478,7 +481,7 @@ namespace RwTerraria.Bosses.FpTrial
                 sp.SetPosition(Vector2.Lerp(lastPos, pos, timeStacker) - camPos);
                 sp.scale = r / 8f;
                 sp.alpha = Thick / r;
-                // VectorCircleFadable：r 为色表序号（0 白），b 为不透明度
+                // VectorCircleFadable：r 为色表序号（0 白），b 为不透明度。
                 sp.color = new Color(0f, 0f, Mathf.Lerp(_lastFade, _fade, timeStacker));
                 base.DrawSprites(sLeaser, rCam, timeStacker, camPos);
             }
@@ -497,7 +500,6 @@ namespace RwTerraria.Bosses.FpTrial
 
             internal Aura(M m)
             {
-                Creatures.MonsterSprites.Bind(this, "fp_trial");
                 _m = m;
                 pos = lastPos = m.P.firstChunk.pos;
             }

@@ -1,0 +1,6 @@
+{
+  "requires": "msc",
+  "pylons": [{"room": "LC_gatehouse01"}, {"room": "LC_SUBWAY02"}, {"room": "LC_LAB01"}, {"room": "LC_C12"}, {"room": "LC_highestpoint"}, {"room": "LC_towerCLIMB"}, {"room": "LC_C08"}, {"room": "LC_B04"}],
+  "lifeCrystals": 0,
+  "ores": []
+}

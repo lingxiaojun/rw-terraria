@@ -1,70 +1,47 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.CompilerServices;
 using RwTerraria.VanillaDataSys;
 using UnityEngine;
 
 namespace RwTerraria.Core
 {
-    // 共用图片与切帧缓存，让项目 PNG、泰拉贴图和雨世界图集在各处绘制时使用同一实际图源。
+    // 共用图片与切帧缓存。
     internal static class Textures
     {
         private static readonly Dictionary<string, Texture2D> Pixels = new Dictionary<string, Texture2D>();
-        private static readonly Dictionary<Texture2D, RectInt> Bounds = new Dictionary<Texture2D, RectInt>();
-        private static readonly Dictionary<string, FAtlasElement> Elements = new Dictionary<string, FAtlasElement>();
+        private static readonly Dictionary<(string, RectInt), FAtlasElement> Elements = new Dictionary<(string, RectInt), FAtlasElement>(new ElementKey());
+
+        // RectInt 没重写 GetHashCode，默认实现每次查找都装箱
+        private sealed class ElementKey : IEqualityComparer<(string, RectInt)>
+        {
+            public bool Equals((string, RectInt) a, (string, RectInt) b) => a.Item1 == b.Item1 && a.Item2.Equals(b.Item2);
+            public int GetHashCode((string, RectInt) k) => (((k.Item1.GetHashCode() * 31 + k.Item2.x) * 31 + k.Item2.y) * 31 + k.Item2.width) * 31 + k.Item2.height;
+        }
+        private static readonly RectInt Sheet = new RectInt(-1, -1, 0, 0);
         private static readonly Dictionary<string, bool> Files = new Dictionary<string, bool>();
         private static readonly HashSet<string> Errors = new HashSet<string>();
-        private static readonly ConditionalWeakTable<Dictionary<string, object>, Replacements> Locals = new ConditionalWeakTable<Dictionary<string, object>, Replacements>();
-        private static Replacements _global, _local;
+        private static Replacements _global;
         private static int _serial;
-        private static Replacements Global => _global ?? (_global = new Replacements(ContentDb.Read("base/textures.json")));
+        private static Replacements Global => _global ?? (_global = new Replacements(ContentDb.Read("textures.json")));
 
         private sealed class Replacements
         {
             internal readonly Dictionary<string, object> Values;
             internal readonly Dictionary<string, string> Resolved = new Dictionary<string, string>();
-            internal readonly Dictionary<string, string> Atlas = new Dictionary<string, string>();
-            internal Replacements(Dictionary<string, object> values)
-            {
-                Values = values;
-                if (values == null) return;
-                foreach (var pair in values)
-                    if (pair.Key.StartsWith("atlas:", StringComparison.Ordinal) && pair.Value is string asset) Atlas[pair.Key.Substring(6)] = asset;
-            }
-        }
-
-        internal readonly struct Scope : IDisposable
-        {
-            private readonly Replacements _previous;
-            internal Scope(Dictionary<string, object> values)
-            {
-                _previous = _local;
-                _local = values == null ? null : Locals.GetValue(values, d => new Replacements(d));
-            }
-            public void Dispose() { _local = _previous; }
-        }
-
-        internal static Scope Use(Dictionary<string, object> values) => new Scope(values);
-        internal static bool HasAtlasReplacements => (_local?.Atlas.Count ?? 0) > 0 || Global.Atlas.Count > 0;
-        internal static FAtlasElement Replacement(FAtlasElement original)
-        {
-            if (original?.name == null) return null;
-            string asset = null;
-            if (_local == null || !_local.Atlas.TryGetValue(original.name, out asset)) Global.Atlas.TryGetValue(original.name, out asset);
-            return asset == null ? null : Find(asset, null);
+            internal Replacements(Dictionary<string, object> values) { Values = values; }
         }
 
         internal static string Resolve(string source)
         {
             if (string.IsNullOrEmpty(source)) return null;
-            Replacements map = _local ?? Global;
+            Replacements map = Global;
             if (map.Resolved.TryGetValue(source, out string cached)) return cached;
             string asset = source;
             var seen = new HashSet<string>();
             while (seen.Add(asset))
             {
-                string next = ContentDb.Str(_local?.Values, asset) ?? ContentDb.Str(Global.Values, asset);
+                string next = ContentDb.Str(map.Values, asset);
                 if (next == null && ItemId(asset) is int item)
                 {
                     int copy = VanillaData.Int(VanillaData.Dict("itemTextureCopies"), item.ToString(), -1);
@@ -94,6 +71,12 @@ namespace RwTerraria.Core
             if (asset == null) return null;
             if (Pixels.TryGetValue(asset, out Texture2D cached)) return cached;
             Texture2D tex = null;
+            if (asset.StartsWith(Items.RwItems.LookPrefix, StringComparison.Ordinal))
+            {
+                try { tex = ReadPng(Path.Combine(Saves.TmlRenders.Dir, asset.Substring(Items.RwItems.LookPrefix.Length) + ".png")); tex.name = asset; }
+                catch (Exception e) { Error(asset, e.Message); }
+                return Pixels[asset] = tex;
+            }
             if (asset.StartsWith(Items.RwItems.AssetPrefix, StringComparison.Ordinal))
             {
                 try { tex = Items.RwItems.Icon(asset); }
@@ -127,20 +110,36 @@ namespace RwTerraria.Core
             return Pixels[asset] = tex;
         }
 
-        internal static RectInt VisibleBounds(Texture2D texture)
+        /// <summary>摄像机黑底、白底各渲染一次抠成透明图：a = 1 - (白 - 黑)，颜色 = 黑底 / a。</summary>
+        internal static Color32[] Matte(Camera cam, RenderTexture rt, RectInt rect)
         {
-            if (Bounds.TryGetValue(texture, out RectInt bounds)) return bounds;
-            Color32[] pixels = texture.GetPixels32();
-            int left = texture.width, right = -1, bottom = texture.height, top = -1;
-            for (int y = 0; y < texture.height; y++)
-                for (int x = 0; x < texture.width; x++)
-                    if (pixels[y * texture.width + x].a > 127)
-                    {
-                        left = Mathf.Min(left, x); right = Mathf.Max(right, x);
-                        bottom = Mathf.Min(bottom, y); top = Mathf.Max(top, y);
-                    }
-            return Bounds[texture] = right < left ? new RectInt(0, 0, texture.width, texture.height)
-                : new RectInt(left, bottom, right - left + 1, top - bottom + 1);
+            Color bg = cam.backgroundColor;
+            Color32[] black = Grab(cam, rt, rect, Color.black), white = Grab(cam, rt, rect, Color.white);
+            cam.backgroundColor = bg;
+            var o = new Color32[black.Length];
+            for (int i = 0; i < o.Length; i++)
+            {
+                Color32 b = black[i], w = white[i];
+                int a = 255 - ((w.r - b.r) + (w.g - b.g) + (w.b - b.b)) / 3;
+                if (a <= 0) continue;
+                a = Mathf.Min(255, a);
+                o[i] = new Color32((byte)Mathf.Min(255, b.r * 255 / a), (byte)Mathf.Min(255, b.g * 255 / a), (byte)Mathf.Min(255, b.b * 255 / a), (byte)a);
+            }
+            return o;
+        }
+
+        private static Color32[] Grab(Camera cam, RenderTexture rt, RectInt rect, Color bg)
+        {
+            cam.backgroundColor = bg;
+            cam.Render();
+            RenderTexture prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(rect.width, rect.height, TextureFormat.RGBA32, false);
+            tex.ReadPixels(new Rect(rect.x, rect.y, rect.width, rect.height), 0, 0);
+            RenderTexture.active = prev;
+            Color32[] px = tex.GetPixels32();
+            UnityEngine.Object.Destroy(tex);
+            return px;
         }
 
         internal static FAtlasElement Get(string source) => Find(source, null) ?? Futile.atlasManager.GetElementWithName("pixel");
@@ -155,7 +154,7 @@ namespace RwTerraria.Core
         {
             string asset = Resolve(source);
             if (asset == null) return null;
-            string key = rect.HasValue ? asset + "#" + rect.Value : asset;
+            var key = (asset, rect ?? default);
             if (Elements.TryGetValue(key, out FAtlasElement cached)) return cached;
             FAtlasElement whole;
             if (asset.StartsWith("atlas:", StringComparison.Ordinal))
@@ -170,27 +169,26 @@ namespace RwTerraria.Core
                 }
                 whole = Futile.atlasManager.GetElementWithName(name);
             }
-            else if (!Elements.TryGetValue(asset + "#sheet", out whole))
+            else if (!Elements.TryGetValue((asset, Sheet), out whole))
             {
                 Texture2D image = Load(asset);
                 if (image == null) return null;
                 whole = Futile.atlasManager.LoadAtlasFromTexture("rwterraria_texture_" + ++_serial, image, false).elements[0];
-                Elements[asset + "#sheet"] = whole;
+                Elements[(asset, Sheet)] = whole;
             }
             if (!rect.HasValue)
             {
-                // 多帧竖排的物品图（坠落之星、魂、食物等）只取第一帧
                 int frames = ItemId(asset) is int item ? VanillaData.Int(VanillaData.Dict("itemFrames"), item.ToString(), 1) : 1;
                 if (frames <= 1) return Elements[key] = whole;
                 rect = new RectInt(0, 0, (int)whole.sourcePixelSize.x, (int)whole.sourcePixelSize.y / frames);
             }
             RectInt r = rect.Value;
             if (r.x < 0 || r.y < 0 || r.width <= 0 || r.height <= 0 || r.xMax > whole.sourcePixelSize.x || r.yMax > whole.sourcePixelSize.y)
-            { Error(key, "切帧超出图片范围；检查图片尺寸和帧布局"); return null; }
+            { Error(asset + "#" + r, "切帧超出图片范围；检查图片尺寸和帧布局"); return null; }
             Vector2 texSize = whole.atlas.textureSize;
             float left = whole.uvRect.x * texSize.x, top = whole.uvRect.yMax * texSize.y;
             if (!Mathf.Approximately(whole.uvRect.width * texSize.x, whole.sourcePixelSize.x) || !Mathf.Approximately(whole.uvRect.height * texSize.y, whole.sourcePixelSize.y))
-            { Error(key, "裁过边的图集元素不能切帧"); return null; }
+            { Error(asset + "#" + r, "裁过边的图集元素不能切帧"); return null; }
             var part = new FAtlasElement { name = "rwterraria_texture_part_" + ++_serial };
             whole.atlas.UpdateElement(part, left + r.x, top - r.yMax, r.width, r.height);
             Futile.atlasManager.AddElement(part);

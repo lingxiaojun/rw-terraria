@@ -7,16 +7,16 @@ namespace RwTerraria.PlayerSys
     internal sealed class TerraPlayerVisual : CosmeticSprite
     {
         internal const int GroupBack = 0, GroupFront = 1, GroupCount = 2;
-        // 精灵顺序：残影（每个依次为坐骑后两层、身体、坐骑前两层）、坐骑后两层、后组画布（手持物品之下）、手持物品、手持物品发光层、刺击弹幕、
-        // 前组画布（前臂）、身体发光画布、坐骑前两层
-        private const int GhostCount = 28, GhostStride = 5, GhostBody = 2, Base = GhostCount * GhostStride,
-            SpriteMountBack = Base, SpriteHeld = Base + 3, SpriteGlow = Base + 4, SpriteStab = Base + 5,
-            SpriteBodyGlow = Base + 7, SpriteMountFront = Base + 8, SpriteCount = Base + 10;
-        // 持枪类贴图左缘在握点前方的距离（泰拉 px）
+        private const int GhostCount = 28, EchoTrails = 12, EchoRim = 4, Base = GhostCount + EchoTrails + EchoRim,
+            SpriteLive = Base + 1, SpriteHeld = Base + 2, SpriteGlow = Base + 3, SpriteStab = Base + 4, SpriteGold = Base + 6, SpriteBodyGlow = Base + 7,
+            SpriteLiveGlow = Base + 8, SpriteCount = Base + 9;
         private const float HoldoutX = 10f;
-        private static int SpriteOf(int group) => Base + (group == GroupBack ? 2 : 6);
-        private static int GhostMountSprite(int ghost, int layer) => ghost * GhostStride + (layer < 2 ? layer : layer + 1);
-        private static int MainMountSprite(int layer) => layer < 2 ? SpriteMountBack + layer : SpriteMountFront + layer - 2;
+        /// <summary>每张缓存画布最多留的合成结果数，一张 152×152 RGBA 约 90 KB（另有同样大的 CPU 副本）。</summary>
+        private const int CacheSlots = 16;
+
+        internal static readonly HashSet<Player> Hidden = new HashSet<Player>();
+        private static readonly List<TerraPlayerVisual> Holding = new List<TerraPlayerVisual>();
+        private static int SpriteOf(int group) => Base + (group == GroupBack ? 0 : 5);
 
         internal readonly global::Player Owner;
         internal TerraAppearance Appearance => Online.OnlineModule.LookOf(Owner) ?? Saves.CharacterStore.Current.Look;
@@ -25,14 +25,13 @@ namespace RwTerraria.PlayerSys
         private readonly TerraCanvas[] _canvas = new TerraCanvas[GroupCount];
         internal readonly EquipVisuals Equip = new EquipVisuals();
         private readonly List<TerraLayer> _allLayers = new List<TerraLayer>();
-        private TerraCanvas _shadowCanvas, _glowCanvas;
-        private bool _hasGlow;
-        private float _brightness = 1f;
+        private TerraCanvas _liveCanvas, _shadowCanvas, _glowCanvas, _liveGlowCanvas, _goldCanvas;
 
         private float _shade = -1f;
         private float _stepLast, _step;
         private int _immuneAlpha, _immuneDir;
         private float _frameAcc;
+        private int _soulTick;
 
         internal TerraPlayerVisual(global::Player owner)
         {
@@ -48,32 +47,28 @@ namespace RwTerraria.PlayerSys
                 return;
             }
             TerraPlayerState s = TerraPlayerState.For(Owner);
+            _soulTick++;
             _stepLast = _step;
             _step = s.StepOffsetY;
             UpdateLie(s);
             PlayerHealth health = PlayerHealth.For(Owner);
             UpdateImmunity(health.Immune > 0 && !health.ImmuneNoBlink);
-            Frames.Update(s);
+            Frames.Update(s, _lie * 90f * (_lyingFlip ? -1f : 1f) + s.Tilt);
             Items.PlayerInventory inv = Items.PlayerInventory.For(Owner);
             var armor = new ArmorLook
             {
-                Head = Mathf.Max(0, inv.Armor[0]?.Def?.HeadSlot ?? 0),
-                Body = Mathf.Max(0, inv.Armor[1]?.Def?.BodySlot ?? 0),
-                Legs = Mathf.Max(0, inv.Armor[2]?.Def?.LegSlot ?? 0),
-                Mask = inv.Armor[0]?.Type == Items.RwItems.VultureMask ? HeldRwObject.WornMask(Owner) : null,
+                Head = Mathf.Max(0, inv.LookArmor(0)?.Def?.HeadSlot ?? 0),
+                Body = Mathf.Max(0, inv.LookArmor(1)?.Def?.BodySlot ?? 0),
+                Legs = Mathf.Max(0, inv.LookArmor(2)?.Def?.LegSlot ?? 0),
+                Mask = inv.LookArmor(0)?.Type == Items.RwItems.VultureMask ? VultureMaskHelmet.Of(inv.LookArmor(0)) : null,
             };
-            PlayerStats st = PlayerStats.Of(Owner);
-            if (st.Flag("wereWolf")) armor = new ArmorLook { Head = 38, Body = 21, Legs = 20 };
-            if (st.Merman) armor = new ArmorLook { Head = 39, Body = 22, Legs = 21 };
             armor = armor.Matched(Appearance.Male);
             AccessoryLook acc = AccessoryLook.From(Owner, armor, s.BackArm.Enabled, s.UseItemType != 0 ? s.UseItemType : inv.Held?.Type ?? 0);
             Equip.Update(Owner, s, armor, !Owner.inShortcut && Owner.graphicsModule != null && !Owner.dead && !health.Dead);
-            ArmorFx fx = Equip.Fx(armor, acc, _brightness, (255 - _immuneAlpha) / 255f);
-            TerraBodyLayers.Build(Appearance, Frames, armor, acc, fx, _immuneAlpha, Layers[GroupBack], Layers[GroupFront]);
+            TerraBodyLayers.Build(Appearance, Frames, armor, acc, _immuneAlpha > 125, Layers[GroupBack], Layers[GroupFront]);
             _allLayers.Clear();
             _allLayers.AddRange(Layers[GroupBack]);
             _allLayers.AddRange(Layers[GroupFront]);
-            _hasGlow = _allLayers.Exists(l => l.Kind == TerraLayer.Kinds.Glow);
         }
 
         private void UpdateImmunity(bool immune)
@@ -89,28 +84,31 @@ namespace RwTerraria.PlayerSys
 
         public override void InitiateSprites(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam)
         {
+            if (_canvas[GroupBack] == null)
+            {
+                for (int g = 0; g < GroupCount; g++) _canvas[g] = new TerraCanvas(TerraCanvas.Mode.Normal, TerraCanvas.Part.Still, CacheSlots);
+                _liveCanvas = new TerraCanvas(TerraCanvas.Mode.Normal, TerraCanvas.Part.Live);
+                _shadowCanvas = new TerraCanvas(TerraCanvas.Mode.Shadow, TerraCanvas.Part.All, CacheSlots);
+                _glowCanvas = new TerraCanvas(TerraCanvas.Mode.Glow, TerraCanvas.Part.Still, CacheSlots);
+                _liveGlowCanvas = new TerraCanvas(TerraCanvas.Mode.Glow, TerraCanvas.Part.Live);
+                _goldCanvas = new TerraCanvas(TerraCanvas.Mode.Silhouette, TerraCanvas.Part.All, CacheSlots);
+                Holding.Add(this);
+            }
             sLeaser.sprites = new FSprite[SpriteCount];
             for (int g = 0; g < GroupCount; g++)
-            {
-                _canvas[g] = _canvas[g] ?? new TerraCanvas();
-                sLeaser.sprites[SpriteOf(g)] = new FSprite(_canvas[g].ElementName) { anchorX = 0f, anchorY = 0f, scaleY = TerraScale.Px };
-            }
-            _shadowCanvas = _shadowCanvas ?? new TerraCanvas(TerraCanvas.Mode.Shadow);
-            _glowCanvas = _glowCanvas ?? new TerraCanvas(TerraCanvas.Mode.Glow);
+                sLeaser.sprites[SpriteOf(g)] = new FSprite(_canvas[g].Element) { anchorX = 0f, anchorY = 0f, scaleY = TerraScale.Px };
+            sLeaser.sprites[SpriteLive] = new FSprite(_liveCanvas.Element) { anchorX = 0f, anchorY = 0f, isVisible = false };
             for (int i = 0; i < GhostCount; i++)
-            {
-                sLeaser.sprites[i * GhostStride + GhostBody] = new FSprite(_shadowCanvas.ElementName) { anchorX = 0f, anchorY = 0f, isVisible = false };
-                for (int k = 0; k < 4; k++) sLeaser.sprites[GhostMountSprite(i, k)] = new FSprite("pixel") { isVisible = false };
-            }
-            sLeaser.sprites[SpriteBodyGlow] = new FSprite(_glowCanvas.ElementName) { anchorX = 0f, anchorY = 0f, isVisible = false, shader = rCam.game.rainWorld.Shaders["BasicAdditive"] };
+                sLeaser.sprites[i] = new FSprite(_shadowCanvas.Element) { anchorX = 0f, anchorY = 0f, isVisible = false };
+            for (int i = GhostCount; i < Base; i++)
+                sLeaser.sprites[i] = new FSprite(_goldCanvas.Element) { anchorX = 0f, anchorY = 0f, isVisible = false };
+            sLeaser.sprites[SpriteGold] = new FSprite("pixel") { anchorX = 0f, anchorY = 0f, isVisible = false };
+            FShader additive = rCam.game.rainWorld.Shaders["BasicAdditive"];
+            sLeaser.sprites[SpriteBodyGlow] = new FSprite(_glowCanvas.Element) { anchorX = 0f, anchorY = 0f, isVisible = false, shader = additive };
+            sLeaser.sprites[SpriteLiveGlow] = new FSprite(_liveGlowCanvas.Element) { anchorX = 0f, anchorY = 0f, isVisible = false, shader = additive };
             sLeaser.sprites[SpriteHeld] = new FSprite("pixel") { anchorX = 0f, anchorY = 0f, isVisible = false };
             sLeaser.sprites[SpriteGlow] = new FSprite("pixel") { anchorX = 0f, anchorY = 0f, isVisible = false };
             sLeaser.sprites[SpriteStab] = new FSprite("pixel") { isVisible = false };
-            for (int k = 0; k < 2; k++)
-            {
-                sLeaser.sprites[SpriteMountBack + k] = new FSprite("pixel") { isVisible = false };
-                sLeaser.sprites[SpriteMountFront + k] = new FSprite("pixel") { isVisible = false };
-            }
             AddToContainer(sLeaser, rCam, null);
         }
 
@@ -125,24 +123,21 @@ namespace RwTerraria.PlayerSys
             if (slatedForDeletetion || room != rCam.room)
             {
                 base.DrawSprites(sLeaser, rCam, timeStacker, camPos);
-                if (slatedForDeletetion) UnloadCanvases();
                 return;
             }
             TerraPlayerState s = TerraPlayerState.For(Owner);
-            bool visible = !Owner.inShortcut && Owner.graphicsModule != null && !Owner.dead && !PlayerHealth.For(Owner).Dead;
-            bool body = visible && (s.Crawling || !(s.MountType >= 0 && (MountDef.Get(s.MountType)?.HidesPlayer ?? false)));
-            Vector2 boxFeet = Vector2.Lerp(s.LastFeet, s.Feet, timeStacker) + new Vector2(0f, Mathf.Lerp(_stepLast, _step, timeStacker));
-            Vector2 feet = boxFeet + new Vector2(0f, s.MountOffset * TerraScale.Px);
+            bool visible = !Owner.inShortcut && Owner.graphicsModule != null && !Owner.dead && !PlayerHealth.For(Owner).Dead && !Hidden.Contains(Owner);
+            Vector2 boxFeet = Vector2.Lerp(s.LastFeet, s.Feet, timeStacker) + new Vector2(0f, Mathf.Lerp(_stepLast, _step, timeStacker))
+                + new Vector2(s.SeatOffset.x, -s.SeatOffset.y) * TerraScale.Px;
+            Vector2 bodyLift = new Vector2(0f, s.BodyOffset * TerraScale.Px);
+            Vector2 feet = boxFeet + bodyLift;
             Color tint = Lighting(rCam, feet + new Vector2(0f, s.BodyH * 0.5f));
-            _brightness = (tint.r + tint.g + tint.b) / 3f;
             Color bodyTint = Equip.BuffFullBright ? Color.white : tint * Equip.BuffTint;
-            float concealment = PlayerConcealment.Opacity(Owner);
-            bodyTint.a *= concealment;
-            Vector2 mountLift = new Vector2(0f, s.MountOffset * TerraScale.Px);
+            float concealment = PlayerConcealment.Opacity(Owner), fade = (255 - _immuneAlpha) / 255f;
+            EchoPowers.State echo = EchoPowers.Peek(Owner);
+            bodyTint.a *= concealment * fade * (1f - (echo == null ? 0f : Mathf.Lerp(echo.LastSoul, echo.Soul, timeStacker)));
             feet -= camPos;
             boxFeet -= camPos;
-            float mountAlpha = (255 - _immuneAlpha) / 255f;
-            for (int k = 0; k < 4; k++) DrawMount(sLeaser.sprites[MainMountSprite(k)], k, s, boxFeet, visible && !s.Crawling, tint, mountAlpha);
             float lie = Mathf.Lerp(_lastLie, _lie, timeStacker);
             bool lyingFlip = _turn > TurnTicks / 2 ? !_lyingFlip : _lyingFlip;
             float squash = _turn > 0 ? Mathf.Abs(_turn - TurnTicks / 2) / (TurnTicks / 2f) : 1f;
@@ -150,40 +145,39 @@ namespace RwTerraria.PlayerSys
             bool flip = s.Direction < 0;
             bool upside = s.GravDir < 0;
             float mid = feet.y + TerraScale.HitboxH * 0.5f;
-            for (int g = 0; g < GroupCount; g++)
+            void Body(int sprite, TerraCanvas c, List<TerraLayer> layers, bool glow)
             {
-                _canvas[g].Compose(Layers[g]);
-                FSprite sp = sLeaser.sprites[SpriteOf(g)];
-                sp.isVisible = body;
+                FSprite sp = sLeaser.sprites[sprite];
+                sp.isVisible = visible && c.Compose(layers);
+                if (!sp.isVisible) return;
+                sp.element = c.Element;
                 if (lie > 0f) PlaceLying(sp, boxFeet, lyingFlip, lie, squash);
                 else PlaceCanvas(sp, feet, flip, upside);
-                sp.color = bodyTint;
+                if (s.Tilt != 0f) Turn(sp, feet, s.Tilt);
+                if (glow) sp.alpha = concealment;
+                else sp.color = bodyTint;
             }
+            Body(SpriteOf(GroupBack), _canvas[GroupBack], Layers[GroupBack], false);
+            Body(SpriteLive, _liveCanvas, Layers[GroupBack], false);
+            Body(SpriteOf(GroupFront), _canvas[GroupFront], Layers[GroupFront], false);
+            Body(SpriteBodyGlow, _glowCanvas, _allLayers, true);
+            Body(SpriteLiveGlow, _liveGlowCanvas, _allLayers, true);
             bool ghosts = visible && Equip.Ghosts.Count > 0;
             if (ghosts) _shadowCanvas.Compose(_allLayers);
             for (int i = 0; i < GhostCount; i++)
             {
-                FSprite sp = sLeaser.sprites[i * GhostStride + GhostBody];
-                bool on = ghosts && i < Equip.Ghosts.Count;
-                sp.isVisible = on && body;
-                EquipVisuals.Ghost gh = on ? Equip.Ghosts[i] : default;
-                Vector2 ghostBox = gh.Absolute ? gh.Pos - camPos : boxFeet + gh.Pos;
-                for (int k = 0; k < 4; k++) DrawMount(sLeaser.sprites[GhostMountSprite(i, k)], k, s, ghostBox, on, tint, gh.Alpha * mountAlpha);
+                FSprite sp = sLeaser.sprites[i];
+                sp.isVisible = ghosts && i < Equip.Ghosts.Count;
                 if (!sp.isVisible) continue;
+                EquipVisuals.Ghost gh = Equip.Ghosts[i];
+                sp.element = _shadowCanvas.Element;
+                Vector2 ghostBox = gh.Pos - camPos;
                 if (lie > 0f) PlaceLying(sp, ghostBox, lyingFlip, lie, squash);
-                else PlaceCanvas(sp, ghostBox + mountLift, flip, upside);
-                sp.color = new Color(bodyTint.r, bodyTint.g, bodyTint.b, gh.Alpha * concealment);
+                else PlaceCanvas(sp, ghostBox + bodyLift, flip, upside);
+                sp.color = new Color(bodyTint.r, bodyTint.g, bodyTint.b, gh.Alpha * concealment * fade);
             }
-            FSprite glow = sLeaser.sprites[SpriteBodyGlow];
-            glow.isVisible = body && _hasGlow;
-            glow.alpha = concealment;
-            if (glow.isVisible)
-            {
-                _glowCanvas.Compose(_allLayers);
-                if (lie > 0f) PlaceLying(glow, boxFeet, lyingFlip, lie, squash);
-                else PlaceCanvas(glow, feet, flip, upside);
-            }
-            DrawHeld(sLeaser.sprites[SpriteHeld], sLeaser.sprites[SpriteStab], s, feet, body, tint);
+            DrawEcho(sLeaser, timeStacker, camPos, feet, bodyLift, visible, flip, upside, concealment, fade);
+            DrawHeld(sLeaser.sprites[SpriteHeld], sLeaser.sprites[SpriteStab], s, feet - new Vector2(0f, s.SeatTorso * TerraScale.Px), visible, tint);
             DrawGlow(sLeaser.sprites[SpriteGlow], sLeaser.sprites[SpriteHeld], s);
             if (upside)
                 foreach (FSprite sp in new[] { sLeaser.sprites[SpriteHeld], sLeaser.sprites[SpriteGlow], sLeaser.sprites[SpriteStab] })
@@ -192,11 +186,65 @@ namespace RwTerraria.PlayerSys
                     sp.scaleY = -sp.scaleY;
                     sp.rotation = -sp.rotation;
                 }
+            if (s.Tilt != 0f)
+                foreach (int i in new[] { SpriteGold, SpriteHeld, SpriteGlow, SpriteStab }) Turn(sLeaser.sprites[i], feet, s.Tilt);
             base.DrawSprites(sLeaser, rCam, timeStacker, camPos);
         }
 
-        // 匍匐时绕身体中心转平（头朝前、面朝下）；站着朝矮洞口走时提前前倾；躺着掉头时沿身长压扁再翻过去
-        private const float LeanReach = 16f, LyingCenterY = (TerraScale.PlayerH / 2f + MountDef.CrawlBodyOffset) * TerraScale.Px;
+        private static readonly Vector2[] RimOffsets = { new Vector2(2f, 0f), new Vector2(-2f, 0f), new Vector2(0f, 2f), new Vector2(0f, -2f) };
+
+        private void DrawEcho(RoomCamera.SpriteLeaser sLeaser, float timeStacker, Vector2 camPos, Vector2 feet, Vector2 bodyLift, bool visible, bool flip, bool upside, float concealment, float fade)
+        {
+            EchoPowers.State e = EchoPowers.Peek(Owner);
+            float soul = e == null ? 0f : Mathf.Lerp(e.LastSoul, e.Soul, timeStacker), rim = e == null ? 0f : Mathf.Lerp(e.LastRim, e.Rim, timeStacker);
+            int trails = visible && e != null ? e.Trails.Count : 0;
+            if (rim > 0f || trails > 0) _goldCanvas.Compose(_allLayers);
+            FSprite gold = sLeaser.sprites[SpriteGold];
+            gold.isVisible = visible && soul > 0f;
+            if (gold.isVisible)
+            {
+                gold.element = Futile.atlasManager.GetElementWithName(SoulSprite.Frame(_soulTick));
+                gold.anchorX = gold.anchorY = 0.5f;
+                gold.SetPosition(feet + new Vector2(0f, TerraScale.HitboxH * 0.5f));
+                gold.scaleX = flip ? -TerraScale.Px : TerraScale.Px;
+                gold.scaleY = TerraScale.Px;
+                gold.rotation = 0f;
+                gold.color = EchoPowers.Gold;
+                gold.alpha = 0.5f * soul * concealment;
+            }
+            for (int i = 0; i < EchoRim; i++)
+            {
+                FSprite sp = sLeaser.sprites[GhostCount + EchoTrails + i];
+                sp.isVisible = visible && rim > 0f;
+                if (!sp.isVisible) continue;
+                PlaceCanvas(sp, feet + RimOffsets[i], flip, upside);
+                sp.element = _goldCanvas.Element;
+                sp.color = EchoPowers.Gold;
+                sp.alpha = rim * concealment * fade;
+            }
+            for (int i = 0; i < EchoTrails; i++)
+            {
+                FSprite sp = sLeaser.sprites[GhostCount + i];
+                sp.isVisible = i < trails;
+                if (!sp.isVisible) continue;
+                EchoPowers.Trail t = e.Trails[i];
+                PlaceCanvas(sp, t.Feet + t.Vel * timeStacker - camPos, t.Dir < 0, upside);
+                sp.element = _goldCanvas.Element;
+                sp.color = EchoPowers.Gold;
+                sp.alpha = t.Alpha * concealment * fade;
+            }
+        }
+
+        private static void Turn(FSprite sp, Vector2 pivot, float deg)
+        {
+            float r = deg * Mathf.Deg2Rad;
+            Vector2 d = new Vector2(sp.x - pivot.x, sp.y - pivot.y);
+            sp.x = pivot.x + d.x * Mathf.Cos(r) + d.y * Mathf.Sin(r);
+            sp.y = pivot.y - d.x * Mathf.Sin(r) + d.y * Mathf.Cos(r);
+            sp.rotation += deg;
+        }
+
+        private const float LeanReach = 16f, LyingCenterY = (TerraScale.PlayerH / 2f + TerraBody.CrawlBodyOffset) * TerraScale.Px;
         private const int TurnTicks = 6;
         private float _lie, _lastLie;
         private int _turn;
@@ -217,7 +265,7 @@ namespace RwTerraria.PlayerSys
 
         private float Lean(TerraPlayerState s)
         {
-            if (!s.Grounded || s.MountType >= 0 || s.GravDir < 0 || s.Vel.x * s.Direction <= 0.1f) return 0f;
+            if (!s.Grounded || s.Crawling || s.GravDir < 0 || s.Vel.x * s.Direction <= 0.1f) return 0f;
             WorldSys.FineGrid g = WorldSys.FineGrid.For(room);
             bool Solid(float x, float y) => g.Solid(Mathf.FloorToInt(x / 10f), Mathf.FloorToInt(y / 10f));
             for (float dx = 0f; dx <= LeanReach; dx += 2f)
@@ -242,7 +290,6 @@ namespace RwTerraria.PlayerSys
             sp.rotation = a;
         }
 
-        /// <summary>帧水平居中，帧底边比脚低 4 泰拉 px；画布在帧外留边；重力反转时绕碰撞箱中线上下翻。</summary>
         private static void PlaceCanvas(FSprite sp, Vector2 feet, bool flip, bool upside)
         {
             float left = Mathf.Round(feet.x - TerraCanvas.W * 0.5f * TerraScale.Px);
@@ -255,57 +302,50 @@ namespace RwTerraria.PlayerSys
             sp.rotation = 0f;
         }
 
-        /// <summary>
-        /// 第 layer 层：贴图按帧竖排，每帧底部 2 px 不画；帧中心对准碰撞箱中心加 (xOffset × 朝向, yOffset)，随玩家朝向翻转。
-        /// </summary>
-        private static void DrawMount(FSprite sp, int layer, TerraPlayerState s, Vector2 boxFeet, bool visible, Color tint, float alpha)
-        {
-            MountDef d = s.MountType >= 0 ? MountDef.Get(s.MountType) : null;
-            string tex = visible ? d?.Textures[layer] : null;
-            Vector2 size = tex != null ? Textures.Size(tex) : Vector2.zero;
-            int frameH = tex != null && d.TotalFrames > 0 ? (int)size.y / d.TotalFrames : 0;
-            string el = frameH > 2 ? Textures.Element(tex, new RectInt(0, frameH * d.DrawFrame(layer, s.MountFrame, s.MountFrameExtra), (int)size.x, frameH - 2)) : null;
-            sp.isVisible = el != null;
-            if (!sp.isVisible) return;
-            sp.element = Futile.atlasManager.GetElementWithName(el);
-            sp.anchorX = 0.5f;
-            sp.anchorY = (frameH - 2 - frameH / 2f) / (frameH - 2);
-            sp.scaleX = (s.Direction < 0 ? -1f : 1f) * TerraScale.Px;
-            sp.scaleY = TerraScale.Px;
-            sp.x = Mathf.Round(boxFeet.x + d.XOffset * s.Direction * TerraScale.Px);
-            sp.y = Mathf.Round(boxFeet.y + (s.Height * 0.5f - d.YOffset) * TerraScale.Px);
-            sp.color = tint;
-            sp.alpha = alpha;
-        }
+        private const float CarriedSize = 26f;
 
         /// <summary>手持物品与刺击弹幕不参与无敌闪烁；泰拉与 Futile 旋转都以屏幕顺时针为正。</summary>
         private void DrawHeld(FSprite held, FSprite stab, TerraPlayerState s, Vector2 feet, bool visible, Color tint)
         {
             VanillaDataSys.ItemDef def = VanillaDataSys.ItemDef.Get(s.UseItemType);
-            string el = def != null && !def.NoUseGraphic && s.ItemAnimation > 0 ? Textures.Element(def.Texture) : null;
+            // 雨世界物品画实物渲染图，不再乘泰拉像素比例
+            string look = def?.Rw != null ? Items.RwItems.Look(def.Type) : null, tex = look ?? def?.Texture;
+            float k = look != null ? 1f / TerraScale.Px : 1f;
+            string el = def != null && !def.NoUseGraphic && s.ItemAnimation > 0 ? Textures.Element(tex) : null;
             held.isVisible = visible && el != null;
             Vector2 topLeft = feet + new Vector2(-TerraScale.HitboxW * 0.5f, TerraScale.HitboxH);
             if (held.isVisible)
             {
                 held.element = Futile.atlasManager.GetElementWithName(el);
-                Vector2 size = Textures.Size(def.Texture);
-                float dy = 0f;
-                if (s.UseStyle == 5)
+                Vector2 size = Textures.Size(tex) * k;
+                float dy = 0f, fit = 1f, turn = 0f;
+                if (s.UseStyle == 5 && def.Staff)
+                {
+                    held.anchorX = held.anchorY = 0f;
+                    turn = 0.785f * s.Direction;
+                }
+                else if (s.UseStyle == 5)
                 {
                     held.anchorX = -HoldoutX / size.x;
                     held.anchorY = 0.5f;
                     dy = Mathf.Floor(size.y / 2f);
                 }
+                else if (s.UseStyle == 0 && def.Rw != null)
+                {
+                    held.anchorX = held.anchorY = 0.5f;
+                    fit = Mathf.Min(1f, CarriedSize / (Mathf.Max(size.x, size.y) * TerraScale.Px));
+                }
                 else held.anchorX = held.anchorY = 0f;
-                float scale = PlayerSys.PlayerStats.Of(Owner).ItemScale(def);
-                held.scaleX = (s.Direction < 0 ? -1f : 1f) * scale * TerraScale.Px;
-                held.scaleY = scale * TerraScale.Px;
+                float scale = PlayerSys.PlayerStats.Of(Owner).ItemScale(def) * fit;
+                held.scaleX = (s.Direction < 0 ? -1f : 1f) * scale * TerraScale.Px * k;
+                held.scaleY = scale * TerraScale.Px * k;
                 held.x = topLeft.x + s.ItemLocation.x * TerraScale.Px;
                 held.y = topLeft.y - (s.ItemLocation.y + dy) * TerraScale.Px;
-                held.rotation = s.ItemRotation * Mathf.Rad2Deg;
+                held.rotation = (s.ItemRotation + turn) * Mathf.Rad2Deg;
                 held.color = tint;
             }
-            string sel = s.StabType != 0 ? Textures.Element("Images/Projectile_" + s.StabType) : null;
+            VanillaDataSys.ItemDef stabber = VanillaDataSys.ItemDef.Get(s.StabType);
+            string sel = stabber != null ? Textures.Element(stabber.Rw != null ? stabber.Texture : "Images/Projectile_" + stabber.Shoot) : null;
             stab.isVisible = visible && sel != null;
             if (stab.isVisible)
             {
@@ -338,7 +378,6 @@ namespace RwTerraria.PlayerSys
             glow.color = new Color(250f / 255f, 250f / 255f, 250f / 255f, 1f);
         }
 
-        /// <summary>泰拉贴图满亮度，按房间暗度与背后关卡图阴影向调色板黑色压暗。</summary>
         private Color Lighting(RoomCamera rCam, Vector2 roomPos)
         {
             RoomPalette pal = rCam.currentPalette;
@@ -372,16 +411,19 @@ namespace RwTerraria.PlayerSys
             return n == 0 ? 0f : (float)shaded / n;
         }
 
+        /// <summary>对象删除、所在房间卸载或整局结束（live 为 null）时释放画布；镜头只是离开房间时保留，回来接着用。</summary>
+        internal static void Release(RainWorldGame live)
+        {
+            for (int i = Holding.Count - 1; i >= 0; i--)
+                if (live == null || GameTable.Gone(Holding[i], live)) Holding[i].UnloadCanvases();
+        }
+
         private void UnloadCanvases()
         {
-            for (int g = 0; g < GroupCount; g++)
-            {
-                _canvas[g]?.Unload();
-                _canvas[g] = null;
-            }
-            _shadowCanvas?.Unload();
-            _glowCanvas?.Unload();
-            _shadowCanvas = _glowCanvas = null;
+            foreach (TerraCanvas c in new[] { _canvas[GroupBack], _canvas[GroupFront], _liveCanvas, _shadowCanvas, _glowCanvas, _liveGlowCanvas, _goldCanvas }) c.Unload();
+            _canvas[GroupBack] = _canvas[GroupFront] = null;
+            _liveCanvas = _shadowCanvas = _glowCanvas = _liveGlowCanvas = _goldCanvas = null;
+            Holding.Remove(this);
         }
     }
 }

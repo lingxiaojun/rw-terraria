@@ -26,12 +26,12 @@ namespace RwTerraria.Combat
         private static void Draw(RoomCamera cam, float timeStacker)
         {
             int used = 0;
-            if (cam.room != null && Load())
+            if (cam.room != null && !UI.TerraHud.HideUI && Load())
             {
                 foreach (AbstractCreature ac in cam.room.abstractRoom.creatures)
                 {
-                    if (!(ac.realizedCreature is Creature c) || c is Player || c.dead || c.room != cam.room) continue;
-                    if (!CreatureHealth.TryGet(c, out CreatureHealth h) || h.Boss || h.Life <= 0 || h.Life >= h.LifeMax) continue;
+                    if (!(ac.realizedCreature is Creature c) || PlayerSys.TerraPlayers.IsTerra(c) || c.dead || c.room != cam.room) continue;
+                    if (!CreatureHealth.TryGet(c, out CreatureHealth h) || h.Boss || Bosses.BossDirector.Showing?.Body == c || h.Life <= 0 || h.Life >= h.LifeMax) continue;
                     Place(Sprites(cam, used++), cam, c, h, timeStacker);
                 }
             }
@@ -56,7 +56,7 @@ namespace RwTerraria.Combat
             else { g = k * 2f; r = 1f; }
             var col = new Color(Mathf.Clamp01(r * 0.95f), Mathf.Clamp01(g * 0.95f), 0f, 0.95f);
             float scale = TerraScale.Px;
-            Vector2 feet = TerraScale.RoomToScreen(cam, new Vector2(x, bottom), timeStacker);
+            Vector2 feet = TerraScale.RoomToScreen(cam, new Vector2(x, bottom));
             Vector2 at = new Vector2(Mathf.Floor(feet.x - Width / 2f * scale), Mathf.Floor(feet.y - BelowFeet * scale - _barH * scale));
             s[0].SetPosition(at);
             s[1].SetPosition(at);

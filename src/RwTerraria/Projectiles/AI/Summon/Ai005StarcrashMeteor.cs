@@ -3,7 +3,6 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>星坠流星：落到目标高度后才碰撞，消失时爆炸再结算一次。</summary>
     [AiType(1037)]
     internal sealed class Ai005StarcrashMeteor : ProjAi
     {

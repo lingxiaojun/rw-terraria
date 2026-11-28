@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace RwTerraria.Online
 {
-    // 打别人控制的生物：伤害与减益发给控制者结算；控制者把血量与泰拉身体的外观状态同步给其他人。
+    // 打别人控制的生物：伤害与减益发给控制者结算。
     internal static class TerraCombat
     {
         internal static void SendStrike(AbstractCreature target, int damage, float knockBack, int dir, bool crit, float mult, bool deflected)
@@ -17,6 +17,55 @@ namespace RwTerraria.Online
         internal static void SendBuff(AbstractCreature target, int type, int time)
         {
             if (target.GetOnlineObject(out OnlinePhysicalObject opo)) opo.owner.InvokeRPC(Buff, opo, type, time);
+        }
+
+        internal static void SendBossPart(AbstractCreature body, int part)
+        {
+            if (body.GetOnlineObject(out OnlinePhysicalObject opo)) opo.owner.InvokeRPC(BossPart, opo, part);
+        }
+
+        internal static void SendBossEvent(AbstractCreature body, string kind, Vector2 at, Vector2 look, AbstractCreature target)
+        {
+            if (!body.GetOnlineObject(out OnlinePhysicalObject opo) || !target.GetOnlineObject(out OnlinePhysicalObject to)) return;
+            foreach (OnlinePlayer p in OnlineManager.players) if (!p.isMe) p.InvokeRPC(BossEvent, opo, kind, at.x, at.y, look.x, look.y, to);
+        }
+
+        // 月总的吸血舌：bit=false 发给被瞄准的人放，bit=true 告诉掌管头的人已咬中
+        internal static void SendLeech(AbstractCreature head, AbstractCreature player, bool bit)
+        {
+            if (!head.GetOnlineObject(out OnlinePhysicalObject h) || !player.GetOnlineObject(out OnlinePhysicalObject p)) return;
+            (bit ? h.owner : p.owner).InvokeRPC(Leech, h, p, bit);
+        }
+
+        internal static void SendEmote(AbstractCreature player, int emote)
+        {
+            if (!player.GetOnlineObject(out OnlinePhysicalObject opo)) return;
+            foreach (OnlinePlayer p in OnlineManager.players) if (!p.isMe) p.InvokeRPC(Emote, opo, emote);
+        }
+
+        [RPCMethod]
+        private static void Emote(OnlinePhysicalObject player, int emote)
+        {
+            if (player?.apo.realizedObject is Player p) UI.EmoteBubble.PlayerEmote(p, emote);
+        }
+
+        [RPCMethod]
+        private static void Leech(OnlinePhysicalObject head, OnlinePhysicalObject player, bool bit)
+        {
+            if (head?.apo.realizedObject is TerraCreature t) Ai079MoonLordHead.RemoteLeech(t, player?.apo.realizedObject as Player, bit);
+        }
+
+        [RPCMethod]
+        private static void BossPart(OnlinePhysicalObject body, int part)
+        {
+            if (body != null && body.isMine && body.apo.realizedObject is Creature c) Bosses.BossDirector.PartHit(c, part);
+        }
+
+        [RPCMethod]
+        private static void BossEvent(OnlinePhysicalObject body, string kind, float ax, float ay, float lx, float ly, OnlinePhysicalObject target)
+        {
+            if (body?.apo.realizedObject is Creature c && (Bosses.BossDirector.BossIdOf(c) ?? Meadow.BossIdOf(c)) is string id)
+                Bosses.BossDirector.RemoteEvent(id, kind, new Vector2(ax, ay), new Vector2(lx, ly), target?.apo.realizedObject as Creature);
         }
 
         [RPCMethod]
@@ -38,6 +87,7 @@ namespace RwTerraria.Online
         private State _latest;
 
         internal string Boss => _latest?.boss;
+        internal float[] Parts => _latest?.parts;
 
         public override EntityDataState MakeState(OnlineEntity entity, OnlineResource inResource) =>
             ((OnlinePhysicalObject)entity).apo is AbstractCreature ac && ac.realizedCreature != null ? new State(ac.realizedCreature) : null;
@@ -68,6 +118,7 @@ namespace RwTerraria.Online
             [OnlineField] internal int life;
             [OnlineField] internal int lifeMax;
             [OnlineField(nullable = true)] internal string boss;
+            [OnlineField] internal float[] parts = new float[0];
             [OnlineField(group: "terra")] internal int frame;
             [OnlineField(group: "terra")] internal int direction;
             [OnlineField(group: "terra")] internal int directionY;
@@ -89,6 +140,7 @@ namespace RwTerraria.Online
                 life = h.Life;
                 lifeMax = h.LifeMax;
                 boss = Bosses.BossDirector.BossIdOf(c);
+                parts = (float[])Bosses.BossDirector.PartsOf(c)?.Clone() ?? new float[0];
                 if (!(c is TerraCreature t)) return;
                 frame = t.Frame;
                 direction = t.Direction;

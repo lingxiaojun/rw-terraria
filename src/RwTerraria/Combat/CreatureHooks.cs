@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace RwTerraria.Combat
@@ -6,8 +5,6 @@ namespace RwTerraria.Combat
     /// <summary>把生物的增益与受击冷却接入雨世界每 tick 更新并染色。</summary>
     internal static class CreatureHooks
     {
-        private static readonly CreatureTemplate.Relationship Fear = new CreatureTemplate.Relationship(CreatureTemplate.Relationship.Type.Afraid, 1f);
-
         internal static void Enable()
         {
             On.RainWorldGame.Update += (orig, self) =>
@@ -15,19 +12,7 @@ namespace RwTerraria.Combat
                 orig(self);
                 if (!self.GamePaused) CreatureHealth.Tick(self);
             };
-            On.RelationshipTracker.DynamicRelationship.Update += Relationship_Update;
             On.RoomCamera.SpriteLeaser.Update += SpriteLeaser_Update;
-        }
-
-        private static void Relationship_Update(On.RelationshipTracker.DynamicRelationship.orig_Update orig, RelationshipTracker.DynamicRelationship self)
-        {
-            orig(self);
-            if (!(self.trackerRep?.representedCreature?.realizedCreature is Player)) return;
-            AbstractCreature me = self.rt?.AI?.creature;
-            if (me == null || !CreatureHealth.TryGet(me, out CreatureHealth h) || !h.Buffs.Confuse) return;
-            if (self.currentRelationship.type != Fear.type) self.rt.SortCreatureIntoModule(self, Fear);
-            self.currentRelationship = Fear;
-            self.trackerRep.priority = Fear.intensity * self.trackedByModuleWeigth;
         }
 
         private sealed class Painted
@@ -35,7 +20,7 @@ namespace RwTerraria.Combat
             internal Color[] Original, Written;
         }
 
-        private static readonly ConditionalWeakTable<RoomCamera.SpriteLeaser, Painted> Paint = new ConditionalWeakTable<RoomCamera.SpriteLeaser, Painted>();
+        private static readonly GameTable<RoomCamera.SpriteLeaser, Painted> Paint = new GameTable<RoomCamera.SpriteLeaser, Painted>();
 
         private static void SpriteLeaser_Update(On.RoomCamera.SpriteLeaser.orig_Update orig, RoomCamera.SpriteLeaser self, float timeStacker, RoomCamera rCam, Vector2 camPos)
         {

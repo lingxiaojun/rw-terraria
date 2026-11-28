@@ -4,13 +4,13 @@ using RainMeadow;
 
 namespace RwTerraria.Online
 {
-    // 所有直接用到 Rain Meadow 类型的查询；只经 OnlineModule 在 Meadow 启用时调用。
+    // 所有直接用到 Rain Meadow 类型的代码；只经 OnlineModule 在 Meadow 启用时调用。
     internal static class Meadow
     {
         internal static void Enable()
         {
             TerraWorldSync.Enable();
-            // Meadow 换主机时直接要剧情菜单：同样换成本模式的菜单
+            // Meadow 换主机时会直接要剧情菜单，换成本模式的
             On.ProcessManager.PostSwitchMainProcess += (orig, self, id) =>
             {
                 if (InLobby && (id == TerraGameMode.MenuId || id == RainMeadow.RainMeadow.Ext_ProcessID.StoryMenu))
@@ -19,6 +19,14 @@ namespace RwTerraria.Online
                     self.currentMainLoop = new TerraLobbyMenu(self);
                 }
                 orig(self, id);
+            };
+            // 别人掌管的副本在本机进房加载时也会被抽象化一次，照删就看不到了，存亡交给掌管的人
+            On.AbstractCreature.Abstractize += (orig, self, coord) =>
+            {
+                bool keep = self.destroyOnAbstraction && InLobby && self.creatureTemplate.type == Creatures.TerraTemplate.Type && !IsMine(self);
+                if (keep) self.destroyOnAbstraction = false;
+                orig(self, coord);
+                if (keep) self.destroyOnAbstraction = true;
             };
             On.Player.Update += (orig, self, eu) =>
             {
@@ -48,6 +56,46 @@ namespace RwTerraria.Online
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static bool IsMine(AbstractPhysicalObject o) => o.IsLocal();
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void MarkReady() => Mode.storyClientData.readyForWin = true;
+
+        internal static bool AllReady { [MethodImpl(MethodImplOptions.NoInlining)] get => Mode.readyForWin; }
+
+        internal static int WaitingFor
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            get
+            {
+                int n = 0;
+                foreach (ClientSettings cs in OnlineManager.lobby.clientSettings.Values)
+                {
+                    if (!cs.inGame || !cs.TryGetData(out StoryClientSettingsData d)) continue;
+                    if (!d.readyForWin && !d.isDead) n++;
+                }
+                return n;
+            }
+        }
+
+        /// <summary>含别的房间、本机没加载的队友。</summary>
+        internal static bool AnyoneUp
+        {
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            get
+            {
+                foreach (ClientSettings cs in OnlineManager.lobby.clientSettings.Values)
+                    if (cs.inGame && cs.TryGetData(out StoryClientSettingsData d) && !d.isDead) return true;
+                return false;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void SleepHere(string room)
+        {
+            Mode.myLastDenPos = room;
+            Mode.myLastWarp = null;
+            Mode.hasSheltered = true;
+        }
+
         private static OnlineCreature Avatar(Player p) => p.abstractCreature.GetOnlineCreature();
 
         internal static IEnumerable<Player> RemoteAvatars(RainWorldGame game)
@@ -66,7 +114,10 @@ namespace RwTerraria.Online
         internal static string BossIdOf(Creature c) =>
             c.abstractCreature.GetOnlineCreature()?.TryGetData(out TerraCreatureData d) == true ? d.Boss : null;
 
-        // 远端外观还没收到时用默认外观，不借本机角色的
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static float[] BossPartsOf(Creature c) =>
+            c.abstractCreature.GetOnlineCreature()?.TryGetData(out TerraCreatureData d) == true ? d.Parts : null;
+
         internal static PlayerSys.TerraAppearance LookOf(Player p)
         {
             if (IsMine(p.abstractPhysicalObject)) return null;
@@ -79,7 +130,7 @@ namespace RwTerraria.Online
             m.RequestMainProcessSwitch(RainMeadow.RainMeadow.Ext_ProcessID.LobbySelectMenu);
         }
 
-        // 在房间菜单里时 Meadow 把回主菜单改成回房间列表，菜单关闭时退出房间
+        // 在房间菜单里时 Meadow 把回主菜单改成回房间列表
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void LeaveLobby(ProcessManager m) => m.RequestMainProcessSwitch(ProcessManager.ProcessID.MainMenu);
 
@@ -91,14 +142,13 @@ namespace RwTerraria.Online
         internal static void PublishWorld(Saves.WorldInfo w)
         {
             Mode.WorldName = w.Name;
-            Mode.WorldOptions = w.Options.ToString();
+            Mode.WorldOptions = w.Difficulty.ToString();
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static Saves.WorldInfo HostWorld() =>
-            Mode.WorldName == null ? null : Saves.WorldInfo.Remote(Mode.WorldName, Progression.WorldChoice.Parse(Mode.WorldOptions));
+            Mode.WorldName == null ? null : Saves.WorldInfo.Remote(Mode.WorldName, Progression.WorldOptions.Parse(Mode.WorldOptions));
 
-        // 同剧情菜单开局：本模式只用生存者的世界，每台电脑一个化身
         internal static void PrepareLaunch(ProcessManager m)
         {
             TerraGameMode g = Mode;

@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
-using UnityEngine;
 
 namespace RwTerraria.Fishing
 {
@@ -21,7 +19,7 @@ namespace RwTerraria.Fishing
     internal sealed class FishArea
     {
         internal readonly HashSet<string> Zones = new HashSet<string>();
-        internal int Height = 1;
+        internal int Height;
         internal bool JunkOnly, NoFishing;
     }
 
@@ -29,9 +27,8 @@ namespace RwTerraria.Fishing
     {
         private static Dictionary<string, object> _root;
         private static List<FishRule> _rules;
-        private static readonly ConditionalWeakTable<World, float[]> MapRange = new ConditionalWeakTable<World, float[]>();
 
-        private static Dictionary<string, object> Root => _root ?? (_root = ContentDb.Read("base/fishing.json") ?? new Dictionary<string, object>());
+        private static Dictionary<string, object> Root => _root ?? (_root = ContentDb.Read("fishing.json") ?? new Dictionary<string, object>());
 
         internal static List<FishRule> Rules
         {
@@ -58,39 +55,18 @@ namespace RwTerraria.Fishing
             }
         }
 
-        internal static string[] Modes(int tier) => ContentDb.Strs(ContentDb.Layered("fishing.json", tier), "modes");
-
         internal static FishArea AreaOf(Room room)
         {
             string name = room.abstractRoom.name;
-            Dictionary<string, object> cfg = ContentDb.Obj(ContentDb.Obj(Root, "rooms"), name);
-            string region = room.world?.name ?? (name.Contains("_") ? name.Substring(0, name.IndexOf('_')) : name);
-            Dictionary<string, object> regions = ContentDb.Obj(Root, "regions");
-            Dictionary<string, object> reg = ContentDb.Obj(regions, region) ?? ContentDb.Obj(regions, "default");
-            FishArea a = Parse(cfg ?? reg);
-            if (cfg == null || !ContentDb.Has(cfg, "height"))
-            {
-                float depth = RelativeHeight(room);
-                float best = float.MaxValue;
-                foreach (object o in ContentDb.List(reg, "layers"))
-                {
-                    if (!(o is Dictionary<string, object> l)) continue;
-                    float below = ContentDb.Float(l, "below", 0f);
-                    if (depth < below && below < best) { best = below; a.Height = ContentDb.Int(l, "height", a.Height); }
-                }
-            }
-            return a;
+            return Parse(room.world?.name ?? (name.Contains("_") ? name.Substring(0, name.IndexOf('_')) : name));
         }
 
-        private static FishArea Parse(Dictionary<string, object> src)
+        private static FishArea Parse(string region)
         {
+            Dictionary<string, object> regions = ContentDb.Obj(Root, "regions");
+            Dictionary<string, object> src = ContentDb.Obj(regions, region) ?? ContentDb.Obj(regions, "default");
             var a = new FishArea();
-            foreach (object z in ContentDb.List(src, "zones"))
-            {
-                string s = Convert.ToString(z);
-                if (s == "evil") s = "corruption";
-                a.Zones.Add(s);
-            }
+            foreach (object z in ContentDb.List(src, "zones")) a.Zones.Add(Convert.ToString(z));
             a.Height = ContentDb.Int(src, "height", 1);
             a.JunkOnly = ContentDb.Bool(src, "junkOnly");
             a.NoFishing = ContentDb.Bool(src, "noFishing");
@@ -100,36 +76,15 @@ namespace RwTerraria.Fishing
         internal static HashSet<int> Sources()
         {
             var got = new HashSet<int>();
-            Dictionary<string, object> regions = ContentDb.Obj(Root, "regions"), rooms = ContentDb.Obj(Root, "rooms");
-            var spots = new List<KeyValuePair<string, Dictionary<string, object>>>();
-            foreach (string code in ContentDb.Layers.RegionCodes()) spots.Add(new KeyValuePair<string, Dictionary<string, object>>(code, null));
-            if (rooms != null)
-                foreach (KeyValuePair<string, object> kv in rooms)
-                    spots.Add(new KeyValuePair<string, Dictionary<string, object>>(kv.Key, kv.Value as Dictionary<string, object>));
-            foreach (KeyValuePair<string, Dictionary<string, object>> spot in spots)
+            foreach (string code in ContentDb.Layers.RegionCodes())
             {
-                string region = spot.Key.Contains("_") ? spot.Key.Substring(0, spot.Key.IndexOf('_')) : spot.Key;
-                Dictionary<string, object> reg = ContentDb.Obj(regions, region) ?? ContentDb.Obj(regions, "default");
-                Dictionary<string, object> cfg = spot.Value;
-                FishArea a = Parse(cfg ?? reg);
+                FishArea a = Parse(code);
                 if (a.NoFishing) continue;
-                var heights = new HashSet<int> { a.Height };
-                if (cfg == null || !ContentDb.Has(cfg, "height"))
-                    foreach (object o in ContentDb.List(reg, "layers"))
-                        if (o is Dictionary<string, object> l) heights.Add(ContentDb.Int(l, "height", a.Height));
-                for (int tier = ContentDb.Layers.RegionTier(region); tier <= ContentDb.Layers.MaxStage; tier++)
+                for (int k = 0; k < 8; k++)
                 {
-                    string[] modes = Modes(tier);
-                    foreach (int h in heights)
-                    {
-                        a.Height = h;
-                        for (int k = 0; k < 16; k++)
-                        {
-                            bool junk = (k & 1) != 0, crate = (k & 2) != 0, big = (k & 4) != 0, snow = (k & 8) != 0;
-                            if (a.JunkOnly && !junk) continue;
-                            Reach(Fishing.AreaFlags(a, modes, junk, crate, big ? Fishing.BigWater + 1 : 0, snow), got);
-                        }
-                    }
+                    bool junk = (k & 1) != 0, crate = (k & 2) != 0, big = (k & 4) != 0;
+                    if (a.JunkOnly && !junk) continue;
+                    Reach(Fishing.AreaFlags(a, junk, crate, big ? Fishing.BigWater + 1 : 0), got);
                 }
             }
             return got;
@@ -145,26 +100,6 @@ namespace RwTerraria.Fishing
                 if (!rule.Stop) foreach (int i in rule.Items) got.Add(i);
                 if ((rule.Stop || rule.Items.Length > 0) && rule.Num >= rule.Den && rule.Rarity == FishRarity.Any) return;
             }
-        }
-
-        internal static float RelativeHeight(Room room)
-        {
-            World w = room.world;
-            if (w == null) return 0.5f;
-            float[] r = MapRange.GetValue(w, x =>
-            {
-                float lo = float.MaxValue, hi = float.MinValue;
-                foreach (AbstractRoom ar in x.abstractRooms)
-                {
-                    if (ar == null) continue;
-                    float y = ar.mapPos.y + ar.size.y * 0.5f;
-                    lo = Mathf.Min(lo, y);
-                    hi = Mathf.Max(hi, y);
-                }
-                return new[] { lo, hi };
-            });
-            AbstractRoom me = room.abstractRoom;
-            return r[1] > r[0] ? Mathf.InverseLerp(r[0], r[1], me.mapPos.y + me.size.y * 0.5f) : 0.5f;
         }
 
         private static FishRarity ParseRarity(string s)

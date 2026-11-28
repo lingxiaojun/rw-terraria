@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using RwTerraria.Core;
 using RwTerraria.Items;
@@ -8,7 +8,6 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    /// <summary>Color 为 null 时用随 mouseTextColor 脉动的白色。</summary>
     internal struct TipLine
     {
         internal string Text;
@@ -56,8 +55,7 @@ namespace RwTerraria.UI
             return f;
         }
 
-        /// <summary>第 0 行为名字，颜色由调用方按稀有度定；worn 为正穿在盔甲栏，shop 时显示售价。</summary>
-        internal static List<TipLine> Lines(ItemStack s, string nameOverride, Player p, bool worn, bool shop = false)
+        internal static List<TipLine> Lines(ItemStack s, string nameOverride, Player p, bool worn, bool shop = false, bool social = false)
         {
             var l = new List<TipLine> { new TipLine(nameOverride ?? (UiStrings.Name(s) + (s.Stack > 1 ? " (" + s.Stack + ")" : ""))) };
             ItemDef d = s.Def;
@@ -69,6 +67,7 @@ namespace RwTerraria.UI
                 l.Add(new TipLine(Tip(56)));
                 l.Add(new TipLine(Tip(57)));
             }
+            if (social && !d.Vanity) l.Add(new TipLine(Tip(61)));
             if (d.Damage > 0 && (!d.NotAmmo || d.UseStyle != 0) && !coin)
             {
                 int dmg = (int)((st?.DamageMultiplier(d) ?? 1f) * d.Damage + 5E-06f);
@@ -84,7 +83,8 @@ namespace RwTerraria.UI
                     int a = d.UseAnimation;
                     l.Add(new TipLine(Tip(a <= 8 ? 6 : a <= 20 ? 7 : a <= 25 ? 8 : a <= 30 ? 9 : a <= 35 ? 10 : a <= 45 ? 11 : a <= 55 ? 12 : 13)));
                 }
-                float kb = d.KnockBack + (d.Summon ? st?.MinionKB ?? 0f : 0f);
+                float kbMul = 1f + (d.Melee && st != null && st.KbGlove ? 1f : 0f) + (st != null && st.Flag("kbBuff") ? 0.5f : 0f);
+                float kb = d.KnockBack * kbMul + (d.Summon ? st?.MinionKB ?? 0f : 0f);
                 l.Add(new TipLine(Tip(kb == 0f ? 14 : kb <= 1.5f ? 15 : kb <= 3f ? 16 : kb <= 4f ? 17 : kb <= 6f ? 18 : kb <= 7f ? 19 : kb <= 9f ? 20 : kb <= 11f ? 21 : 22)));
             }
             if (d.FishingPole > 0)
@@ -93,7 +93,7 @@ namespace RwTerraria.UI
                 l.Add(new TipLine(TerraLang.Get("GameUI.BaitRequired")));
             }
             if (d.Bait > 0) l.Add(new TipLine(Format("GameUI.BaitPower", d.Bait)));
-            if (d.HeadSlot > 0 || d.BodySlot > 0 || d.LegSlot > 0 || d.Accessory || Projectiles.GrappleSpec.IsHook(d)) l.Add(new TipLine(Tip(23)));
+            if (d.HeadSlot > 0 || d.BodySlot > 0 || d.LegSlot > 0 || d.Accessory || Projectiles.GrappleSpec.IsHook(d) || d.MountType != -1 || PlayerInventory.MiscSlotFor(d) >= 0) l.Add(new TipLine(Tip(23)));
             if (d.TileWand > 0) l.Add(new TipLine(Tip(52) + UiStrings.Name(new ItemStack(d.TileWand))));
             if (d.QuestItem) l.Add(new TipLine(TerraLang.Interface(65)));
             if (d.Vanity) l.Add(new TipLine(Tip(24)));
@@ -110,10 +110,17 @@ namespace RwTerraria.UI
             else if (d.Ammo > 0 && !d.NotAmmo) l.Add(new TipLine(Tip(34)));
             else if (d.Consumable) l.Add(new TipLine(Tip(35)));
             if (d.Material) l.Add(new TipLine(Tip(36)));
-            if (d.Rw != null && Core.Lang.Has(d.NameKey + ".tip"))
-                foreach (string line in Core.Lang.Get(d.NameKey + ".tip").Split('\n'))
-                    if (line.Length > 0) l.Add(new TipLine(InputNames(line)));
-            string vanillaName = d.Reskin > 0 ? ItemDef.Get(d.Reskin)?.NameKey : d.NameKey;
+            string variant = UiStrings.Variant(s);
+            if (d.Rw != null)
+                foreach (string tipKey in variant.Length > 0 ? new[] { d.Rw.NameKey + ".tip", d.Rw.NameKey + variant + ".tip" } : new[] { d.Rw.NameKey + ".tip" })
+                    if (Core.Lang.Has(tipKey))
+                        foreach (string line in Core.Lang.Get(tipKey).Split('\n'))
+                            if (line.Length > 0) l.Add(new TipLine(InputNames(line)));
+            string centi = Combat.CentiArmor.Describe(p, s);
+            if (centi != null) foreach (string line in centi.Split('\n')) l.Add(new TipLine(line));
+            if (CritterItems.Is(s.Type) && s.Type != CritterItems.Corpse && CritterItems.Kind(s.Data) == CritterItems.Dead) l.Add(new TipLine(Core.Lang.Get("item.critterDead")));
+            if (CritterItems.Is(s.Type)) l.Add(new TipLine(Core.Lang.Get("item.spoils")));
+            string vanillaName = d.Reskin > 0 ? ItemDef.Get(d.Reskin)?.NameKey : d.Rw == null ? d.NameKey : null;
             string key = "ItemTooltip." + vanillaName;
             if (vanillaName != null && TerraLang.Has(key))
                 foreach (string line in TerraLang.Get(key).Split('\n'))
@@ -124,6 +131,8 @@ namespace RwTerraria.UI
                     : Format("CommonItemTooltip.MinuteDuration", Math.Round(d.BuffTime / 60 / 60.0))));
             foreach (KeyValuePair<string, bool> pl in Prefixes.TooltipLines(d)) l.Add(new TipLine(pl.Key, pl.Value ? Good : Bad));
             AddSetLine(l, s.Type, p, worn);
+            if (d.Expert) l.Add(new TipLine(TerraLang.Get("GameUI.Expert")));
+            if (d.Rare == -13) l.Add(new TipLine(TerraLang.Get("GameUI.Master")));
             if (shop) AddPriceLine(l, s);
             return l;
         }
@@ -149,9 +158,9 @@ namespace RwTerraria.UI
             l.Add(new TipLine(SetText("UI.ItemSetBonusEquipped", best, found, needed), found == needed ? LimeGreen : SetIncomplete));
         }
 
-        // 星旋、星尘等套装说明里的 {0} 为双击 / 按住的方向键（下）
+        // 套装说明里的 {0} 为方向键（下）
         private static string SetText(string key, ArmorSet set, int found, int needed) =>
-            TerraLang.Get(key).Replace("{Description}", TerraLang.Get(set.TextKey).Replace("{0}", TerraLang.Get("Key.DOWN"))).Replace("{Numerator}", found.ToString()).Replace("{Denominator}", needed.ToString());
+            TerraLang.Get(key).Replace("{Description}", (set.TextKey.StartsWith("item.") ? Lang.Get(set.TextKey) : TerraLang.Get(set.TextKey)).Replace("{0}", TerraLang.Get("Key.DOWN"))).Replace("{Numerator}", found.ToString()).Replace("{Denominator}", needed.ToString());
 
         private static void AddPriceLine(List<TipLine> l, ItemStack s)
         {

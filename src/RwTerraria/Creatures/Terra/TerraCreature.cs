@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 泰拉风格身体：按泰拉 NPC 的方式在细网格上运动的雨世界 Creature；BodyChunk 铺满碰撞箱，外部对 chunk 的改动并入泰拉状态，雨世界伤害不生效。
+    // 泰拉风格身体：按泰拉 NPC 的方式在细网格上运动的雨世界 Creature，外部对 chunk 的改动并入泰拉状态。
     internal sealed class TerraCreature : Creature
     {
         internal TerraSpec Spec { get; private set; }
@@ -21,7 +21,6 @@ namespace RwTerraria.Creatures
         internal bool Hidden;
         /// <summary>0 不透明，255 透明，初值为 body.alpha。</summary>
         internal int Alpha;
-        /// <summary>绕帧中心旋转（弧度，顺时针为正）。</summary>
         internal float Rotation;
         internal Vector2 Position, Velocity, OldVelocity, OldPosition;
         internal readonly float[] AiState = new float[4], LocalAi = new float[4];
@@ -52,7 +51,7 @@ namespace RwTerraria.Creatures
             Scale = Spec.Scale;
             Alpha = Spec.Alpha;
             Color = Spec.Color;
-            Sprite = Spec.PickSprite(new System.Random(ac.ID.RandomSeed).Next(10000) / 10000f);
+            Sprite = Spec.Sprite;
             bool wide = Width >= Height;
             int n = Mathf.Max(1, Mathf.CeilToInt(wide ? (float)Width / Height : (float)Height / Width));
             float rad = (wide ? Height : Width) * 0.5f * TerraScale.Px;
@@ -85,8 +84,8 @@ namespace RwTerraria.Creatures
         internal int Life => CreatureHealth.For(this).Life;
         internal int LifeMax => CreatureHealth.For(this).LifeMax;
 
-        /// <summary>本身体生成另一只泰拉怪时通知，Boss 框架据此记下随从。</summary>
         internal static event System.Action<TerraCreature, AbstractCreature> NpcSpawned;
+        internal int Age;
 
         internal void PlaySound(int type, int style = 1)
         {
@@ -98,59 +97,12 @@ namespace RwTerraria.Creatures
             if (room != null) Audio.TerraSound.Play(s, room, TerraScale.ToRoom(Position, RoomH));
         }
 
-        /// <summary>改碰撞箱尺寸（chunk 半径随之）；位置不动，由调用方对齐。</summary>
         internal void Resize(int w, int h)
         {
             Width = Mathf.Max(2, w);
             Height = Mathf.Max(2, h);
             float rad = Mathf.Min(Width, Height) * 0.5f * TerraScale.Px;
             foreach (BodyChunk c in bodyChunks) c.rad = rad;
-        }
-
-        /// <summary>碰撞箱按底边中点换成 to 的尺寸（放不下返回 false），换外形与行为，血量不变，状态清零后重新索敌。hitKey 为新形态的接触伤害键。</summary>
-        internal bool Transform(TerraSpec to, string hitKey)
-        {
-            int w = Mathf.Max(2, to.Width), h = Mathf.Max(2, to.Height);
-            float x = Position.x, y = Position.y, dh = h - Height, dw = w - Width;
-            if (dh > 0f)
-            {
-                float down = Room(x, y, Width, Height, 0f, 1f, dh), up = Room(x, y, Width, Height, 0f, -1f, dh);
-                if (up + down < dh) return false;
-                y -= Mathf.Min(dh, up);
-            }
-            else y -= dh;
-            if (dw > 0f)
-            {
-                float right = Room(x, y, Width, h, 1f, 0f, dw), left = Room(x, y, Width, h, -1f, 0f, dw);
-                if (left + right < dw) return false;
-                float a = Mathf.Min(dw / 2f, Mathf.Min(left, right)), b = a;
-                a += Mathf.Min(dw - a - b, left - a);
-                x -= a;
-            }
-            else x -= dw / 2f;
-            Spec = to;
-            Ai = NpcAi.For(to.AiStyle);
-            Sprite = to.Sprite;
-            Scale = to.Scale;
-            Color = to.Color;
-            HitKey = hitKey;
-            Resize(w, h);
-            Position = new Vector2(x, y);
-            System.Array.Clear(AiState, 0, AiState.Length);
-            System.Array.Clear(LocalAi, 0, LocalAi.Length);
-            Rotation = 0f;
-            Frame = 0;
-            FrameCounter = 0.0;
-            TargetClosest();
-            AutoTest.Runner.Trace($"terra {Monsters.Of(this)}: transform to aiStyle {to.AiStyle} at {Position}");
-            return true;
-        }
-
-        private float Room(float x, float y, int w, int h, float dx, float dy, float max)
-        {
-            for (float d = 1f; d <= max; d += 1f)
-                if (TerraCollision.SolidCollision(_t, new Vector2(x + dx * d, y + dy * d), w, h)) return d - 1f;
-            return max;
         }
 
         internal bool CanHitLine(Vector2 a, Vector2 b)
@@ -160,7 +112,7 @@ namespace RwTerraria.Creatures
             for (int i = 1; i < n; i++)
             {
                 Vector2 p = a + d * ((float)i / n);
-                if (_t.Solid(Mathf.FloorToInt(p.x / 16f), Mathf.FloorToInt(p.y / 16f))) return false;
+                if (_t.Solid(Mathf.FloorToInt(p.x / TerraTiles.Tile), Mathf.FloorToInt(p.y / TerraTiles.Tile))) return false;
             }
             return true;
         }
@@ -184,8 +136,10 @@ namespace RwTerraria.Creatures
 
         public override void Update(bool eu)
         {
-            if (_vanish) { Vanish(); return; }
+            // 联机时别人掌管的副本由掌管者删除，本机只停在原地等
+            if (_vanish) { if (Online.OnlineModule.IsMine(abstractPhysicalObject)) Vanish(); return; }
             if (room == null) return;
+            Age++;
             if (_room != room)
             {
                 _room = room;
@@ -215,9 +169,9 @@ namespace RwTerraria.Creatures
                 bodyChunks[i].pos = _placed[i];
                 bodyChunks[i].vel = _writtenVel;
             }
+            if (!dead && Online.OnlineModule.IsMine(abstractPhysicalObject)) CreatureFights.Touched(this);
         }
 
-        /// <summary>放进房间后直接摆到碰撞箱左上角 topLeft（泰拉 px），不经 chunk 换算与避让。</summary>
         internal void PlaceAt(Vector2 topLeft)
         {
             if (room == null) return;
@@ -233,7 +187,20 @@ namespace RwTerraria.Creatures
             Ai.OnSpawn(this);
         }
 
-        // 外部改动并入泰拉状态；第一次（刚放进房间）以 chunk 0 为碰撞箱中心
+        internal void Shift(float dx)
+        {
+            float t = dx / TerraScale.Px;
+            Position.x += t;
+            OldPosition.x += t;
+            Shown.x += t;
+            LastShown.x += t;
+            for (int i = 0; i < _placed.Length; i++)
+            {
+                _placed[i].x += dx;
+                _lastPlaced[i].x += dx;
+            }
+        }
+
         private void Adopt()
         {
             BodyChunk c0 = bodyChunks[0];
@@ -258,13 +225,6 @@ namespace RwTerraria.Creatures
                 _snap = true;
             }
             if (c0.vel != _writtenVel) Velocity = new Vector2(c0.vel.x, -c0.vel.y) / k;
-        }
-
-        /// <summary>别的身体在本 tick 里改了它的 Position（蠕虫的头拖动各节）：显示位置与 chunk 立即跟上。</summary>
-        internal void Dragged()
-        {
-            Shown = Position;
-            Place();
         }
 
         private void Place()
@@ -293,6 +253,7 @@ namespace RwTerraria.Creatures
             Gravity = Wet ? 0.2f : 0.3f;
             MaxFall = Wet ? 7f : 10f;
             if (stun <= 0) Ai.AI(this);
+            else if (Velocity.y == 0f) Velocity.x *= 0.8f;
             JustHit = false;
             if (!Spec.NoGravity)
             {
@@ -321,13 +282,23 @@ namespace RwTerraria.Creatures
                 return;
             }
             bool fall = Ai.FallThroughPlatforms(this);
+            Velocity = TerraCollision.WalkDownSlope(_t, Position, Velocity, Width, Height, Gravity);
+            OldVelocity = Velocity;
             Velocity = TerraCollision.TileCollision(_t, Position, Velocity, Width, Height, fall, fall, out bool up, out _, out _);
             if (up) Velocity.y = 0.01f;
             Vector2 step = Wet ? Velocity * 0.5f : Velocity;
             if (Velocity.x != OldVelocity.x) { step.x = Velocity.x; CollideX = true; }
             if (Velocity.y != OldVelocity.y) { step.y = Velocity.y; CollideY = true; }
             Position += step;
+            if (fall) _stairFall = true;
+            Vector4 s = TerraCollision.SlopeCollision(_t, Position, Velocity, Width, Height, _stairFall, out _, out bool stairFall);
+            if (stairFall) _stairFall = true;
+            else if (!fall) _stairFall = false;
+            Position = new Vector2(s.x, s.y);
+            Velocity = new Vector2(s.z, s.w);
         }
+
+        private bool _stairFall;
 
         private bool InWater()
         {
@@ -336,9 +307,7 @@ namespace RwTerraria.Creatures
             return bottom + 2f < room.FloatWaterLevel(new Vector2(x, bottom));
         }
 
-        /// <summary>最近的活着的玩家（距离减去玩家 aggro），faceTarget 时面朝它。
-        /// 玩家的 npcTypeNoAggro 含本类型且 Direction 非 0 时，该玩家距离 +1000、不面朝它；
-        /// 已有目标的非 Boss 在玩家 aggro &lt; 0（腐香囊等）且没在用物品时不转向。</summary>
+        /// <summary>含 npcTypeNoAggro 与 aggro &lt; 0（腐香囊等）的特例。</summary>
         internal void TargetClosest(bool faceTarget = true)
         {
             bool hadTarget = Target != null;
@@ -360,7 +329,6 @@ namespace RwTerraria.Creatures
 
         internal bool NoAggro(Player p) => PlayerStats.Of(p).NpcTypeNoAggro.Contains(Spec.Npc);
 
-        // 玩家与 NPC 碰撞箱相交即受接触伤害（击退方向背离 NPC），npcTypeNoAggro 里的类型除外；伤害取怪数据的 HitKey（缺省 default），≤0 不伤人。
         private void Contact()
         {
             if (stun > 0) return;
@@ -376,6 +344,8 @@ namespace RwTerraria.Creatures
                 a.Dir = Center.x < u.Center.x ? 1 : -1;
                 a.Apply(p);
             }
+            // 史莱姆只伤玩家，不伤雨世界生物
+            if (!(Ai is Ai001Slime)) CreatureFights.Contact(this, box, raw, HitKey);
         }
 
         internal Vector2 FreeSpot(Vector2 pos)
@@ -390,7 +360,6 @@ namespace RwTerraria.Creatures
             return pos;
         }
 
-        /// <summary>不死亡、不掉落，下个 tick 移除。</summary>
         internal void Despawn()
         {
             Hidden = true;
@@ -408,15 +377,19 @@ namespace RwTerraria.Creatures
             base.Stun(ticks);
         }
 
-        public override void Violence(BodyChunk source, Vector2? directionAndMomentum, BodyChunk hitChunk, PhysicalObject.Appendage.Pos hitAppendage, DamageType type, float damage, float stunBonus) { }
+        public override void Violence(BodyChunk source, Vector2? directionAndMomentum, BodyChunk hitChunk, PhysicalObject.Appendage.Pos hitAppendage, DamageType type, float damage, float stunBonus)
+        {
+            if (type == DamageType.Explosion && PlayerHooks.Blasting) PlayerHooks.BlastCreature(this, hitChunk);
+            else CreatureFights.TerraHit(this, source, damage);
+        }
 
         public override void Die()
         {
             bool was = dead;
             base.Die();
-            if (was) return;
+            if (was || !dead) return;
             _vanish = true;
-            if (room != null) Ai.OnDeath(this);
+            if (room != null && Online.OnlineModule.IsMine(abstractPhysicalObject)) Ai.OnDeath(this);
         }
 
         private void Vanish()

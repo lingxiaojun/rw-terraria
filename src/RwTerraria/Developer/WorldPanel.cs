@@ -14,6 +14,7 @@ namespace RwTerraria.Developer
             h.Buttons(ref y, new[] { "cyclePause" }, new[] { DeveloperHud.L(WorldControl.Paused ? "world.resume" : "world.pause") }, new Action[] { WorldControl.TogglePause });
             int seconds = Math.Max(0, h.Owner.room.world.rainCycle.TimeUntilRain / 40);
             h.LineLabel("cycleTime", Core.Lang.Get("developer.world.time", "time", seconds), ref y);
+            h.Buttons(ref y, new[] { "gcProbe" }, new[] { DeveloperHud.L("world.gcProbe") }, new Action[] { () => { h.Message(GcProbe.Snapshot()); GcProbe.TraceAllocations(30f); } });
         }
     }
 }

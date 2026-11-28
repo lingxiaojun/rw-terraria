@@ -12,7 +12,7 @@ namespace RwTerraria.Bosses
             VsVulture.VsVultureBoss.Enable();
             SpiderQueen.SpiderQueenBoss.Enable();
             SiCentiwing.SiCentiwingBoss.Enable();
-            SsRot.RotSphere.Enable();
+            LcKing.LcKingBoss.Enable();
             Progression.StoryActions.Register("trigger", (a, c) => BossDirector.Fire(Core.ContentDb.Str(a, "trigger")));
         }
     }

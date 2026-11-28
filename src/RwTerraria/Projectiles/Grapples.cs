@@ -6,13 +6,12 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>钩爪发射规则：飞行中的钩子数 ≥ max(1, maxFlying - 已钩住数) 时不能再发。</summary>
     internal sealed class GrappleSpec
     {
-        internal int Proj, AltProj, MaxFlying = 3, MaxOut = 999, MaxLatched = 3;
-        internal float Reach = 300f, Retract = 11f, Pull = 11f, ChainStart, ChainStep, ChainStop = 25f;
+        internal int Proj, MaxFlying = 3, MaxOut = 999, MaxLatched = 3;
+        internal float Reach = 300f, Retract = 11f, Pull = 11f, ChainStep;
         internal string Chain = "Images/Chain";
-        internal bool Hold, Rope;
+        internal bool Rope;
 
         private static Dictionary<int, GrappleSpec> _byProj;
 
@@ -27,7 +26,7 @@ namespace RwTerraria.Projectiles
         private static void Load()
         {
             _byProj = new Dictionary<int, GrappleSpec>();
-            Dictionary<string, object> d = ContentDb.Read("base/items/hooks.json");
+            Dictionary<string, object> d = ContentDb.Read("items/hooks.json");
             if (d == null) return;
             foreach (KeyValuePair<string, object> kv in d)
             {
@@ -44,18 +43,10 @@ namespace RwTerraria.Projectiles
                     MaxOut = ContentDb.Int(o, "maxOut", 999),
                     MaxLatched = ContentDb.Int(o, "maxLatched", 3),
                     Chain = ContentDb.Str(o, "chain", "Images/Chain"),
-                    ChainStart = ContentDb.Float(o, "chainStart", 0f),
                     ChainStep = ContentDb.Float(o, "chainStep", 0f),
-                    ChainStop = ContentDb.Float(o, "chainStop", 25f),
-                    Hold = ContentDb.Bool(o, "hold"),
                     Rope = ContentDb.Bool(o, "rope"),
-                    AltProj = ContentDb.Int(o, "altProj", 0),
                 };
                 _byProj[s.Proj] = s;
-                if (s.AltProj <= 0) continue;
-                var alt = (GrappleSpec)s.MemberwiseClone();
-                alt.Chain = ContentDb.Str(o, "altChain", s.Chain);
-                _byProj[s.AltProj] = alt;
             }
         }
     }
@@ -72,6 +63,7 @@ namespace RwTerraria.Projectiles
 
         internal static bool TryShoot(ItemUser owner, ItemDef item, bool quick = false)
         {
+            if (PlayerSys.PlayerHold.Grabbed(owner.Player)) return false;
             ProjectileHost host = ProjectileHost.For(owner.Player);
             GrappleSpec spec = GrappleSpec.ForProj(item.Shoot);
             if (spec != null && spec.Rope)
@@ -93,13 +85,12 @@ namespace RwTerraria.Projectiles
                     return true;
                 }
             }
-            int flying = 0, latched = 0, type = item.Shoot;
+            int flying = 0, latched = 0;
             Proj oldest = null;
             foreach (Proj p in host.All)
             {
                 if (!p.Active || p.Def.AiStyle != 7) continue;
                 if (!(spec?.Rope ?? false) && GrappleSpec.ForProj(p.Type)?.Rope == true) { p.Kill(); continue; }
-                if (spec != null && spec.AltProj > 0 && p.Type == item.Shoot) type = spec.AltProj;
                 if (p.Ai[0] == 2f) latched++; else flying++;
                 if (oldest == null || p.TimeLeft < oldest.TimeLeft) oldest = p;
             }
@@ -109,17 +100,15 @@ namespace RwTerraria.Projectiles
             Vector2 aim = owner.MouseWorld - owner.Center;
             aim = aim.sqrMagnitude < 1e-4f ? new Vector2(owner.Direction, 0f) : aim.normalized;
             if (quick) Audio.TerraSound.Play(item.UseSound, owner.Player.room, host.ToRoom(owner.TopLeft));
-            host.Spawn(type, owner.Center, aim * item.ShootSpeed, 0, item.KnockBack, 0, item);
+            Ai007Hook.BlockNear(host, true);
+            host.Spawn(item.Shoot, owner.Center, aim * item.ShootSpeed, 0, item.KnockBack, item);
             return true;
         }
 
-        internal static bool Latched(Player p, out Vector2 target, out float pull) => Latched(p, out target, out pull, out _);
-
-        internal static bool Latched(Player p, out Vector2 target, out float pull, out bool hold)
+        internal static bool Latched(Player p, out Vector2 target, out float pull)
         {
             target = Vector2.zero;
             pull = 11f;
-            hold = false;
             if (!ProjectileHost.TryGet(p, out ProjectileHost host) || host.Player.room == null) return false;
             int n = 0;
             Proj first = null;
@@ -134,8 +123,15 @@ namespace RwTerraria.Projectiles
             target /= n;
             GrappleSpec spec = GrappleSpec.ForProj(first.Type);
             pull = spec?.Pull ?? 11f;
-            hold = spec != null && spec.Hold;
             return true;
+        }
+
+        internal static bool LatchedOn(Player p, RWCustom.IntVector2 tile)
+        {
+            if (!ProjectileHost.TryGet(p, out ProjectileHost host) || p.room == null) return false;
+            foreach (Proj h in host.All)
+                if (h.Active && h.Def.AiStyle == 7 && h.Ai[0] == 2f && h.Room == p.room && p.room.GetTilePosition(host.ToRoom(h.Center)) == tile) return true;
+            return false;
         }
 
         internal static void ReleaseAll(Player p)

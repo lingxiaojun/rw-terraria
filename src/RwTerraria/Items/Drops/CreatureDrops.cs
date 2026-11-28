@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace RwTerraria.Items
 {
-    // 玩家击杀生物时的掉落（Boss 的随从不掉）：表内规则（带随机前缀；专家以上有袋时改掉宝藏袋，标了直接掉的照掉）、公共掉落、区域额外掉落、钱币（迈达斯 +10~50%）、Boss 药水与红心、红心与星星。
+    // 玩家击杀生物时的掉落。
     internal static class CreatureDrops
     {
         internal const int Heart = 58, Star = 184, Copper = 71, Silver = 72, Gold = 73, Platinum = 74;
@@ -16,33 +16,29 @@ namespace RwTerraria.Items
         internal static void OnKilled(Creature c)
         {
             Room room = c.room ?? c.abstractCreature.Room?.realizedRoom;
-            if (room == null || c is Player || Bosses.BossDirector.IsMinion(c.abstractCreature) || Progression.Aftermath.Closed(room.game)) return;
+            if (room == null || c is Player || Bosses.BossDirector.IsMinion(c.abstractCreature) || EchoPowers.NoDrops(c.abstractCreature)
+                || !(c is Scavenger) && Projectiles.Targeting.IsFriendly(c) || Bosses.BossDirector.IsBody(c) && !Bosses.BossDirector.Fighting(c)) return;
             Vector2 center = ToTerra(room, c.mainBodyChunk.pos);
             CreatureHealth health = CreatureHealth.For(c);
             _floating = health.Boss && !GroundBelow(room, c.mainBodyChunk.pos);
             DropEntry e = health.Drops;
-            Progression.Difficulty diff = Progression.WorldOptions.Of(room.game).Difficulty;
-            bool expert = diff != Progression.Difficulty.Classic, master = diff == Progression.Difficulty.Master;
+            Progression.Difficulty difficulty = Progression.WorldOptions.Of(room.game);
+            bool expert = difficulty != Progression.Difficulty.Classic;
             bool bag = expert && e.Bag > 0;
             if (bag) Spawn(room, center, e.Bag, 1);
+            if (difficulty == Progression.Difficulty.Master && e.Relic > 0) Spawn(room, center, e.Relic, 1);
+            // 面具是从秃鹫脸上掉下来的，不进宝藏袋
             foreach (DropRule r in e.Rules)
-                if (bag ? r.Loose : !r.BagOnly) Roll(room, center, r, expert, master);
-            if (e.Common && !health.Boss && !CreatureHealth.IsCritter(c) && !(c is Creatures.TerraCreature))
-                foreach (DropRule r in DropTable.Common) Roll(room, center, r, expert, master);
-            if (!health.Boss && !CreatureHealth.IsCritter(c))
-                foreach (DropRule r in DropTable.RegionDrops(room.world?.region?.name).Rules) Roll(room, center, r, expert, master);
+                if (!bag || r.Item == RwItems.VultureMask) Roll(room, center, r, c, expert);
             float value = e.Value * Progression.WorldOptions.Scale("money", 1f, room.game);
-            if (health.Buffs.Gold || health.HasBuff(CreatureBuffs.Midas)) value *= 1f + Random.Range(10, 51) * 0.01f;
             foreach (KeyValuePair<int, int> coin in CoinDrops(Mathf.RoundToInt(value)))
                 Spawn(room, center, coin.Key, coin.Value);
-            if (e.Potion > 0) BossPotions(room, center, e.Potion);
             Player p = TerraPlayers.Nearest(room, center);
-            // lifeMax 为 1 的弹体怪（耀斑、水球等）不掉心与星
             if (p != null && health.LifeMax > 1) DropHeals(room, center, p);
             _floating = false;
         }
 
-        // Boss 死在虚空上方时这次的掉落都悬浮，免得掉出房间
+        // Boss 死在虚空上方时掉落悬浮，免得掉出房间
         private static bool _floating;
 
         private static bool GroundBelow(Room room, Vector2 pos)
@@ -52,35 +48,45 @@ namespace RwTerraria.Items
             return false;
         }
 
-        private static void BossPotions(Room room, Vector2 center, int potion)
+        private static void Roll(Room room, Vector2 center, DropRule r, Creature c, bool expert)
         {
-            Spawn(room, center, potion, Random.Range(5, 16));
-            int hearts = Random.Range(0, 5) + 5;
-            for (int i = 0; i < hearts; i++) Spawn(room, center, Heart, 1);
+            var items = new List<int>();
+            DropTable.Roll(r, expert, items);
+            foreach (int item in items)
+            {
+                if (item == RwItems.VultureMask && c is Vulture v) { DropMask(v); continue; }
+                // 墨囊和死前喷墨二选一：掉了墨囊就标成已喷，之后 Die 不再喷
+                if (item == CritterItems.InkSac && c is Hazer h)
+                {
+                    if (h.hasSprayed) continue;
+                    h.hasSprayed = true;
+                }
+                var stack = ItemStack.Rolled(item, expert ? Random.Range(r.ExpertMin, r.ExpertMax + 1) : Random.Range(r.Min, r.Max + 1));
+                if (c is Centipede centi && item == CentiItems.Cord) stack.Data = centi.bodyChunks.Length.ToString();
+                else if (c is Centipede && (item == CentiItems.Shell || item == CentiItems.RedShell))
+                    stack.Stack = Mathf.Max(1, Mathf.RoundToInt(c.bodyChunks.Length / 3f)) + Random.Range(0, 2);
+                Spawn(room, center, stack);
+            }
         }
 
-        internal static List<ItemStack> BagContents(DropEntry e, PlayerInventory owner = null)
+        internal static List<ItemStack> BagContents(DropEntry e)
         {
             var got = new List<ItemStack>();
             var items = new List<int>();
-            bool master = Progression.WorldOptions.Difficulty == Progression.Difficulty.Master;
             foreach (DropRule r in e.Rules)
             {
-                if (r.Loose || r.Master && !master || r.BagUnlessOwned && owner != null && owner.HasInMain(r.Item)) continue;
+                if (r.Item == RwItems.VultureMask) continue;
                 items.Clear();
-                DropTable.Roll(r, true, items, null);
+                DropTable.Roll(r, true, items);
                 foreach (int item in items) got.Add(ItemStack.Rolled(item, Random.Range(r.ExpertMin, r.ExpertMax + 1)));
             }
             return got;
         }
 
-        private static void Roll(Room room, Vector2 center, DropRule r, bool expert, bool master)
+        private static void DropMask(Vulture v)
         {
-            if (r.Master && !master) return;
-            var items = new List<int>();
-            DropTable.Roll(r, expert, items, room.world?.region?.name);
-            foreach (int item in items)
-                Spawn(room, center, ItemStack.Rolled(item, expert ? Random.Range(r.ExpertMin, r.ExpertMax + 1) : Random.Range(r.Min, r.Max + 1)));
+            if (v.IsMiros || !(v.State is Vulture.VultureState s) || !s.mask) return;
+            v.DropMask(Vector2.up);
         }
 
         private static void DropHeals(Room room, Vector2 center, Player p)
@@ -102,7 +108,6 @@ namespace RwTerraria.Items
             if (item.Stack <= 0) return;
             WorldItem w = WorldItem.Spawn(room, centerT, item);
             if (w != null) w.Floats = _floating;
-            AutoTest.Runner.Trace($"drop {item.Type} x{item.Stack}{(item.Prefix > 0 ? " prefix " + item.Prefix : "")}");
         }
 
         internal static float RollValue(float value)

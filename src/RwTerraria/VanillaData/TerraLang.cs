@@ -7,7 +7,7 @@ using Mono.Cecil;
 
 namespace RwTerraria.VanillaDataSys
 {
-    /// <summary>读 Terraria.exe 内嵌的本地化 json，语言跟随雨世界设置，某文化首次用到时读入；查不到回落英文，再回落键本身。</summary>
+    /// <summary>读 Terraria.exe 内嵌的本地化 json，查不到回落英文，再回落键本身。</summary>
     public static class TerraLang
     {
         public const string Fallback = "en-US";
@@ -43,7 +43,7 @@ namespace RwTerraria.VanillaDataSys
 
         public static string ItemName(string nameKey) => Get("ItemName." + nameKey);
 
-        public static string Interface(int i) => Get("LegacyInterface." + i);
+        public static string Interface(int i) => Get(Core.IdStrings.Of("LegacyInterface.", i));
 
         private static string Raw(string key) =>
             Table(Culture).TryGetValue(key, out var v) ? v : Table(Fallback).TryGetValue(key, out v) ? v : null;
@@ -71,7 +71,6 @@ namespace RwTerraria.VanillaDataSys
             return t;
         }
 
-        // 极简 JSON：嵌套对象拍平为 "外.内" → 字符串；变体键（含 '$'）与非字符串值忽略。
         private sealed class Json
         {
             private readonly string _s;

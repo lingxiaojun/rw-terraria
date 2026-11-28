@@ -1,11 +1,11 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
+using RwTerraria.PlayerSys;
 using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    /// <summary>泰拉的瞬时光点：每帧加的彩色光，下一 tick 用雨世界 LightSource 池显示，不再加就熄灭；相距不到 2 格的并成一个。</summary>
+    /// <summary>泰拉的瞬时光点：每帧加的彩色光，下一 tick 用雨世界 LightSource 池显示。</summary>
     internal sealed class TerraLights : UpdatableAndDeletable
     {
         private const int Pool = 32;
@@ -17,7 +17,7 @@ namespace RwTerraria.WorldSys
             internal Vector3 Rgb;
         }
 
-        private static readonly ConditionalWeakTable<Room, TerraLights> Table = new ConditionalWeakTable<Room, TerraLights>();
+        private static readonly GameTable<Room, TerraLights> Table = new GameTable<Room, TerraLights>();
 
         private readonly List<Point> _pending = new List<Point>();
         private readonly LightSource[] _sources = new LightSource[Pool];
@@ -37,13 +37,13 @@ namespace RwTerraria.WorldSys
             return l;
         }
 
-        /// <summary>pos 为泰拉 px（房间左上原点，y 向下）；rgb 为泰拉光照强度，可大于 1。</summary>
+        /// <summary>pos 为泰拉 px（左上原点，y 向下）；rgb 为泰拉光照强度，可大于 1。</summary>
         internal static void Add(Room room, Vector2 pos, float r, float g, float b)
         {
             if (room == null || (r <= 0f && g <= 0f && b <= 0f)) return;
             TerraLights l = For(room);
             var rgb = new Vector3(r, g, b);
-            float merge = MergeTiles * 16f;
+            float merge = MergeTiles * TerraTiles.Tile;
             for (int i = 0; i < l._pending.Count; i++)
             {
                 Point p = l._pending[i];
@@ -54,12 +54,6 @@ namespace RwTerraria.WorldSys
                 return;
             }
             if (l._pending.Count < Pool) l._pending.Add(new Point { Pos = pos, Rgb = rgb });
-        }
-
-        internal static void AddTorch(Room room, Vector2 pos, int torchId, float amount = 1f)
-        {
-            Vector3 c = TorchColor(torchId) * amount;
-            Add(room, pos, c.x, c.y, c.z);
         }
 
         internal static float Radius(float intensity, float decay = Decay) => intensity <= Fade ? 0f : Mathf.Log(Fade / intensity) / Mathf.Log(decay) * 10f;
@@ -121,15 +115,5 @@ namespace RwTerraria.WorldSys
         };
 
         internal static Vector3 TorchColor(int torchId) => torchId >= 0 && torchId < Torches.Length ? Torches[torchId] : Vector3.zero;
-
-        internal static int TorchOfItem(int item)
-        {
-            switch (item)
-            {
-                case 8: return 0;
-                case 4388: return 21;
-            }
-            return item >= 427 && item <= 433 ? item - 426 : -1;
-        }
     }
 }

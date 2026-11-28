@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using RwTerraria.Combat;
 using RwTerraria.Projectiles;
 using RwTerraria.Items;
@@ -6,11 +5,10 @@ using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 月蛭凝块：从头的吸血舌飞入头的嘴里，回复头、心脏、左右手的血量。
     [NpcAiStyle(82)]
     internal sealed class Ai082MoonLeechClot : NpcAi
     {
-        private const float Travel = 90f, Heal = 1000f;
+        private const float Travel = 90f, Heal = 100f;
         private static readonly Vector2 Mouth = new Vector2(0f, 216f);
 
         private sealed class Link
@@ -20,10 +18,11 @@ namespace RwTerraria.Creatures
             internal Vector2 From;
         }
 
-        private static readonly ConditionalWeakTable<TerraCreature, Link> Links = new ConditionalWeakTable<TerraCreature, Link>();
+        private static readonly GameTable<TerraCreature, Link> Links = new GameTable<TerraCreature, Link>();
 
-        internal static void Bind(TerraCreature clot, TerraCreature head, Proj tongue) =>
-            Links.Add(clot, new Link { Head = head, Tongue = tongue, From = tongue.Center });
+        /// <summary>tongue 为空：联机时咬中的是队友，舌头在队友那台，凝块从 from 飞出。</summary>
+        internal static void Bind(TerraCreature clot, TerraCreature head, Proj tongue, Vector2 from) =>
+            Links.Add(clot, new Link { Head = head, Tongue = tongue, From = tongue?.Center ?? from });
 
         internal override void OnSpawn(TerraCreature n) => n.Hidden = true;
 
@@ -74,7 +73,6 @@ namespace RwTerraria.Creatures
                 h.Life += add;
                 MoonLordParts.HealText(t, add);
             }
-            AutoTest.Runner.Trace($"moon lord: leech clot healed {Heal - left}");
         }
 
         internal override bool FellOut(TerraCreature n) => true;

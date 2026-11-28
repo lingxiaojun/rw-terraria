@@ -7,7 +7,7 @@ namespace RwTerraria.VanillaDataSys
 {
     internal enum TerraFontId { MouseText, ItemStack, CombatText, CombatCrit, DeathText }
 
-    /// <summary>泰拉字体文字：每字形一个 FSprite；缩小显示用双线性采样的副本，否则丢像素成噪点。</summary>
+    /// <summary>泰拉字体文字；缩小显示用双线性采样的副本，否则丢像素成噪点。</summary>
     internal static class TerraText
     {
         internal const float DefaultSpread = 1.5f;
@@ -47,10 +47,18 @@ namespace RwTerraria.VanillaDataSys
             internal string Text;
             internal Color Color;
             private readonly List<FSprite> _sprites = new List<FSprite>();
+            private readonly List<bool> _shadows = new List<bool>();
 
             internal void Rebuild(string text, Color color, bool smooth)
             {
-                if (text == Text && color == Color && smooth == Smooth) return;
+                if (text == Text && smooth == Smooth)
+                {
+                    if (color == Color) return;
+                    Color = color;
+                    var dark = new Color(0f, 0f, 0f, color.a);
+                    for (int i = 0; i < _sprites.Count; i++) _sprites[i].color = _shadows[i] ? dark : color;
+                    return;
+                }
                 Text = text;
                 Color = color;
                 Smooth = smooth;
@@ -63,11 +71,12 @@ namespace RwTerraria.VanillaDataSys
                     var el = Font.Element(g, Smooth);
                     if (el == null) return;
                     FSprite s;
-                    if (used < _sprites.Count) { s = _sprites[used]; s.element = el; }
+                    if (used < _sprites.Count) { s = _sprites[used]; s.element = el; _shadows[used] = isShadow; }
                     else
                     {
                         s = new FSprite(el) { anchorX = 0f, anchorY = 0f };
                         _sprites.Add(s);
+                        _shadows.Add(isShadow);
                         AddChild(s);
                     }
                     used++;
@@ -80,6 +89,7 @@ namespace RwTerraria.VanillaDataSys
                 {
                     _sprites[i].RemoveFromContainer();
                     _sprites.RemoveAt(i);
+                    _shadows.RemoveAt(i);
                 }
             }
         }
@@ -132,7 +142,7 @@ namespace RwTerraria.VanillaDataSys
                 else
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
-                    f = new Font { Name = name, Data = TerraFontData.Load(Path.Combine(dir, "Fonts", name + ".xnb")) };
+                    f = new Font { Name = name, Data = TerraFontData.Load(Path.Combine(dir, "Fonts", name + ".xnb"), Path.Combine(Path.Combine(Application.persistentDataPath, "rwterraria"), "fonts")) };
                     Log.Info("font " + name + " loaded in " + sw.ElapsedMilliseconds + " ms (" + f.Data.PageCount + " pages)");
                 }
             }

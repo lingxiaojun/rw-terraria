@@ -1,6 +1,7 @@
 using RwTerraria.Combat;
 using RwTerraria.Core;
 using RwTerraria.PlayerSys;
+using RwTerraria.VanillaDataSys;
 
 namespace RwTerraria.Items
 {
@@ -12,17 +13,21 @@ namespace RwTerraria.Items
         private void ShieldFrame(PlayerInventory inv)
         {
             PlayerShield sh = PlayerShield.For(_p);
-            MountDef mount = PlayerMount.For(_p).Def;
             bool pressed = TerraInput.Pressed(TerraAction.Interact) && _shieldPressTick != TerraInput.Ticks;
             _shieldPressTick = TerraInput.Ticks;
             bool general = inv.Mouse == null && TerraInput.IsHeld(TerraAction.Interact) && _shieldReleaseUse && !_control && !TerraInput.UiCapturesMouse
                 && !PlayerStats.Of(_p).CCed && !(pressed && UI.NpcUi.Hovered != null);
             _shieldReleaseUse = !_control;
-            bool guard = general && PlayerShield.IsShieldWeapon(inv.Held?.Type ?? 0) && PlayerShield.HasRaisable(_p) && mount == null && (_itemAnimation == 0 || pressed);
+            ItemDef held = inv.Held?.Def;
+            bool skull = PlayerStats.Of(_p).Flag("skullShield") && !HasRightClick(held) && !(pressed && RightClickTaken());
+            bool guard = general && skull && PlayerShield.HasRaisable(_p) && TerraBody.Of(_p)?.Crawling != true && (_itemAnimation == 0 || pressed);
             sh.Frame(_p);
             ToggleShield(guard);
             PublishShield();
         }
+
+        private static bool HasRightClick(ItemDef d) =>
+            d != null && (d.Type == RwItems.QuakeHammer || d.Type == RwItems.SpiderFangDagger || TargetsMinions(d));
 
         private void ToggleShield(bool guard)
         {
@@ -41,7 +46,6 @@ namespace RwTerraria.Items
                 if (_attackCD < PlayerShield.LowerAttackCooldown) _attackCD = PlayerShield.LowerAttackCooldown;
             }
             PublishShield();
-            AutoTest.Runner.Trace($"shield {(guard ? "raised" : "lowered")}");
         }
 
         private void PublishShield()

@@ -1,0 +1,12 @@
+{
+  "body": { "from": "BigSpider" },
+  "bestiary": {"region": "SH"},
+  "lethality": "mid",
+  "knockbackResist": 0.7,
+  "drops": {
+    "items": [
+      {"item": "rw:SpiderFang", "chance": "1/2", "min": 1, "max": 2},
+      { "item": "Bone", "chance": "1/3", "min": 1, "max": 2 }
+    ]
+  }
+}

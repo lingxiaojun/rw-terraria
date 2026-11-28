@@ -3,7 +3,7 @@ using RwTerraria.Core;
 
 namespace RwTerraria.Progression
 {
-    // 仰望皓月：总用有印记的行为（无印记时不说话）；moon.json 换掉称呼、写死给蛞蝓猫的句子与对话文件，清完腐化后的神经元另说一段
+    // 仰望皓月：总用有印记的行为（无印记时她不说话），按 moon.json 换掉称呼与对话。
     internal static class MoonTalk
     {
         internal static DialogueScript Script => DialogueScript.Get("moon");
@@ -13,7 +13,7 @@ namespace RwTerraria.Progression
         private static Dictionary<string, object> Lines => _lines ?? (_lines = Section("lines"));
 
         private static Dictionary<string, object> Section(string key) =>
-            ContentDb.Obj(ContentDb.Read("base/dialogue/moon.json"), key) ?? new Dictionary<string, object>();
+            ContentDb.Obj(ContentDb.Read("dialogue/moon.json"), key) ?? new Dictionary<string, object>();
 
         private static SLOracleBehaviorHasMark _moon;
         private static Conversation _rotTalk;
@@ -60,10 +60,9 @@ namespace RwTerraria.Progression
                     return;
                 }
                 _moon = m;
-                DialogueScript.Fill(self, b, new ActionContext { Game = m.oracle.room.game, Player = m.player, Source = "moon/" + b.Id }, null);
+                DialogueScript.Fill(self, b, new ActionContext { Game = m.oracle.room.game, Player = m.player, Source = "moon/" + b.Id });
             };
 
-            // 清完腐化后第一次送来五块卵石的神经元：她读出腐化没了，换掉这次的原话
             On.SLOracleBehaviorHasMark.ConvertingSSSwarmer += (orig, self) =>
             {
                 orig(self);
@@ -73,7 +72,7 @@ namespace RwTerraria.Progression
                 self.currentConversation?.Destroy();
                 _moon = self;
                 var conv = new SLOracleBehaviorHasMark.MoonConversation(Conversation.ID.None, self, SLOracleBehaviorHasMark.MiscItemType.NA);
-                DialogueScript.Fill(conv, b, new ActionContext { Game = game, Player = self.player, Source = "moon/" + b.Id }, null);
+                DialogueScript.Fill(conv, b, new ActionContext { Game = game, Player = self.player, Source = "moon/" + b.Id });
                 self.currentConversation = _rotTalk = conv;
                 self.State.neuronGiveConversationCounter = System.Math.Max(1, self.State.neuronGiveConversationCounter);
                 Story.Set("moon_rot_seen", true, game);
@@ -88,7 +87,6 @@ namespace RwTerraria.Progression
                 if (id == null) IteratorModule.Ended("moon");
                 else if (IteratorModule.Talking == null || IteratorModule.Talking == "moon" && IteratorModule.Branch != id) IteratorModule.Began("moon", id);
             };
-            // 离开她的房间时只暂停对话，不算在说
             On.RainWorldGame.Update += (orig, self) =>
             {
                 orig(self);

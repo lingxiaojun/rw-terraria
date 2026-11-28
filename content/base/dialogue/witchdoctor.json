@@ -1,9 +1,0 @@
-{
-  "id": "witchdoctor",
-  "lines": [
-    {"say": "LegacyDialog.263", "when": {"npc": "nurse"}, "chance": 0.25},
-    "LegacyDialog.261",
-    "LegacyDialog.262",
-    "LegacyDialog.264"
-  ]
-}

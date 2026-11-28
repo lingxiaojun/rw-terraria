@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RwTerraria.Combat;
 using RwTerraria.PlayerSys;
 using RwTerraria.Projectiles;
@@ -6,7 +7,6 @@ using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 月亮领主头：固定在心脏上方，按攻击表循环招式，含吸血舌与月蛭凝块。
     [NpcAiStyle(79)]
     internal sealed class Ai079MoonLordHead : NpcAi
     {
@@ -105,7 +105,6 @@ namespace RwTerraria.Creatures
             h.Life = h.LifeMax;
             h.DontTakeDamage = true;
             MoonLordParts.Spawn(n, Core.ContentDb.Str(core.AiData, "eye", ""), n.Center, core);
-            AutoTest.Runner.Trace("moon lord: head eye destroyed");
         }
 
         private static int Deathray(TerraCreature n, float t, float len)
@@ -160,19 +159,47 @@ namespace RwTerraria.Creatures
             TerraCreature core = MoonLordParts.CoreOf(n);
             Vector2 mouth = n.Center + Mouth;
             if (t == 0f)
-                foreach (AbstractCreature pa in n.room.game.Players)
+            {
+                RemoteBitten.Remove(n);
+                foreach (Player pl in PlayerSys.TerraPlayers.All(n.room.game))
                 {
-                    if (!(pa.realizedCreature is Player pl) || pl.room != n.room || pl.dead || Vector2.Distance(MoonLordParts.Center(pl), mouth) > 3000f) continue;
-                    Vector2 d = MoonLordParts.Center(pl) - mouth;
-                    MoonLordParts.Shoot(n, pl, "moonLeech", MoonLordParts.Leech, mouth, d.sqrMagnitude > 0f ? d.normalized : Vector2.zero, 0);
+                    if (pl.room != n.room || pl.dead || Vector2.Distance(MoonLordParts.Center(pl), mouth) > 3000f) continue;
+                    // 联机时队友的舌头由队友那台放（只有那台能让它咬中、给减益）
+                    if (!PlayerSys.TerraPlayers.IsLocal(pl)) { Online.OnlineModule.SendLeech(n.abstractCreature, pl.abstractCreature, false); continue; }
+                    LeechAt(n, pl);
                 }
+            }
             if (t != 120f && t != 180f && t != 240f) return;
             foreach (Proj p in MoonLordParts.Shots(n.room, MoonLordParts.Leech))
             {
                 if (MoonLordParts.ShooterOf(p) != n || !PlayerBuffs.For(p.Host.Player).Has(MoonLordParts.MoonBite)) continue;
                 TerraCreature clot = MoonLordParts.Spawn(n, Core.ContentDb.Str(core?.AiData, "clot", ""), MoonLordParts.Center(p.Host.Player), core);
-                if (clot != null) Ai082MoonLeechClot.Bind(clot, n, p);
+                if (clot != null) Ai082MoonLeechClot.Bind(clot, n, p, default);
             }
+            if (!RemoteBitten.TryGetValue(n, out List<Player> bitten)) return;
+            foreach (Player pl in bitten)
+            {
+                if (pl.room != n.room || pl.dead) continue;
+                TerraCreature clot = MoonLordParts.Spawn(n, Core.ContentDb.Str(core?.AiData, "clot", ""), MoonLordParts.Center(pl), core);
+                if (clot != null) Ai082MoonLeechClot.Bind(clot, n, null, MoonLordParts.Center(pl));
+            }
+        }
+
+        private static readonly GameTable<TerraCreature, List<Player>> RemoteBitten = new GameTable<TerraCreature, List<Player>>();
+
+        private static void LeechAt(TerraCreature n, Player pl)
+        {
+            Vector2 mouth = n.Center + Mouth, d = MoonLordParts.Center(pl) - mouth;
+            MoonLordParts.Shoot(n, pl, "moonLeech", MoonLordParts.Leech, mouth, d.sqrMagnitude > 0f ? d.normalized : Vector2.zero, 0);
+        }
+
+        /// <summary>联机：bit=false 时本机是被瞄准的人，放出别人那里的头的舌头；bit=true 时本机掌管头，记下队友被咬中，到时照样生成凝块。</summary>
+        internal static void RemoteLeech(TerraCreature head, Player pl, bool bit)
+        {
+            if (!MoonLordParts.Alive(head) || pl == null) return;
+            if (!bit) { if (PlayerSys.TerraPlayers.IsLocal(pl) && pl.room == head.room) LeechAt(head, pl); return; }
+            if (!RemoteBitten.TryGetValue(head, out List<Player> l)) RemoteBitten.Add(head, l = new List<Player>());
+            if (!l.Contains(pl)) l.Add(pl);
         }
 
         private static void Bolts(TerraCreature n, float t, float len)

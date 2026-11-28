@@ -1,0 +1,12 @@
+{
+  "body": { "from": "Centiwing" },
+  "bestiary": {"region": "SI"},
+  "lethality": "mid",
+  "knockbackResist": 0.4,
+  "drops": {
+    "items": [
+      { "item": "rw:CentiCord" },
+      { "item": "rw:CentiShell" }
+    ]
+  }
+}

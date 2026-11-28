@@ -1,0 +1,8 @@
+{
+  "body": { "from": "SlugNPC" },
+  "life": 300,
+  "defense": 12,
+  "knockbackResist": 0.8,
+  "damage": { "default": 20, "throw": 32 },
+  "slugcat": { "class": "White" }
+}

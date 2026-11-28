@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RWCustom;
 using RwTerraria.Combat;
 using RwTerraria.Core;
@@ -12,7 +11,7 @@ namespace RwTerraria.Projectiles
     [AiType(RwItems.CentiwingMinion, RwItems.CentiwingMinion + 1, RwItems.CentiwingMinion + 2, RwItems.CentiwingMinion + 3)]
     internal sealed class CentiwingMinion : ProjAi
     {
-        internal const float Gap = 16f, TailSpeed = 14f, ShockScale = 1.5f;
+        internal const float Gap = 16f, TailSpeed = 14f;
         private const int Size = 24, SlowFrames = 60;
 
         internal sealed class Grip
@@ -26,11 +25,11 @@ namespace RwTerraria.Projectiles
             internal bool Shocking => TailChunk >= 0;
         }
 
-        private static readonly ConditionalWeakTable<Proj, Grip> Grips = new ConditionalWeakTable<Proj, Grip>();
+        private static readonly GameTable<Proj, Grip> Grips = new GameTable<Proj, Grip>();
 
         internal static Grip Of(Proj head) => Grips.GetValue(head, _ => new Grip());
 
-        internal override bool AutoDirection => false;
+        internal override bool? AutoDirection => false;
 
         internal override void AI(Proj p)
         {
@@ -71,7 +70,7 @@ namespace RwTerraria.Projectiles
             Creature target = Pick(p, host, center);
             if (target != null) Chase(p, host, target, g);
             else Idle(p, center);
-            p.Rotation = MinionMath.ToRotation(p.Velocity) + Mathf.PI / 2f;
+            p.Rotation = Geom.Angle(p.Velocity) + Mathf.PI / 2f;
             p.Direction = p.SpriteDirection = p.Velocity.x > 0f ? 1 : -1;
         }
 
@@ -106,7 +105,6 @@ namespace RwTerraria.Projectiles
 
         private static void Chase(Proj p, ProjectileHost host, Creature target, Grip g)
         {
-            if (g.Chasing != target) AutoTest.Runner.Trace($"centiwing minion chases {target.Template.type}");
             g.Chasing = target;
             Rect r = host.CreatureRect(target);
             Vector2 v = r.center - p.Center;
@@ -162,7 +160,6 @@ namespace RwTerraria.Projectiles
                 {
                     g.TailChunk = Touching(host, c, tailAt);
                     g.TailOff = Offset(host, c, g.TailChunk, tailAt);
-                    AutoTest.Runner.Trace($"centiwing minion closes on {c.Template.type}");
                 }
             }
             Solve(chain, headAt, tailAt);
@@ -202,9 +199,9 @@ namespace RwTerraria.Projectiles
             {
                 chain[i].Center = pts[i];
                 chain[i].Velocity = Vector2.zero;
-                if (i > 0) chain[i].Rotation = MinionMath.ToRotation(pts[i - 1] - pts[i]) + Mathf.PI / 2f;
+                if (i > 0) chain[i].Rotation = Geom.Angle(pts[i - 1] - pts[i]) + Mathf.PI / 2f;
             }
-            if (n > 1) chain[0].Rotation = MinionMath.ToRotation(pts[0] - pts[1]) + Mathf.PI / 2f;
+            if (n > 1) chain[0].Rotation = Geom.Angle(pts[0] - pts[1]) + Mathf.PI / 2f;
         }
 
         private static Vector2 Dir(Vector2 v, int i) => v.sqrMagnitude > 1e-4f ? v.normalized : Custom.DegToVec(i * 47f);
@@ -239,11 +236,7 @@ namespace RwTerraria.Projectiles
             if (head == null) return;
             damage = Ai121StardustDragon.LengthDamage(damage, head.LocalAi[0]);
             Grip g = Of(head);
-            if (g.Shocking && c == g.Target)
-            {
-                damage = Mathf.RoundToInt(damage * ShockScale);
-                knockBack = 0f;
-            }
+            if (g.Shocking && c == g.Target) knockBack = 0f;
         }
 
         internal override void OnHit(Proj p, Creature c)

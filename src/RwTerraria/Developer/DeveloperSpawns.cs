@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using RWCustom;
 using RwTerraria.Bosses;
@@ -36,18 +37,12 @@ namespace RwTerraria.Developer
             if (DeveloperTravel.Busy) return Lang.Get("developer.travel.busy");
             string unavailable = e.Unavailable(p?.room?.game);
             if (unavailable != null) return Lang.Get("availability." + unavailable);
-            if (e.Arena)
-            {
-                BossDef def = BossDirector.Def(e.Boss);
-                return DeveloperTravel.Go(p, def.Region, def.Room, null, e.Boss);
-            }
-            if (BossDirector.EndsRoam(p.room) || !BossDirector.Def(e.Boss).InRegion(p.room.world.region?.name))
-                return Lang.Get("developer.monsters.bossUnavailable");
-            BossDirector.Restart(p.room.game, e.Boss);
-            return BossDirector.SummonNow(e.Boss, p) ? null : Lang.Get("developer.monsters.bossUnavailable");
+            BossDef def = BossDirector.Def(e.Boss);
+            return DeveloperTravel.Go(p, def.Region, def.Room, null, e.Boss);
         }
 
-        internal static string Place(Player p, MonsterCatalog.Entry e, Vector2 position)
+        /// <summary>prepare 在实体化前调用（拾荒者配矛要在那之前）。</summary>
+        internal static string Place(Player p, MonsterCatalog.Entry e, Vector2 position, Action<AbstractCreature> prepare = null)
         {
             Room room = p.room;
             if (p.dead || p.inShortcut || !room.readyForAI) return Lang.Get("developer.monsters.waitRoom");
@@ -75,6 +70,7 @@ namespace RwTerraria.Developer
             ac.saveCreature = false;
             room.abstractRoom.AddEntity(ac);
             ac.setCustomFlags();
+            prepare?.Invoke(ac);
             Spawned.Add(ac);
             try { ac.RealizeInRoom(); }
             catch { Remove(ac); throw; }
@@ -125,7 +121,15 @@ namespace RwTerraria.Developer
 
         private static bool Protected(AbstractCreature ac) => ac == null || ac.world.game.Players.Contains(ac);
 
-        private static void Remove(AbstractCreature ac)
+        internal static void LeaveShortcuts(AbstractCreature ac)
+        {
+            ShortcutHandler sh = ac.world.game.shortcuts;
+            sh.transportVessels.RemoveAll(v => v.creature?.abstractCreature == ac);
+            sh.borderTravelVessels.RemoveAll(v => v.creature?.abstractCreature == ac);
+            sh.betweenRoomsWaitingLobby.RemoveAll(v => v.creature?.abstractCreature == ac);
+        }
+
+        internal static void Remove(AbstractCreature ac)
         {
             if (Protected(ac)) return;
             if (ac.slatedForDeletion) { Spawned.Remove(ac); Parents.Remove(ac); return; }
@@ -140,10 +144,7 @@ namespace RwTerraria.Developer
             if (ac.realizedCreature is Creature body && BossDirector.IsBody(body))
                 foreach (BossDef def in BossDirector.Defs)
                     if (BossDirector.Get(def.Id)?.Body == body) { BossDirector.Restart(ac.world.game, def.Id, false); return; }
-            ShortcutHandler sh = ac.world.game.shortcuts;
-            sh.transportVessels.RemoveAll(v => v.creature?.abstractCreature == ac);
-            sh.borderTravelVessels.RemoveAll(v => v.creature?.abstractCreature == ac);
-            sh.betweenRoomsWaitingLobby.RemoveAll(v => v.creature?.abstractCreature == ac);
+            LeaveShortcuts(ac);
             ac.realizedCreature?.LoseAllGrasps();
             ac.realizedCreature?.Destroy();
             ac.Room?.RemoveEntity(ac);

@@ -7,16 +7,16 @@ using RwTerraria.Progression;
 
 namespace RwTerraria.Saves
 {
-    // 世界：一个目录 worlds/<id>/，内含雨世界存档 sav（生存者剧情线，雨世界存档机制不变）与 world.json（列表显示用的元数据）。
+    // 世界：一个目录 worlds/<id>/，内含雨世界存档 sav 与 world.json（列表显示用的元数据）。
     internal sealed class WorldInfo
     {
         internal const string MetaFile = "world.json", SaveFile = "sav";
 
         internal string Id, Name;
-        internal WorldChoice Options;
+        internal Difficulty Difficulty;
         internal DateTime Created, LastPlayed;
-        internal int Cycle, Tier = 1;
-        /// <summary>写入 world.json 的 mod 版本；sav 两段另各记各的（见 Migrations），死亡时只写 sav，所以 world.json 可能落后。</summary>
+        internal int Cycle;
+        /// <summary>sav 两段另各记版本，死亡时只写 sav，所以 world.json 可能落后。</summary>
         internal string SavedBy = SaveVersion.Stamp;
         internal string SavNewest, SavOldest;
 
@@ -26,10 +26,8 @@ namespace RwTerraria.Saves
 
         internal bool IsRemote;
 
-        internal static WorldInfo Remote(string name, WorldChoice options) =>
-            new WorldInfo { Id = "online", Name = name, Options = options, Created = DateTime.Now, LastPlayed = DateTime.Now, IsRemote = true };
-
-        internal bool TooNew => SaveVersion.TooNew(SavedBy) || SaveVersion.TooNew(SavNewest);
+        internal static WorldInfo Remote(string name, Difficulty difficulty) =>
+            new WorldInfo { Id = "online", Name = name, Difficulty = difficulty, Created = DateTime.Now, LastPlayed = DateTime.Now, IsRemote = true };
 
         internal string Oldest => SavOldest ?? SavedBy;
 
@@ -43,11 +41,10 @@ namespace RwTerraria.Saves
                 ["id"] = Id,
                 ["savedBy"] = SaveVersion.Stamp,
                 ["name"] = Name,
-                ["options"] = Options.ToString(),
+                ["options"] = Difficulty.ToString().ToLowerInvariant(),
                 ["created"] = Created.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                 ["lastPlayed"] = LastPlayed.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                 ["cycle"] = Cycle,
-                ["tier"] = Tier,
             };
             if (Ended != null) d["ended"] = Ended;
             return Json.Serialize(d);
@@ -62,12 +59,11 @@ namespace RwTerraria.Saves
             {
                 Id = id,
                 Name = ContentDb.Str(d, "name", id),
-                Options = WorldChoice.Parse(ContentDb.Str(d, "options", "")),
+                Difficulty = WorldOptions.Parse(ContentDb.Str(d, "options", "")),
                 Created = created,
                 LastPlayed = played,
                 Cycle = ContentDb.Int(d, "cycle", 0),
-                Tier = ContentDb.Int(d, "tier", 1),
-                SavedBy = ContentDb.Str(d, "savedBy", SaveVersion.Baseline),
+                SavedBy = ContentDb.Str(d, "savedBy", SaveVersion.Oldest),
                 Ended = ContentDb.Obj(d, "ended"),
             };
         }
@@ -112,17 +108,17 @@ namespace RwTerraria.Saves
             if (File.Exists(sav))
             {
                 Migrations.PartVersions(File.ReadAllText(sav), out string a, out string b);
-                a = a ?? SaveVersion.Baseline;
-                b = b ?? SaveVersion.Baseline;
+                a = a ?? SaveVersion.Oldest;
+                b = b ?? SaveVersion.Oldest;
                 w.SavNewest = SaveVersion.Newer(a, b);
                 w.SavOldest = SaveVersion.Older(a, b);
             }
             return w;
         }
 
-        internal static WorldInfo Create(string name, WorldChoice options, string id = null)
+        internal static WorldInfo Create(string name, Difficulty difficulty, string id = null)
         {
-            var w = new WorldInfo { Id = id ?? CharacterData.NewId(), Name = name, Options = options, Created = DateTime.Now, LastPlayed = DateTime.Now };
+            var w = new WorldInfo { Id = id ?? CharacterData.NewId(), Name = name, Difficulty = difficulty, Created = DateTime.Now, LastPlayed = DateTime.Now };
             Write(w);
             return w;
         }

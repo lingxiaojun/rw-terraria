@@ -5,13 +5,12 @@ using System.IO;
 
 namespace RwTerraria.Core
 {
-    // 内容的唯一入口。目录结构与合并规则见 ContentLayers；读取失败只记日志并返回 null，调用方用代码默认值。
+    // 内容的唯一入口；读取失败只记日志并返回 null，调用方用代码默认值。
     internal static class ContentDb
     {
         private static string _dir;
         private static ContentLayers _layers;
 
-        /// <summary>mod 目录下的 content/（插件 dll 在 plugins/ 里）。</summary>
         internal static string Dir
         {
             get
@@ -45,8 +44,6 @@ namespace RwTerraria.Core
         }
 
         internal static Dictionary<string, object> Game => Layers.Game ?? new Dictionary<string, object>();
-        internal static Dictionary<string, object> StageRaw(int n, string rel) => Layers.StageRaw(n, rel);
-        internal static Dictionary<string, object> Layered(string rel, int stage) => Layers.Layered(rel, stage);
 
         internal static bool Has(Dictionary<string, object> d, string key) => d != null && d.TryGetValue(key, out object v) && v != null;
         internal static int Int(Dictionary<string, object> d, string key, int def) => Has(d, key) ? Convert.ToInt32(d[key], CultureInfo.InvariantCulture) : def;

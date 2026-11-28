@@ -5,7 +5,7 @@ using RwTerraria.VanillaDataSys;
 
 namespace RwTerraria.Npcs
 {
-    /// <summary>单位铜币；花钱后余额按进位重新放回钱币槽。</summary>
+    /// <summary>钱币，单位铜币。</summary>
     internal static class Coins
     {
         private static readonly long[] Worth = { 1, 100, 10000, 1000000 };
@@ -23,20 +23,95 @@ namespace RwTerraria.Npcs
             return n;
         }
 
+        private const int BuySlots = 54;
+
+        internal static long Available(PlayerInventory inv) => Sum(inv.Slots, BuySlots) + Sum(inv.Bank) + Sum(inv.Safe);
+
+        internal static long Sum(ItemStack[] a, int count = int.MaxValue)
+        {
+            long n = 0;
+            for (int i = 0; i < a.Length && i < count; i++)
+                if (a[i] != null && PlayerInventory.IsCoin(a[i].Type)) n += Value(a[i].Type) * a[i].Stack;
+            return n;
+        }
+
         internal static bool Spend(PlayerInventory inv, long price)
         {
             if (price <= 0) return true;
-            long total = Total(inv);
-            if (total < price) return false;
-            var before = (ItemStack[])inv.Slots.Clone();
-            for (int i = 0; i < PlayerInventory.TotalSlots; i++)
-                if (inv.Slots[i] != null && PlayerInventory.IsCoin(inv.Slots[i].Type)) inv.Slots[i] = null;
-            if (Earn(inv, total - price)) return true;
-            System.Array.Copy(before, inv.Slots, before.Length);
-            return false;
+            if (Available(inv) < price) return false;
+            ItemStack[][] box = { inv.Slots, inv.Bank, inv.Safe };
+            var coins = new List<(int x, int y)>();
+            var empty = new List<(int x, int y)>[box.Length];
+            for (int x = 0; x < box.Length; x++)
+            {
+                empty[x] = new List<(int, int)>();
+                for (int y = (x == 0 ? BuySlots : box[x].Length) - 1; y >= 0; y--)
+                {
+                    ItemStack it = box[x][y];
+                    if (it == null || it.Stack <= 0) empty[x].Add((x, y));
+                    else if (PlayerInventory.IsCoin(it.Type)) coins.Add((x, y));
+                }
+            }
+            var saved = new Dictionary<(int x, int y), ItemStack>();
+            void Save((int x, int y) q)
+            {
+                ItemStack it = box[q.x][q.y];
+                if (!saved.ContainsKey(q)) saved[q] = it == null ? null : new ItemStack(it.Type, it.Stack, it.Prefix) { Data = it.Data, Favorited = it.Favorited };
+            }
+            long left = price;
+            while (left > 0)
+            {
+                for (int t = 3; t >= 0; t--)
+                {
+                    if (left < Worth[t]) continue;
+                    foreach ((int x, int y) q in coins)
+                    {
+                        ItemStack it = box[q.x][q.y];
+                        if (it == null || it.Type != 71 + t) continue;
+                        long take = System.Math.Min(left / Worth[t], it.Stack);
+                        Save(q);
+                        it.Stack -= (int)take;
+                        if (it.Stack <= 0) { box[q.x][q.y] = null; empty[0].Add(q); }
+                        left -= Worth[t] * take;
+                    }
+                }
+                if (left <= 0) break;
+                if (empty[0].Count == 0)
+                {
+                    foreach (var kv in saved) box[kv.Key.x][kv.Key.y] = kv.Value;
+                    return false;
+                }
+                (int x, int y)? Break(int x, int t)
+                {
+                    foreach ((int x, int y) q in coins)
+                    {
+                        ItemStack it = box[q.x][q.y];
+                        if (q.x != x || it == null || it.Type != 71 + t) continue;
+                        List<(int x, int y)> into = x > 0 && empty[x].Count > 0 ? empty[x] : empty[0];
+                        Save(q);
+                        if (--it.Stack <= 0) { box[q.x][q.y] = null; into.Add(q); }
+                        (int x, int y) e = into[0];
+                        into.RemoveAt(0);
+                        Save(e);
+                        box[e.x][e.y] = new ItemStack(70 + t, 100);
+                        return e;
+                    }
+                    return null;
+                }
+                (int x, int y)? made = null;
+                for (int x = 0; x < box.Length && made == null; x++)
+                {
+                    for (int t = 3; t >= 1 && made == null; t--)
+                        if (left >= Worth[t - 1]) made = Break(x, t);
+                    for (int t = 2; t <= 3 && made == null; t++) made = Break(x, t);
+                }
+                if (made == null) break;
+                coins.Add(made.Value);
+                foreach (List<(int x, int y)> l in empty) l.Sort((a, b) => b.y.CompareTo(a.y));
+            }
+            return left <= 0;
         }
 
-        /// <summary>按铜→铂放回背包；放不下时还原背包并返回 false。</summary>
         internal static bool Earn(PlayerInventory inv, long copper)
         {
             var backup = (ItemStack[])inv.Slots.Clone();
@@ -79,10 +154,7 @@ namespace RwTerraria.Npcs
             v >= 100 ? new UnityEngine.Color32(181, 192, 193, 255) : new UnityEngine.Color32(246, 138, 96, 255);
     }
 
-    /// <summary>
-    /// 40 格，货品按阶段、邪恶世界、剧情条件筛选。卖出的物品进第一个空格成为回购品，售价为价值 1/5；
-    /// 刚买的物品记下，卖回时按买价全额退款（买时才随机前缀，故记实付价而非价值）且不进回购格。
-    /// </summary>
+    /// <summary>NPC 商店：刚买的物品卖回时按实付价全额退款且不进回购格。</summary>
     internal sealed class NpcShop
     {
         internal const int Slots = 40, BulkBuy = 10;
@@ -97,19 +169,18 @@ namespace RwTerraria.Npcs
 
         private readonly List<Memo> _sellback = new List<Memo>();
 
-        /// <summary>买家；戴着折扣饰品时非回购品 ×0.8。</summary>
-        internal Player Buyer;
+        internal float Adjust = 1f;
 
-        internal NpcShop(NpcDef def, RainWorldGame game) : this(NpcDefs.ShopAt(def.Id, Stages.Tier(game)), game) { }
+        internal NpcShop(NpcDef def, RainWorldGame game) => Refresh(def.Shop, game);
 
-        internal NpcShop(List<ShopEntry> entries, RainWorldGame game)
-        {
-            Refresh(entries, game);
-        }
-
-        /// <summary>Refresh stage-dependent stock while retaining sold items and their buyback accounting.</summary>
         internal void Refresh(List<ShopEntry> entries, RainWorldGame game)
         {
+            List<ShopEntry> rotating = entries.FindAll(e => e.RotateMax > 0);
+            if (rotating.Count > 0)
+            {
+                entries = entries.FindAll(e => e.RotateMax == 0);
+                entries.AddRange(Rotation(rotating, game));
+            }
             for (int i = 0; i < Slots; i++)
                 if (!BuyBack[i]) { Items[i] = null; Price[i] = 0; }
             int k = 0;
@@ -123,17 +194,27 @@ namespace RwTerraria.Npcs
             }
         }
 
-        /// <summary>单件买价（铜币）；回购品为价值 1/5，价值非 0 时至少 1。</summary>
+        private static IEnumerable<ShopEntry> Rotation(List<ShopEntry> pool, RainWorldGame game)
+        {
+            var rng = new System.Random(Stages.Cycle(game) * 7919 + pool[0].Item);
+            var left = new List<ShopEntry>(pool);
+            for (int n = rng.Next(pool[0].RotateMin, pool[0].RotateMax + 1); n > 0 && left.Count > 0; n--)
+            {
+                int k = rng.Next(left.Count);
+                yield return left[k];
+                left.RemoveAt(k);
+            }
+        }
+
         internal long PriceOf(int slot)
         {
             ItemStack s = Items[slot];
             if (s == null) return 0;
-            if (!BuyBack[slot]) return Price[slot];
+            if (!BuyBack[slot]) return (long)System.Math.Round(Price[slot] * Adjust);
             int v = s.Def?.Value ?? 0;
-            return v == 0 ? 0 : System.Math.Max(1, v / 5);
+            return v == 0 ? 0 : System.Math.Max(1, (long)System.Math.Round(v / Adjust) / 5);
         }
 
-        /// <summary>一次买 count 件放到鼠标上，鼠标满或钱不够的那件跳过。</summary>
         internal int Buy(int slot, PlayerInventory inv, int count)
         {
             ItemStack s = slot >= 0 && slot < Slots ? Items[slot] : null;
@@ -148,7 +229,8 @@ namespace RwTerraria.Npcs
                 long price = PriceOf(slot);
                 if (!Coins.Spend(inv, price)) continue;
                 if (m != null) m.Stack++;
-                else inv.Mouse = m = BuyBack[slot] ? s.Copy(1) : ItemStack.Rolled(s.Type);
+                // 买到的物品照搬商店格（含前缀），不另随机前缀
+                else inv.Mouse = m = s.Copy(1);
                 if (!BuyBack[slot]) Remember(m, price);
                 else if (--s.Stack <= 0) { Items[slot] = null; BuyBack[slot] = false; }
                 bought++;
@@ -165,10 +247,9 @@ namespace RwTerraria.Npcs
             else _sellback.Add(new Memo { Kind = s.Copy(1), Paid = price });
         }
 
-        /// <summary>卖出收入：每件价值 1/5（至少 1），刚买的按买价。价值 ≤ 0 为 0。</summary>
         internal long SellValue(ItemStack s)
         {
-            long value = s.Def?.Value ?? 0;
+            long value = (long)System.Math.Round((s.Def?.Value ?? 0) / Adjust);
             if (value <= 0) return 0;
             long each = System.Math.Max(1, value / 5), v = each * s.Stack;
             Memo m = Find(s);
@@ -176,7 +257,6 @@ namespace RwTerraria.Npcs
             return v;
         }
 
-        /// <summary>整组卖出（价值 0 的白送）；钱币、价值为负、钱放不下时不收。返回是否收下。</summary>
         internal bool Sell(PlayerInventory inv, ItemStack s)
         {
             if (s == null || PlayerInventory.IsCoin(s.Type)) return false;
@@ -187,7 +267,6 @@ namespace RwTerraria.Npcs
             return true;
         }
 
-        // 先抵掉刚买的记录，剩下的进前 39 格里第一个空格
         private void AddItemToShop(ItemStack s)
         {
             int back = 0;

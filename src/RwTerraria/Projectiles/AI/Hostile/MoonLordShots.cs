@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>月亮领主的幻影眼：渐显，先左右摇摆上飘 45 帧、反向再飘 90 帧，之后追向最近的玩家（向下至少 6 px/帧），离目标 30 px 内爆炸。</summary>
     [AiStyle(82)]
     internal sealed class Ai082PhantasmalEye : ProjAi
     {
@@ -138,7 +137,6 @@ namespace RwTerraria.Projectiles
         internal override void Draw(Proj p, ProjDraw g) => MoonLordShotDraw.WithTrail(p, g, 5, 1, 0.2f, p.Frame);
     }
 
-    /// <summary>幻影死光：贴在发射者（头或真眼）的瞳孔上，每帧方向转 ai[0]，180 帧内粗细按正弦升到 1（真眼 0.4）后消失。</summary>
     [AiType(MoonLordParts.Deathray)]
     internal sealed class PhantasmalDeathray : ProjAi
     {
@@ -203,7 +201,7 @@ namespace RwTerraria.Projectiles
             Color c = new Color(1f, 1f, 1f, 0.9f);
             string headTex = p.Def.Texture;
             Vector2 hs = Core.Textures.Size(headTex);
-            g.Sprite(Core.Textures.Element(headTex), p.Center, hs, hs / 2f, p.Rotation, p.Scale, false, c, true);
+            g.Sprite(Core.Textures.Element(headTex), p.Center, hs, hs / 2f, p.Rotation, p.Scale, false, c, true, true);
             const string body = "Images/Extra_21", tail = "Images/Extra_22";
             Vector2 bs = Core.Textures.Size(body), ts = Core.Textures.Size(tail);
             float left = p.LocalAi[1] - (hs.y / 2f + ts.y) * p.Scale;
@@ -214,17 +212,16 @@ namespace RwTerraria.Projectiles
                 int h = (int)Mathf.Min(16f, left - done);
                 if (h <= 0) break;
                 string el = Core.Textures.Element(body, new RectInt(0, frameY, (int)bs.x, h));
-                g.Sprite(el, at, new Vector2(bs.x, h), new Vector2(bs.x / 2f, 0f), p.Rotation, p.Scale, false, c, true);
+                g.Sprite(el, at, new Vector2(bs.x, h), new Vector2(bs.x / 2f, 0f), p.Rotation, p.Scale, false, c, true, true);
                 done += h * p.Scale;
                 at += p.Velocity * h * p.Scale;
                 frameY += 16;
                 if (frameY + 16 > bs.y) frameY = 0;
             }
-            g.Sprite(Core.Textures.Element(tail), at, ts, new Vector2(ts.x / 2f, 0f), p.Rotation, p.Scale, false, c, true);
+            g.Sprite(Core.Textures.Element(tail), at, ts, new Vector2(ts.x / 2f, 0f), p.Rotation, p.Scale, false, c, true, true);
         }
     }
 
-    /// <summary>月蛭舌：从头的嘴（头中心下方 216 px）伸向宿主玩家（至多 16 px/帧），碰到时给月噬 840（专家以上 960）帧。</summary>
     [AiStyle(85)]
     internal sealed class Ai085MoonLeech : ProjAi
     {
@@ -254,12 +251,13 @@ namespace RwTerraria.Projectiles
             p.LocalAi[1] = 1f;
             bool expert = Progression.WorldOptions.Difficulty != Progression.Difficulty.Classic;
             PlayerBuffs.For(pl).Add(MoonLordParts.MoonBite, expert ? ExpertDuration : Duration);
-            AutoTest.Runner.Trace("moon lord: leech bit the player");
+            if (!Online.OnlineModule.IsMine(head.abstractCreature)) Online.OnlineModule.SendLeech(head.abstractCreature, pl.abstractCreature, true);
         }
 
         internal override void Draw(Proj p, ProjDraw g)
         {
-            TerraCreature head = MoonLordParts.ShooterOf(p);
+            // 联机镜像来的舌头本机没记发射者：房里只有一个头
+            TerraCreature head = MoonLordParts.ShooterOf(p) ?? MoonLordParts.HeadIn(p.Room);
             if (head == null) return;
             Color c = ProjDraw.Opacity(p);
             string tex = p.Def.Texture;

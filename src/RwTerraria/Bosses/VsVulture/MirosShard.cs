@@ -7,8 +7,7 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.VsVulture
 {
-    // 激光爆炸迸出的滞留残片：从爆炸点往上方随机迸开、受重力落回附近，碰到地形就停住；烧红发光的金属片随寿命冷却变暗，最后 1.5 秒淡出。
-    // 玩家碰到即按本体的 shard 命中（残片不消失，受伤间隔走玩家无敌时间）。参数在本体怪数据 shard：speed、life（秒）、size（px）、max（同时最多几片，超出时最早的先消失）。
+    // 钢鹫激光爆炸迸出的滞留残片，玩家碰到即受伤。
     internal sealed class MirosShard : UpdatableAndDeletable, IDrawable
     {
         private static readonly List<MirosShard> Live = new List<MirosShard>();
@@ -23,7 +22,6 @@ namespace RwTerraria.Bosses.VsVulture
         private MirosShard(VultureHost host, Vector2 pos, Vector2 vel, float size, int life)
         {
             _host = host;
-            Creatures.MonsterSprites.Bind(this, Creatures.Monsters.Of(host.V));
             _pos = _lastPos = pos;
             _vel = vel;
             _size = size;
@@ -77,12 +75,12 @@ namespace RwTerraria.Bosses.VsVulture
                 else _pos = next;
                 if (_pos.y < -100f) { Destroy(); return; }
             }
-            Player p = _host.Target;
+            Creature p = _host.Target;
             if (p == null || p.room != room) return;
-            Rect box = MoveBehavior.PlayerBox(p);
+            Rect box = MoveBehavior.Box(p);
             float r = _size * 0.5f;
             if (box.Overlaps(new Rect(_pos.x - r, _pos.y - r, _size, _size)))
-                _host.HitPlayer(p, "shard", MoveBehavior.Center(p).x >= _pos.x ? 1 : -1);
+                _host.Hit(p, "shard", MoveBehavior.Center(p).x >= _pos.x ? 1 : -1);
         }
 
         public void InitiateSprites(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam)

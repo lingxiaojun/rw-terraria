@@ -1,0 +1,24 @@
+{
+  "npc": 178,
+  "head": 13,
+  "sprite": "Images/NPC_178",
+  "frames": 23,
+  "extraFrames": 9,
+  "life": 250,
+  "defense": 15,
+  "afterPebbles": true,
+  "names": "SteampunkerNames",
+  "buttons": ["shop"],
+  "shop": [
+    {"item": "Clentaminator", "price": 2000000},
+    {"item": "GreenSolution", "price": 1500}
+  ],
+  "lines": [
+    {"say": "LegacyDialog.246", "when": {"npc": "cyborg"}, "chance": 0.1667},
+    "LegacyDialog.242",
+    "LegacyDialog.243",
+    "LegacyDialog.244",
+    "LegacyDialog.248",
+    "LegacyDialog.249"
+  ]
+}

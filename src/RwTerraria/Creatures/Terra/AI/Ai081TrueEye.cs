@@ -4,7 +4,6 @@ using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 克苏鲁真眼：月亮领主的手或头眼睛毁掉时生成，按攻击表循环招式。
     [NpcAiStyle(81)]
     internal sealed class Ai081TrueEye : NpcAi
     {

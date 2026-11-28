@@ -1,0 +1,10 @@
+Template: NONE
+DangerType: None
+Clouds: 1
+Grime: 0
+EffectColorB: 12
+PlacedObjects: LightSource><45.69092><143.8095><1~Environment~-9~139~50~86.60254~1~0, LightSource><617.9244><55.59792><1~Environment~-21~143~50~86.60254~1~0, 
+AmbientSounds: OMNI><SO_SFX-Drowning.ogg><831.45><648.5001><0.4456522><1, 
+Palette: 24
+Effects: ZeroGSpecks-0.3043478-18-80, Bloom-0.8369565-14-143, SunBlock-0-12-208, SSSwarmers-0.6086956-282-21, ZeroG-1-20-20, BrokenZeroG-0-284-20, 
+FadePalette: 17, 0

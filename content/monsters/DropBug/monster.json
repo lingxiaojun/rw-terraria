@@ -1,0 +1,9 @@
+{
+  "body": { "from": "DropBug" },
+  "bestiary": {"region": "CC"},
+  "lethality": "mid",
+  "knockbackResist": 0.6,
+  "drops": {
+    "items": []
+  }
+}

@@ -6,8 +6,7 @@ using MonoMod.RuntimeDetour.HookGen;
 
 namespace RwTerraria.Core
 {
-    // 玩法模块的钩子只在泰拉会话中生效，雨世界故事模式因此不受影响：
-    // Capture 期间各模块 On.X += …（OnAdd）与 IL.X += …（OnModify）都只记下不挂，会话开始时挂上、结束时摘掉；手动 Hook 用 Track 登记。
+    // 玩法钩子只在泰拉会话中挂上，雨世界故事模式因此不受影响。
     internal static class GameplayHooks
     {
         private static readonly List<KeyValuePair<MethodBase, Delegate>> Adds = new List<KeyValuePair<MethodBase, Delegate>>();
@@ -45,7 +44,7 @@ namespace RwTerraria.Core
             return false;
         }
 
-        /// <summary>手动 Hook 创建时已挂上，这里先摘掉，随会话挂摘。</summary>
+        /// <summary>手动 Hook 创建时已挂上，先摘掉。</summary>
         internal static void Track(Hook h)
         {
             if (!_applied) h.Undo();

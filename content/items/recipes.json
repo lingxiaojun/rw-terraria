@@ -1,0 +1,2114 @@
+{
+  "remove": {
+    "items": [
+      "WhiteString",
+      "StrungCounterweight",
+      "MeteorHamaxe",
+      "GoldBrick",
+      "GoldBrickWall",
+      "SilverBrick",
+      "SilverBrickWall",
+      "CopperBrick",
+      "CopperBrickWall",
+      "ObsidianBrick",
+      "HellstoneBrick",
+      "ObsidianBrickWall",
+      "IridescentBrick",
+      "CobaltBrick",
+      "MythrilBrick",
+      "IridescentBrickWall",
+      "CobaltBrickWall",
+      "MythrilBrickWall",
+      "PlankedWall",
+      "AdamantiteBeam",
+      "AdamantiteBeamWall",
+      "BonePlatform",
+      "SlimeBlock",
+      "SlimeBlockWall",
+      "AsphaltBlock",
+      "HiveWall",
+      "IronDoor",
+      "Cog",
+      "ObsidianPlatform",
+      "PalladiumColumn",
+      "PalladiumColumnWall",
+      "BubblegumBlock",
+      "BubblegumBlockWall",
+      "TitanstoneBlock",
+      "TitanstoneBlockWall",
+      "SteampunkDoor",
+      "StoneSlab",
+      "CopperPlating",
+      "IronFence",
+      "CopperPlatingWall",
+      "StoneSlabWall",
+      "SlimeDoor",
+      "SlimePlatform",
+      "SteampunkPlatform",
+      "ChlorophyteBrickWall",
+      "ChlorophyteBrick",
+      "HellstoneBrickWall",
+      "MeteoriteBrick",
+      "MeteoriteBrickWall",
+      "MeteoriteDoor",
+      "MeteoritePlatform",
+      "Trapdoor",
+      "TallGate",
+      "LunarBrick",
+      "LunarBrickWall",
+      "LunarBlockSolar",
+      "LunarBlockVortex",
+      "LunarBlockNebula",
+      "LunarBlockStardust",
+      "ConveyorBeltLeft",
+      "ConveyorBeltRight",
+      "CogWall",
+      "SpiderDoor",
+      "SpiderPlatform",
+      "IronBrick",
+      "IronBrickWall",
+      "SpiderBlock",
+      "SpiderWall",
+      "SolarDoor",
+      "SolarPlatform",
+      "VortexDoor",
+      "VortexPlatform",
+      "NebulaDoor",
+      "NebulaPlatform",
+      "StardustDoor",
+      "StardustPlatform",
+      "SolarBrick",
+      "VortexBrick",
+      "NebulaBrick",
+      "StardustBrick",
+      "SolarBrickWall",
+      "VortexBrickWall",
+      "NebulaBrickWall",
+      "StardustBrickWall",
+      "StoneDoor",
+      "StonePlatform",
+      "Grate",
+      "FallenStarDoor",
+      "FallenStarPlatform",
+      "FallenStarBlock",
+      "FallenStarWall",
+      "ToyBreakerBlock",
+      "LibrarianDoor",
+      "LibrarianPlatform",
+      "LibrarianBlock",
+      "LibrarianBlockWall",
+      "OfficeDoor",
+      "OfficePlatform",
+      "OfficeBlock",
+      "OfficeBlockWall",
+      "BoulderDoor",
+      "BoulderPlatform",
+      "BoulderBlock",
+      "BoulderBlockWall",
+      "NaughtyPresent",
+      "AvengerEmblem",
+      "AlphabetStatue0",
+      "AlphabetStatue1",
+      "AlphabetStatue2",
+      "AlphabetStatue3",
+      "AlphabetStatue4",
+      "AlphabetStatue5",
+      "AlphabetStatue6",
+      "AlphabetStatue7",
+      "AlphabetStatue8",
+      "AlphabetStatue9",
+      "AlphabetStatueA",
+      "AlphabetStatueB",
+      "AlphabetStatueC",
+      "AlphabetStatueD",
+      "AlphabetStatueE",
+      "AlphabetStatueF",
+      "AlphabetStatueG",
+      "AlphabetStatueH",
+      "AlphabetStatueI",
+      "AlphabetStatueJ",
+      "AlphabetStatueK",
+      "AlphabetStatueL",
+      "AlphabetStatueM",
+      "AlphabetStatueN",
+      "AlphabetStatueO",
+      "AlphabetStatueP",
+      "AlphabetStatueQ",
+      "AlphabetStatueR",
+      "AlphabetStatueS",
+      "AlphabetStatueT",
+      "AlphabetStatueU",
+      "AlphabetStatueV",
+      "AlphabetStatueW",
+      "AlphabetStatueX",
+      "AlphabetStatueY",
+      "AlphabetStatueZ",
+      "LargeAmethyst",
+      "LargeTopaz",
+      "LargeSapphire",
+      "LargeEmerald",
+      "LargeRuby",
+      "LargeDiamond",
+      "GemLockRuby",
+      "GemLockSapphire",
+      "GemLockEmerald",
+      "GemLockTopaz",
+      "GemLockAmethyst",
+      "GemLockDiamond",
+      "AmethystMinecart",
+      "TopazMinecart",
+      "SapphireMinecart",
+      "EmeraldMinecart",
+      "RubyMinecart",
+      "DiamondMinecart",
+      "Minecart",
+      "MinecartTrack",
+      "ToiletDiamond",
+      "BlueTorch",
+      "RedTorch",
+      "GreenTorch",
+      "PurpleTorch",
+      "WhiteTorch",
+      "YellowTorch",
+      "StoneBathtub",
+      "StoneBed",
+      "StoneBookcase",
+      "StoneCandelabra",
+      "StoneCandle",
+      "StoneChair",
+      "StoneChandelier",
+      "StoneChest",
+      "StoneDresser",
+      "StoneLamp",
+      "StoneLantern",
+      "StonePiano",
+      "StoneSofa",
+      "StoneTable",
+      "StoneToilet",
+      "StoneWorkbench",
+      "HeavyWorkBench",
+      "Boulder",
+      "SpiderBoulder",
+      "PlaceableHealingPotion",
+      "PlaceableManaPotion",
+      "Mannequin",
+      "Womannquin",
+      "HatRack",
+      "WeaponRack",
+      "ItemFrame",
+      "BlacksmithRack",
+      "CarpentryRack",
+      "HelmetRack",
+      "SpearRack",
+      "SwordRack",
+      "RedBanner",
+      "GreenBanner",
+      "BlueBanner",
+      "YellowBanner",
+      "PinkBanner",
+      "WhiteBanner",
+      "Chimney",
+      "WeatherVane",
+      "GlassKiln",
+      "Keg",
+      "TimelessTravelerHood",
+      "WilsonShirt",
+      "WilsonPants",
+      "WillowShirt",
+      "WillowSkirt",
+      "BlueBikiniBody",
+      "BlueBikiniLegs",
+      "RedSwimsuit",
+      "GreenSwimshorts",
+      "GraySwimshorts",
+      "Sunglasses",
+      "Robe",
+      "GoldCrown",
+      "StoneBlock",
+      "Torch",
+      "Wood",
+      "IronAxe",
+      "WoodenSword",
+      "WoodenDoor",
+      "StoneWall",
+      "WoodenTable",
+      "WoodenChair",
+      "WoodenBow",
+      "WoodenArrow",
+      "FlamingArrow",
+      "DemonBow",
+      "WarAxeoftheNight",
+      "UnholyArrow",
+      "Chest",
+      "JestersArrow",
+      "WoodWall",
+      "WoodPlatform",
+      "IronBow",
+      "Candle",
+      "CopperChandelier",
+      "SilverChandelier",
+      "GoldChandelier",
+      "MoltenFury",
+      "GrayBrick",
+      "ChainLantern",
+      "PinkBrick",
+      "WaterCandle",
+      "Sign",
+      "WoodenHammer",
+      "EmptyBucket",
+      "WaterBucket",
+      "LavaBucket",
+      "MoltenHamaxe",
+      "Bed",
+      "HellfireArrow",
+      "WoodenBoomerang",
+      "Dresser",
+      "Bench",
+      "TikiTorch",
+      "Barrel",
+      "ChineseLantern",
+      "SkullLantern",
+      "Candelabra",
+      "ArmorStatue",
+      "Sawmill",
+      "CobaltChainsaw",
+      "MythrilChainsaw",
+      "AdamantiteChainsaw",
+      "DemonTorch",
+      "CobaltRepeater",
+      "MythrilRepeater",
+      "WoodenBeam",
+      "AdamantiteRepeater",
+      "HolyArrow",
+      "CursedTorch",
+      "CursedArrow",
+      "HallowedRepeater",
+      "Drax",
+      "Ebonwood",
+      "RichMahogany",
+      "Pearlwood",
+      "EbonwoodWall",
+      "RichMahoganyWall",
+      "PearlwoodWall",
+      "EbonwoodChest",
+      "RichMahoganyChest",
+      "PearlwoodChest",
+      "EbonwoodChair",
+      "RichMahoganyChair",
+      "PearlwoodChair",
+      "EbonwoodPlatform",
+      "RichMahoganyPlatform",
+      "PearlwoodPlatform",
+      "EbonwoodWorkBench",
+      "RichMahoganyWorkBench",
+      "PearlwoodWorkBench",
+      "EbonwoodTable",
+      "RichMahoganyTable",
+      "PearlwoodTable",
+      "EbonwoodPiano",
+      "RichMahoganyPiano",
+      "PearlwoodPiano",
+      "EbonwoodBed",
+      "RichMahoganyBed",
+      "PearlwoodBed",
+      "EbonwoodDresser",
+      "RichMahoganyDresser",
+      "PearlwoodDresser",
+      "EbonwoodDoor",
+      "RichMahoganyDoor",
+      "PearlwoodDoor",
+      "EbonwoodSword",
+      "EbonwoodHammer",
+      "EbonwoodBow",
+      "RichMahoganySword",
+      "RichMahoganyHammer",
+      "RichMahoganyBow",
+      "PearlwoodSword",
+      "PearlwoodHammer",
+      "PearlwoodBow",
+      "BorealWoodWorkBench",
+      "BorealWoodTable",
+      "Marrow",
+      "TinChandelier",
+      "TungstenChandelier",
+      "PlatinumChandelier",
+      "IceBow",
+      "WoodHelmet",
+      "WoodBreastplate",
+      "WoodGreaves",
+      "EbonwoodHelmet",
+      "EbonwoodBreastplate",
+      "EbonwoodGreaves",
+      "RichMahoganyHelmet",
+      "RichMahoganyBreastplate",
+      "RichMahoganyGreaves",
+      "PearlwoodHelmet",
+      "PearlwoodBreastplate",
+      "PearlwoodGreaves",
+      "TendonBow",
+      "BloodLustCluster",
+      "LivingWoodChair",
+      "LivingWoodDoor",
+      "LivingWoodTable",
+      "LivingWoodChest",
+      "LivingWoodWand",
+      "BorealWoodSofa",
+      "Shadewood",
+      "ShadewoodDoor",
+      "ShadewoodPlatform",
+      "ShadewoodChest",
+      "ShadewoodChair",
+      "ShadewoodWorkBench",
+      "ShadewoodTable",
+      "ShadewoodDresser",
+      "ShadewoodPiano",
+      "ShadewoodBed",
+      "ShadewoodSword",
+      "ShadewoodHammer",
+      "ShadewoodBow",
+      "ShadewoodHelmet",
+      "ShadewoodBreastplate",
+      "ShadewoodGreaves",
+      "ShadewoodWall",
+      "Campfire",
+      "IceTorch",
+      "FrostburnArrow",
+      "PickaxeAxe",
+      "CobaltWaraxe",
+      "MythrilWaraxe",
+      "AdamantiteWaraxe",
+      "HoneyBucket",
+      "WoodenSpike",
+      "PalladiumRepeater",
+      "PalladiumChainsaw",
+      "OrichalcumRepeater",
+      "OrichalcumChainsaw",
+      "TitaniumRepeater",
+      "TitaniumChainsaw",
+      "PalladiumWaraxe",
+      "OrichalcumWaraxe",
+      "TitaniumWaraxe",
+      "ChlorophyteShotbow",
+      "ChlorophyteChainsaw",
+      "ChlorophyteGreataxe",
+      "ChlorophyteArrow",
+      "OrangeTorch",
+      "Picksaw",
+      "TheAxe",
+      "IchorTorch",
+      "IchorArrow",
+      "VenomArrow",
+      "WoodShelf",
+      "BrassLantern",
+      "CagedLantern",
+      "CarriageLantern",
+      "AlchemyLantern",
+      "DiablostLamp",
+      "OilRagSconse",
+      "BlueDungeonCandle",
+      "GreenDungeonCandle",
+      "PinkDungeonCandle",
+      "StarinaBottle",
+      "WoodenFence",
+      "SpectreHamaxe",
+      "BarStool",
+      "BanquetTable",
+      "Bar",
+      "LivingWoodWall",
+      "SpookyWood",
+      "SpookyWoodWall",
+      "HangingJackOLantern",
+      "Jackelier",
+      "MourningWoodTrophy",
+      "EbonwoodBookcase",
+      "RichMahoganyBookcase",
+      "PearlwoodBookcase",
+      "CactusLantern",
+      "EbonwoodLantern",
+      "FleshLantern",
+      "HoneyLantern",
+      "SteampunkLantern",
+      "GlassLantern",
+      "RichMahoganyLantern",
+      "PearlwoodLantern",
+      "FrozenLantern",
+      "LihzahrdLantern",
+      "SkywareLantern",
+      "SpookyLantern",
+      "CactusCandle",
+      "EbonwoodCandle",
+      "FleshCandle",
+      "GlassCandle",
+      "FrozenCandle",
+      "RichMahoganyCandle",
+      "PearlwoodCandle",
+      "LihzahrdCandle",
+      "SkywareCandle",
+      "PumpkinCandle",
+      "CactusChandelier",
+      "EbonwoodChandelier",
+      "FleshChandelier",
+      "HoneyChandelier",
+      "FrozenChandelier",
+      "RichMahoganyChandelier",
+      "PearlwoodChandelier",
+      "LihzahrdChandelier",
+      "SkywareChandelier",
+      "SpookyChandelier",
+      "GlassChandelier",
+      "EbonwoodBathtub",
+      "RichMahoganyBathtub",
+      "PearlwoodBathtub",
+      "CactusLamp",
+      "EbonwoodLamp",
+      "FleshLamp",
+      "GlassLamp",
+      "FrozenLamp",
+      "RichMahoganyLamp",
+      "PearlwoodLamp",
+      "LihzahrdLamp",
+      "SkywareLamp",
+      "SpookyLamp",
+      "CactusCandelabra",
+      "EbonwoodCandelabra",
+      "FleshCandelabra",
+      "HoneyCandelabra",
+      "SteampunkCandelabra",
+      "GlassCandelabra",
+      "RichMahoganyCandelabra",
+      "PearlwoodCandelabra",
+      "FrozenCandelabra",
+      "LihzahrdCandelabra",
+      "SkywareCandelabra",
+      "SpookyCandelabra",
+      "LivingWoodBathtub",
+      "ShadewoodBathtub",
+      "HoneyLamp",
+      "SteampunkLamp",
+      "LivingWoodLamp",
+      "ShadewoodLamp",
+      "GoldenLamp",
+      "BoneLamp",
+      "LivingWoodBookcase",
+      "ShadewoodBookcase",
+      "LivingWoodBed",
+      "LivingWoodChandelier",
+      "ShadewoodChandelier",
+      "GoldenChandelier",
+      "BoneChandelier",
+      "LivingWoodLantern",
+      "ShadewoodLantern",
+      "GoldenLantern",
+      "BoneLantern",
+      "LivingWoodCandelabra",
+      "ShadewoodCandelabra",
+      "GoldenCandelabra",
+      "BoneCandelabra",
+      "LivingWoodCandle",
+      "ShadewoodCandle",
+      "GoldenCandle",
+      "ShroomiteDiggingClaw",
+      "EbonwoodFence",
+      "RichMahoganyFence",
+      "PearlwoodFence",
+      "ShadewoodFence",
+      "PulseBow",
+      "DynastyChandelier",
+      "DynastyLamp",
+      "DynastyLantern",
+      "DynastyCandelabra",
+      "DynastyCandle",
+      "LivingWoodPiano",
+      "DynastyWood",
+      "UltrabrightTorch",
+      "WoodFishingPole",
+      "WoodenCrate",
+      "SawtoothShark",
+      "Sofa",
+      "EbonwoodSofa",
+      "RichMahoganySofa",
+      "PearlwoodSofa",
+      "ShadewoodSofa",
+      "BorealWood",
+      "PalmWood",
+      "BorealWoodWall",
+      "PalmWoodWall",
+      "BorealWoodFence",
+      "PalmWoodFence",
+      "BorealWoodHelmet",
+      "BorealWoodBreastplate",
+      "BorealWoodGreaves",
+      "PalmWoodHelmet",
+      "PalmWoodBreastplate",
+      "PalmWoodGreaves",
+      "PalmWoodBow",
+      "PalmWoodHammer",
+      "PalmWoodSword",
+      "PalmWoodPlatform",
+      "PalmWoodBathtub",
+      "PalmWoodBed",
+      "PalmWoodBench",
+      "PalmWoodCandelabra",
+      "PalmWoodCandle",
+      "PalmWoodChair",
+      "PalmWoodChandelier",
+      "PalmWoodChest",
+      "PalmWoodSofa",
+      "PalmWoodDoor",
+      "PalmWoodDresser",
+      "PalmWoodLantern",
+      "PalmWoodPiano",
+      "PalmWoodTable",
+      "PalmWoodLamp",
+      "PalmWoodWorkBench",
+      "PalmWoodBookcase",
+      "MushroomCandelabra",
+      "MushroomCandle",
+      "MushroomChandelier",
+      "MushroomLantern",
+      "MushroomLamp",
+      "BorealWoodBathtub",
+      "BorealWoodBed",
+      "BorealWoodBookcase",
+      "BorealWoodCandelabra",
+      "BorealWoodCandle",
+      "BorealWoodChair",
+      "BorealWoodChandelier",
+      "BorealWoodChest",
+      "BorealWoodClock",
+      "BorealWoodDoor",
+      "BorealWoodDresser",
+      "BorealWoodLamp",
+      "BorealWoodLantern",
+      "BorealWoodPiano",
+      "BorealWoodPlatform",
+      "SlimeCandelabra",
+      "SlimeCandle",
+      "SlimeChandelier",
+      "SlimeLamp",
+      "SlimeLantern",
+      "EbonwoodClock",
+      "LivingWoodClock",
+      "RichMahoganyClock",
+      "PalmWoodClock",
+      "PearlwoodClock",
+      "ShadewoodClock",
+      "Tsunami",
+      "LivingWoodPlatform",
+      "LivingWoodWorkBench",
+      "LivingWoodSofa",
+      "PumpkinLantern",
+      "ObsidianLantern",
+      "PumpkinLamp",
+      "ObsidianLamp",
+      "BlueDungeonLamp",
+      "GreenDungeonLamp",
+      "PinkDungeonLamp",
+      "HoneyCandle",
+      "SteampunkCandle",
+      "SpookyCandle",
+      "ObsidianCandle",
+      "BlueDungeonChandelier",
+      "GreenDungeonChandelier",
+      "PinkDungeonChandelier",
+      "SteampunkChandelier",
+      "PumpkinChandelier",
+      "ObsidianChandelier",
+      "BlueDungeonCandelabra",
+      "GreenDungeonCandelabra",
+      "PinkDungeonCandelabra",
+      "ObsidianCandelabra",
+      "PumpkinCandelabra",
+      "BorealWoodSword",
+      "BorealWoodHammer",
+      "BorealWoodBow",
+      "MartianChandelier",
+      "MartianHoverCandle",
+      "MartianLamppost",
+      "MartianLantern",
+      "MartianTableLamp",
+      "WoodenSink",
+      "EbonwoodSink",
+      "RichMahoganySink",
+      "PearlwoodSink",
+      "LivingWoodSink",
+      "ShadewoodSink",
+      "PalmWoodSink",
+      "BorealWoodSink",
+      "BeesKnees",
+      "BoneArrow",
+      "BoneTorch",
+      "HellwingBow",
+      "DaedalusStormbow",
+      "RainbowTorch",
+      "CursedCampfire",
+      "DemonCampfire",
+      "FrozenCampfire",
+      "IchorCampfire",
+      "RainbowCampfire",
+      "ShadowFlameBow",
+      "ButchersChainsaw",
+      "EndlessQuiver",
+      "PinkTorch",
+      "MeteoriteLamp",
+      "MarbleLamp",
+      "GraniteLamp",
+      "MeteoriteLantern",
+      "MarbleLantern",
+      "GraniteLantern",
+      "MeteoriteCandelabra",
+      "MarbleCandelabra",
+      "GraniteCandelabra",
+      "MeteoriteCandle",
+      "MarbleCandle",
+      "GraniteCandle",
+      "MeteoriteChandelier",
+      "MarbleChandelier",
+      "GraniteChandelier",
+      "WoodYoyo",
+      "LivingMahoganyWand",
+      "LivingMahoganyLeafWand",
+      "Fireplace",
+      "PlatinumBow",
+      "PlatinumAxe",
+      "TungstenBow",
+      "TungstenAxe",
+      "LeadBow",
+      "LeadAxe",
+      "TinBow",
+      "TinAxe",
+      "CopperBow",
+      "CopperAxe",
+      "SilverBow",
+      "SilverAxe",
+      "GoldBow",
+      "GoldAxe",
+      "LunarHamaxeSolar",
+      "LunarHamaxeVortex",
+      "LunarHamaxeNebula",
+      "LunarHamaxeStardust",
+      "Phantasm",
+      "MoonlordArrow",
+      "Fake_EbonwoodChest",
+      "Fake_RichMahoganyChest",
+      "Fake_PearlwoodChest",
+      "Fake_LivingWoodChest",
+      "Fake_ShadewoodChest",
+      "Fake_PalmWoodChest",
+      "Fake_BorealWoodChest",
+      "UltraBrightCampfire",
+      "BoneCampfire",
+      "DD2PhoenixBow",
+      "DD2BetsyBow",
+      "CrystalCandle",
+      "CrystalLantern",
+      "CrystalLamp",
+      "CrystalCandelabra",
+      "CrystalChandelier",
+      "LivingWoodDresser",
+      "SpiderCandelabra",
+      "SpiderCandle",
+      "SpiderChandelier",
+      "SpiderLamp",
+      "SpiderLantern",
+      "LesionCandelabra",
+      "LesionCandle",
+      "LesionChandelier",
+      "LesionLamp",
+      "LesionLantern",
+      "WoodenCrateHard",
+      "PicnicTable",
+      "PicnicTableWithCloth",
+      "ToiletEbonyWood",
+      "ToiletRichMahogany",
+      "ToiletPearlwood",
+      "ToiletLivingWood",
+      "ToiletShadewood",
+      "ToiletBoreal",
+      "SolarCandelabra",
+      "SolarCandle",
+      "SolarChandelier",
+      "SolarLamp",
+      "SolarLantern",
+      "VortexCandelabra",
+      "VortexCandle",
+      "VortexChandelier",
+      "VortexLamp",
+      "VortexLantern",
+      "NebulaCandelabra",
+      "NebulaCandle",
+      "NebulaChandelier",
+      "NebulaLamp",
+      "NebulaLantern",
+      "StardustCandelabra",
+      "StardustCandle",
+      "StardustChandelier",
+      "StardustLamp",
+      "StardustLantern",
+      "SandstoneCandelabra",
+      "SandstoneCandle",
+      "SandstoneChandelier",
+      "SandstoneLamp",
+      "SandstoneLantern",
+      "BloodHamaxe",
+      "BloodRainBow",
+      "DesertTorch",
+      "CoralTorch",
+      "CorruptTorch",
+      "CrimsonTorch",
+      "HallowedTorch",
+      "JungleTorch",
+      "BambooCandelabra",
+      "BambooCandle",
+      "BambooChandelier",
+      "BambooLamp",
+      "BambooLantern",
+      "GolfClubWoodDriver",
+      "GolfClubPearlwoodDriver",
+      "DesertCampfire",
+      "CoralCampfire",
+      "CorruptCampfire",
+      "CrimsonCampfire",
+      "HallowedCampfire",
+      "JungleCampfire",
+      "TatteredWoodSign",
+      "BorealBeam",
+      "RichMahoganyBeam",
+      "SpookyWoodMountItem",
+      "MourningWoodMasterTrophy",
+      "FairyQueenRangedItem",
+      "LucyTheAxe",
+      "CoralCandelabra",
+      "CoralCandle",
+      "CoralChandelier",
+      "CoralLamp",
+      "CoralLantern",
+      "BalloonCandelabra",
+      "BalloonCandle",
+      "BalloonChandelier",
+      "BalloonLamp",
+      "BalloonLantern",
+      "AshWoodBathtub",
+      "AshWoodBed",
+      "AshWoodBookcase",
+      "AshWoodDresser",
+      "AshWoodCandelabra",
+      "AshWoodCandle",
+      "AshWoodChair",
+      "AshWoodChandelier",
+      "AshWoodChest",
+      "AshWoodClock",
+      "AshWoodDoor",
+      "AshWoodLamp",
+      "AshWoodLantern",
+      "AshWoodPiano",
+      "AshWoodPlatform",
+      "AshWoodSink",
+      "AshWoodSofa",
+      "AshWoodTable",
+      "AshWoodWorkbench",
+      "Fake_AshWoodChest",
+      "AshWoodToilet",
+      "AshWood",
+      "AshWoodWall",
+      "AshWoodFence",
+      "AuroraBorealis",
+      "AshWoodHelmet",
+      "AshWoodBreastplate",
+      "AshWoodGreaves",
+      "AshWoodBow",
+      "AshWoodHammer",
+      "AshWoodSword",
+      "MushroomTorch",
+      "AcornAxe",
+      "MushroomCampfire",
+      "TNTBarrel",
+      "ShimmerArrow",
+      "ShimmerTorch",
+      "ShimmerCampfire",
+      "Axearang",
+      "LivingWoodWallUnsafe",
+      "AetheriumCandelabra",
+      "AetheriumCandle",
+      "AetheriumChandelier",
+      "AetheriumLamp",
+      "AetheriumLantern",
+      "FallenStarCandelabra",
+      "FallenStarCandle",
+      "FallenStarChandelier",
+      "FallenStarLamp",
+      "FallenStarLantern",
+      "FeywoodCandelabra",
+      "FeywoodCandle",
+      "FeywoodChandelier",
+      "FeywoodLamp",
+      "FeywoodLantern",
+      "HallowedCandelabra",
+      "HallowedCandle",
+      "HallowedChandelier",
+      "HallowedLamp",
+      "HallowedLantern",
+      "GothicCandelabra",
+      "GothicCandle",
+      "GothicChandelier",
+      "GothicLamp",
+      "GothicLantern",
+      "DemoniteCandelabra",
+      "DemoniteCandle",
+      "DemoniteChandelier",
+      "DemoniteLamp",
+      "DemoniteLantern",
+      "CrimtaneCandelabra",
+      "CrimtaneCandle",
+      "CrimtaneChandelier",
+      "CrimtaneLamp",
+      "CrimtaneLantern",
+      "SnowCandelabra",
+      "SnowCandle",
+      "SnowChandelier",
+      "SnowLamp",
+      "SnowLantern",
+      "FlinxFurCandelabra",
+      "FlinxFurCandle",
+      "FlinxFurChandelier",
+      "FlinxFurLamp",
+      "FlinxFurLantern",
+      "PineCandelabra",
+      "PineCandle",
+      "PineChandelier",
+      "PineLamp",
+      "PineLantern",
+      "EasterCandelabra",
+      "EasterCandle",
+      "EasterChandelier",
+      "EasterLamp",
+      "EasterLantern",
+      "JellyfishCandelabra",
+      "JellyfishCandle",
+      "JellyfishChandelier",
+      "JellyfishLamp",
+      "JellyfishLantern",
+      "PineWoodBlock",
+      "PineWoodBlockWall",
+      "HarpyCandelabra",
+      "HarpyCandle",
+      "HarpyChandelier",
+      "HarpyLamp",
+      "HarpyLantern",
+      "CloudCandelabra",
+      "CloudCandle",
+      "CloudChandelier",
+      "CloudLamp",
+      "CloudLantern",
+      "MoonplateCandelabra",
+      "MoonplateCandle",
+      "MoonplateChandelier",
+      "MoonplateLamp",
+      "MoonplateLantern",
+      "LibrarianCandelabra",
+      "LibrarianCandle",
+      "LibrarianChandelier",
+      "LibrarianLamp",
+      "LibrarianLantern",
+      "SpikeCandelabra",
+      "SpikeCandle",
+      "SpikeChandelier",
+      "SpikeLamp",
+      "SpikeLantern",
+      "OfficeCandelabra",
+      "OfficeCandle",
+      "OfficeChandelier",
+      "OfficeLamp",
+      "OfficeLantern",
+      "ForbiddenCandelabra",
+      "ForbiddenCandle",
+      "ForbiddenChandelier",
+      "ForbiddenLamp",
+      "ForbiddenLantern",
+      "WaterCandelabra",
+      "WaterFurnitureCandle",
+      "WaterChandelier",
+      "WaterLamp",
+      "WaterLantern",
+      "BoulderCandelabra",
+      "BoulderCandle",
+      "BoulderChandelier",
+      "BoulderLamp",
+      "BoulderLantern"
+    ]
+  },
+  "add": [
+    {
+      "item": "rw:MirosShears",
+      "tile": 16,
+      "req": [
+        [
+          "rw:SteelBeakBlade",
+          3
+        ],
+        [
+          "IronBar",
+          6
+        ]
+      ]
+    },
+    {
+      "item": "rw:ExplosiveSpear",
+      "tile": -1,
+      "req": [
+        [
+          "rw:FirecrackerPlant",
+          3
+        ],
+        [
+          "rw:Spear",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:ScavengerBomb",
+      "tile": -1,
+      "req": [
+        [
+          "rw:FirecrackerPlant",
+          3
+        ],
+        [
+          "rw:Rock",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:InkSac",
+      "tile": -1,
+      "req": [
+        [
+          "rw:Hazer",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:SpiderFangDagger",
+      "tile": 16,
+      "req": [
+        [
+          "rw:SpiderFang",
+          8
+        ]
+      ]
+    },
+    {
+      "item": "rw:YellowRotHook",
+      "tile": 18,
+      "req": [
+        [
+          "rw:YellowDeadFungus",
+          5
+        ]
+      ]
+    },
+    {
+      "item": "rw:BlueRotHook",
+      "tile": 18,
+      "req": [
+        [
+          "rw:BlueDeadFungus",
+          8
+        ]
+      ]
+    },
+    {
+      "item": "rw:LizardHelmet",
+      "tile": 18,
+      "req": [
+        [
+          "rw:LizardScale",
+          10
+        ],
+        [
+          "Bone",
+          4
+        ]
+      ]
+    },
+    {
+      "item": "rw:LizardMail",
+      "tile": 18,
+      "req": [
+        [
+          "rw:LizardScale",
+          16
+        ],
+        [
+          "Bone",
+          6
+        ]
+      ]
+    },
+    {
+      "item": "rw:LizardGreaves",
+      "tile": 18,
+      "req": [
+        [
+          "rw:LizardScale",
+          12
+        ],
+        [
+          "Bone",
+          5
+        ]
+      ]
+    },
+    {
+      "item": "rw:CentiMail",
+      "tile": 18,
+      "req": [
+        [
+          "rw:CentiCord",
+          2
+        ],
+        [
+          "rw:CentiShell",
+          12
+        ]
+      ]
+    },
+    {
+      "item": "rw:CentiConductHelm",
+      "tile": 18,
+      "req": [
+        [
+          "rw:CentiShell",
+          8
+        ]
+      ]
+    },
+    {
+      "item": "rw:CentiCoronaHelm",
+      "tile": 18,
+      "req": [
+        [
+          "rw:CentiShell",
+          8
+        ]
+      ]
+    },
+    {
+      "item": "rw:CentiStartleHelm",
+      "tile": 18,
+      "req": [
+        [
+          "rw:CentiShell",
+          8
+        ]
+      ]
+    },
+    {
+      "item": "rw:CentiRepelHelm",
+      "tile": 18,
+      "req": [
+        [
+          "rw:CentiShell",
+          8
+        ]
+      ]
+    },
+    {
+      "item": "rw:CentiFrictionLegs",
+      "tile": 18,
+      "req": [
+        [
+          "rw:CentiShell",
+          10
+        ]
+      ]
+    },
+    {
+      "item": "rw:CentiPiezoLegs",
+      "tile": 18,
+      "req": [
+        [
+          "rw:CentiShell",
+          10
+        ]
+      ]
+    },
+    {
+      "item": "rw:CentiRestLegs",
+      "tile": 18,
+      "req": [
+        [
+          "rw:CentiShell",
+          10
+        ]
+      ]
+    },
+    {
+      "item": "rw:CentiMuscleLegs",
+      "tile": 18,
+      "req": [
+        [
+          "rw:CentiShell",
+          10
+        ]
+      ]
+    },
+    {
+      "item": "rw:RedCentiMail",
+      "tile": 18,
+      "req": [
+        [
+          "rw:CentiCord",
+          2
+        ],
+        [
+          "rw:RedCentiShell",
+          9
+        ]
+      ]
+    },
+    {
+      "item": "rw:RedCentiConductHelm",
+      "tile": 18,
+      "req": [
+        [
+          "rw:RedCentiShell",
+          6
+        ]
+      ]
+    },
+    {
+      "item": "rw:RedCentiCoronaHelm",
+      "tile": 18,
+      "req": [
+        [
+          "rw:RedCentiShell",
+          6
+        ]
+      ]
+    },
+    {
+      "item": "rw:RedCentiStartleHelm",
+      "tile": 18,
+      "req": [
+        [
+          "rw:RedCentiShell",
+          6
+        ]
+      ]
+    },
+    {
+      "item": "rw:RedCentiRepelHelm",
+      "tile": 18,
+      "req": [
+        [
+          "rw:RedCentiShell",
+          6
+        ]
+      ]
+    },
+    {
+      "item": "rw:RedCentiFrictionLegs",
+      "tile": 18,
+      "req": [
+        [
+          "rw:RedCentiShell",
+          7
+        ]
+      ]
+    },
+    {
+      "item": "rw:RedCentiPiezoLegs",
+      "tile": 18,
+      "req": [
+        [
+          "rw:RedCentiShell",
+          7
+        ]
+      ]
+    },
+    {
+      "item": "rw:RedCentiRestLegs",
+      "tile": 18,
+      "req": [
+        [
+          "rw:RedCentiShell",
+          7
+        ]
+      ]
+    },
+    {
+      "item": "rw:RedCentiMuscleLegs",
+      "tile": 18,
+      "req": [
+        [
+          "rw:RedCentiShell",
+          7
+        ]
+      ]
+    },
+    {
+      "item": "FallenStar",
+      "stack": 3,
+      "tile": 18,
+      "req": [
+        [
+          "ManaCrystal",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "IronBar",
+      "tile": 17,
+      "req": [
+        [
+          "rw:Spear",
+          3
+        ]
+      ]
+    },
+    {
+      "item": "rw:Concrete",
+      "tile": -1,
+      "req": [
+        [
+          "rw:Masonry",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:MetalBlock",
+      "tile": -1,
+      "req": [
+        [
+          "rw:Scrap",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:Brick",
+      "tile": 17,
+      "req": [
+        [
+          "rw:Masonry",
+          2
+        ]
+      ],
+      "stack": 2
+    },
+    {
+      "item": "rw:ConcreteWall",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          1
+        ]
+      ],
+      "stack": 4
+    },
+    {
+      "item": "rw:BrickWall",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Brick",
+          1
+        ]
+      ],
+      "stack": 4
+    },
+    {
+      "item": "rw:MetalWall",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Scrap",
+          1
+        ]
+      ],
+      "stack": 4
+    },
+    {
+      "item": "rw:StonePlatform",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          1
+        ]
+      ],
+      "stack": 2
+    },
+    {
+      "item": "rw:MetalPlatform",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Scrap",
+          1
+        ]
+      ],
+      "stack": 2
+    },
+    {
+      "item": "rw:MetalRod",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Scrap",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:MetalRailing",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Scrap",
+          1
+        ]
+      ],
+      "stack": 4
+    },
+    {
+      "item": "rw:GelLantern",
+      "tile": -1,
+      "req": [
+        [
+          "rw:Scrap",
+          2
+        ],
+        [
+          "Gel",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "IronBar",
+      "tile": 17,
+      "req": [
+        [
+          "rw:Scrap",
+          8
+        ]
+      ]
+    },
+    {
+      "item": "rw:Spear",
+      "tile": 16,
+      "req": [
+        [
+          "IronBar",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:StoneFrameDoor",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          6
+        ],
+        [
+          "rw:Scrap",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "rw:MetalDoor",
+      "tile": 16,
+      "req": [
+        [
+          "rw:Scrap",
+          6
+        ],
+        [
+          "IronBar",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:StoneChair",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          4
+        ]
+      ]
+    },
+    {
+      "item": "rw:MetalChair",
+      "tile": 16,
+      "req": [
+        [
+          "rw:Scrap",
+          4
+        ],
+        [
+          "IronBar",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:StoneTable",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          8
+        ]
+      ]
+    },
+    {
+      "item": "rw:MetalTable",
+      "tile": 16,
+      "req": [
+        [
+          "rw:Scrap",
+          6
+        ],
+        [
+          "IronBar",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:StoneStorage",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          8
+        ],
+        [
+          "rw:Scrap",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "rw:MetalCabinet",
+      "tile": 16,
+      "req": [
+        [
+          "rw:Scrap",
+          8
+        ],
+        [
+          "IronBar",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "rw:StoneBed",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          12
+        ],
+        [
+          "rw:Scrap",
+          2
+        ],
+        [
+          "Silk",
+          5
+        ]
+      ]
+    },
+    {
+      "item": "rw:MetalSign",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Scrap",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "rw:StoneBench",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          6
+        ]
+      ]
+    },
+    {
+      "item": "rw:MetalDresser",
+      "tile": 16,
+      "req": [
+        [
+          "rw:Scrap",
+          8
+        ],
+        [
+          "IronBar",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "rw:MetalStool",
+      "tile": 16,
+      "req": [
+        [
+          "rw:Scrap",
+          3
+        ],
+        [
+          "IronBar",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:LongStoneTable",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          12
+        ],
+        [
+          "rw:Scrap",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "rw:StoneBar",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          10
+        ],
+        [
+          "rw:Scrap",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "rw:PaddedBench",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          8
+        ],
+        [
+          "rw:Scrap",
+          2
+        ],
+        [
+          "Silk",
+          4
+        ]
+      ]
+    },
+    {
+      "item": "rw:StonePicnic",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          10
+        ]
+      ]
+    },
+    {
+      "item": "rw:ClothPicnic",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          10
+        ],
+        [
+          "Silk",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "rw:Masonry",
+      "tile": -1,
+      "req": [
+        [
+          "rw:Concrete",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:Scrap",
+      "tile": -1,
+      "req": [
+        [
+          "rw:MetalBlock",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:Masonry",
+      "tile": 18,
+      "req": [
+        [
+          "rw:ConcreteWall",
+          4
+        ]
+      ]
+    },
+    {
+      "item": "rw:Brick",
+      "tile": 18,
+      "req": [
+        [
+          "rw:BrickWall",
+          4
+        ]
+      ]
+    },
+    {
+      "item": "rw:Scrap",
+      "tile": 18,
+      "req": [
+        [
+          "rw:MetalWall",
+          4
+        ]
+      ]
+    },
+    {
+      "item": "rw:Masonry",
+      "tile": 18,
+      "req": [
+        [
+          "rw:StonePlatform",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "rw:Scrap",
+      "tile": 18,
+      "req": [
+        [
+          "rw:MetalPlatform",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "rw:Scrap",
+      "tile": 18,
+      "req": [
+        [
+          "rw:MetalRod",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:Scrap",
+      "tile": 18,
+      "req": [
+        [
+          "rw:MetalRailing",
+          4
+        ]
+      ]
+    },
+    {
+      "item": "rw:Whistle",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Scrap",
+          5
+        ]
+      ]
+    },
+    {
+      "item": "rw:Masonry",
+      "tile": -1,
+      "req": [
+        [
+          "rw:Rock",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "rw:MushroomBrew",
+      "tile": 96,
+      "stack": 1,
+      "req": [
+        [
+          "BottledWater",
+          1
+        ],
+        [
+          "rw:Mushroom",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "rw:WormGrassWard",
+      "tile": 96,
+      "stack": 1,
+      "req": [
+        [
+          "BottledWater",
+          1
+        ],
+        [
+          "rw:GooieDuck",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "ManaPotion",
+      "tile": 96,
+      "req": [
+        [
+          "BottledWater",
+          1
+        ],
+        [
+          "rw:SlimeMold",
+          1
+        ]
+      ]
+    }
+  ],
+  "edit": [
+    {
+      "item": "WorkBench",
+      "tile": -1,
+      "req": [
+        [
+          "rw:Masonry",
+          10
+        ]
+      ]
+    },
+    {
+      "item": "Furnace",
+      "tile": 18,
+      "req": [
+        [
+          "rw:Masonry",
+          20
+        ],
+        [
+          "rw:Scrap",
+          4
+        ],
+        [
+          "Gel",
+          3
+        ]
+      ]
+    },
+    {
+      "item": "IronAnvil",
+      "tile": 18,
+      "req": [
+        [
+          "IronBar",
+          5
+        ]
+      ]
+    },
+    {
+      "item": "Loom",
+      "tile": 16,
+      "req": [
+        [
+          "IronBar",
+          6
+        ],
+        [
+          "rw:Scrap",
+          4
+        ]
+      ]
+    },
+    {
+      "item": "CookingPot",
+      "tile": 16,
+      "req": [
+        [
+          "IronBar",
+          10
+        ],
+        [
+          "rw:Scrap",
+          2
+        ],
+        [
+          "Gel",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "CobWhip",
+      "tile": 86,
+      "req": [
+        [
+          "Cobweb",
+          30
+        ],
+        [
+          "rw:Scrap",
+          2
+        ]
+      ]
+    },
+    {
+      "item": "FlamingMace",
+      "tile": -1,
+      "req": [
+        [
+          "Mace",
+          1
+        ],
+        [
+          "Gel",
+          5
+        ]
+      ]
+    },
+    {
+      "item": "HeartLantern",
+      "tile": 18,
+      "req": [
+        [
+          "LifeCrystal",
+          1
+        ],
+        [
+          "Chain",
+          4
+        ],
+        [
+          "rw:GelLantern",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "CopperPickaxe",
+      "tile": 16,
+      "req": [
+        [
+          "CopperBar",
+          8
+        ],
+        [
+          "rw:Scrap",
+          4
+        ]
+      ]
+    },
+    {
+      "item": "CopperHammer",
+      "tile": 16,
+      "req": [
+        [
+          "CopperBar",
+          8
+        ],
+        [
+          "rw:Scrap",
+          3
+        ]
+      ]
+    },
+    {
+      "item": "IronPickaxe",
+      "tile": 16,
+      "req": [
+        [
+          "IronBar",
+          10
+        ],
+        [
+          "rw:Scrap",
+          3
+        ]
+      ]
+    },
+    {
+      "item": "IronHammer",
+      "tile": 16,
+      "req": [
+        [
+          "IronBar",
+          8
+        ],
+        [
+          "rw:Scrap",
+          3
+        ]
+      ]
+    },
+    {
+      "item": "SilverPickaxe",
+      "tile": 16,
+      "req": [
+        [
+          "SilverBar",
+          10
+        ],
+        [
+          "rw:Scrap",
+          4
+        ]
+      ]
+    },
+    {
+      "item": "SilverHammer",
+      "tile": 16,
+      "req": [
+        [
+          "SilverBar",
+          8
+        ],
+        [
+          "rw:Scrap",
+          3
+        ]
+      ]
+    },
+    {
+      "item": "GoldPickaxe",
+      "tile": 16,
+      "req": [
+        [
+          "GoldBar",
+          10
+        ],
+        [
+          "rw:Scrap",
+          4
+        ]
+      ]
+    },
+    {
+      "item": "GoldHammer",
+      "tile": 16,
+      "req": [
+        [
+          "GoldBar",
+          8
+        ],
+        [
+          "rw:Scrap",
+          3
+        ]
+      ]
+    },
+    {
+      "item": "HealingPotion",
+      "tile": 96,
+      "req": [
+        [
+          "BottledWater",
+          1
+        ],
+        [
+          "rw:DangleFruit",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "FeatherfallPotion",
+      "tile": 96,
+      "stack": 1,
+      "req": [
+        [
+          "BottledWater",
+          1
+        ],
+        [
+          "rw:DandelionPeach",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "GillsPotion",
+      "tile": 96,
+      "stack": 1,
+      "req": [
+        [
+          "BottledWater",
+          1
+        ],
+        [
+          "rw:BubbleGrass",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "ShinePotion",
+      "tile": 96,
+      "stack": 1,
+      "req": [
+        [
+          "BottledWater",
+          1
+        ],
+        [
+          "rw:GlowWeed",
+          1
+        ]
+      ]
+    },
+    {
+      "item": "RecallPotion",
+      "tile": 96,
+      "stack": 1,
+      "req": [
+        [
+          "BottledWater",
+          1
+        ],
+        [
+          "rw:KarmaFlower",
+          1
+        ]
+      ]
+    }
+  ]
+}

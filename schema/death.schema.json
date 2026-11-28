@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "死亡 dialogue/death.json",
+  "type": "object",
+  "properties": {
+    "respawnSeconds": { "type": "number", "description": "死亡后的重生倒计时。死亡文案在文本表 death.source.<伤害来源首词>.1、.2…（随机取一条，{name} 为名字）；death.name.<生物或物件类型> 为来源里没有怪名的类型的显示名。" }
+  }
+}

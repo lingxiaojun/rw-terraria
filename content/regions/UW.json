@@ -1,0 +1,4 @@
+{
+  "pylons": [{"room": "UW_D07", "tile": [70, 53]}, {"room": "UW_C07", "tile": [141, 3]}, {"room": "UW_D04"}, {"room": "UW_J02", "tile": [57, 49]}],
+  "lifeCrystals": 6
+}

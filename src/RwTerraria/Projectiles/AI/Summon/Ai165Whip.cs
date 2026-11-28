@@ -6,12 +6,9 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>鞭子：挥出、结算沿鞭身的命中。</summary>
     [AiStyle(165)]
     internal sealed class Ai165Whip : ProjAi
     {
-        internal override bool AutoDirection => false;
-
         internal static void Settings(Proj p, out float timeToFlyOut, out int segments, out float range)
         {
             timeToFlyOut = p.Host.Owner.ItemAnimationMax * p.MaxUpdates;
@@ -19,15 +16,10 @@ namespace RwTerraria.Projectiles
             range = 1f;
             switch (p.Type)
             {
-                case 1104: segments = 36; range = 0.75f; break;
+                case Items.RwItems.KelpWhip: segments = 36; break;
                 case 1028: segments = 12; range = 0.75f; break;
-                case 841: range = 0.75f; break;
-                case 1029: range = 0.95f; break;
                 case 1031: range = 1.1f; break;
                 case 952: range = 0.95f; break;
-                case 913: range = 1.4f; break;
-                case 847: range = 1.75f; break;
-                case 848: segments = 40; range = 1.6f; break;
             }
         }
 
@@ -45,8 +37,7 @@ namespace RwTerraria.Projectiles
             {
                 List<Vector2> pts = Points(p, false);
                 Vector2 tip = pts[pts.Count - 1];
-                if (p.Type == 1029) ProjSound.Play(p, Audio.TerraSoundID.NPCDeathN(1), tip, 0f, 0.6f);
-                else ProjSound.Item(p, 153, tip);
+                ProjSound.Item(p, 153, tip);
             }
             WhipDust.Emit(p, fly);
         }
@@ -117,20 +108,8 @@ namespace RwTerraria.Projectiles
 
         internal override void OnHit(Proj p, Creature c)
         {
-            p.Host.MinionTarget = c;
-            if (p.Type == 1104) SlimeWhipTip(p, c);
+            if (Targeting.Hittable(c)) p.Host.MinionTarget = c;
             OnHitEffects(p, c);
-            AutoTest.Runner.Trace($"whip {p.Type} hit {c.Template.type}, next hit damage {p.Damage}");
-        }
-
-        private static void SlimeWhipTip(Proj p, Creature c)
-        {
-            Settings(p, out float fly, out _, out _);
-            int tip = (int)(fly / 3f) * 2;
-            if (p.Ai[0] < tip - 1 || p.Ai[0] > tip + 1) return;
-            List<Vector2> pts = Points(p, true);
-            Vector2 end = pts[pts.Count - 1];
-            if (p.Host.Overlaps(c, new Rect(end.x - 25f, end.y - 25f, 50f, 50f))) CreatureHealth.For(c).AddBuff(24, 60 * Random.Range(3, 6), p.Host.Player);
         }
 
         private static void OnHitEffects(Proj p, Creature c)
@@ -142,7 +121,7 @@ namespace RwTerraria.Projectiles
             int tagType = WhipTags.TagTypeOf(p);
             switch (p.Type)
             {
-                case 913: case 1031:
+                case 1031:
                     if (p.LocalAi[0] == 0f)
                     {
                         p.LocalAi[0] = 1f;
@@ -152,7 +131,7 @@ namespace RwTerraria.Projectiles
                 case 1028:
                     if (!st.Flag("cobWhipBuff"))
                     {
-                        p.Host.Spawn(1036, Minions.Center(p.Host, c), Vector2.zero, 2, 0f, 0, p.Item);
+                        p.Host.Spawn(1036, Minions.Center(p.Host, c), Vector2.zero, 2, 0f, p.Item);
                         st.SetFlag("cobWhipBuff", true);
                     }
                     buffs.Add(365, 180);

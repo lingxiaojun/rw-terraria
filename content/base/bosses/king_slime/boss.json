@@ -1,9 +1,0 @@
-{
-  "id": "king_slime",
-  "stage": 1,
-  "monster": "king_slime",
-  "kind": "minor",
-  "mode": "roam",
-  "summonItem": "SlimeCrown",
-  "follow": 3
-}

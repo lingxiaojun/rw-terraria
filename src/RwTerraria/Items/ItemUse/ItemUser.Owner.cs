@@ -8,7 +8,6 @@ namespace RwTerraria.Items
     internal sealed partial class ItemUser
     {
         internal Player Player => _p;
-        // 身体框的唯一真源在 PlayerBody，这些是只读转发
         private PlayerBody PB => PlayerBody.For(_p);
         internal Vector2 Center => PB.Center;
         internal Vector2 TopLeft => PB.TopLeft;
@@ -21,9 +20,11 @@ namespace RwTerraria.Items
         internal bool ControlUseItem => _control;
         internal bool Channel => _channel;
         internal int ItemAnimation => _itemAnimation;
+        internal int ItemTime => _itemTime;
         internal bool Attacking => _itemAnimation > 0 && (_def?.Damage ?? 0) > 0;
         internal int ItemAnimationMax => _itemAnimationMax;
         internal PlayerStats Stats => PlayerStats.Of(_p);
+        internal Vector2 ItemLocation => _pos + _itemLocation;
 
         internal float ItemRotation
         {
@@ -43,13 +44,6 @@ namespace RwTerraria.Items
         }
 
         internal void MatchItemTimeToItemAnimation() => _itemTime = _itemAnimation;
-
-        internal void FaceTowards(Vector2 target)
-        {
-            Vector2 d = target - Center;
-            if (d.sqrMagnitude < 1e-4f) return;
-            _itemRotation = Mathf.Atan2(d.y * _dir, d.x * _dir);
-        }
 
         internal Vector2 ArmPosition
         {
@@ -78,7 +72,7 @@ namespace RwTerraria.Items
             switch (_def.UseStyle)
             {
                 case 1: case 13: return frac < 0.333f ? 3 : frac < 0.666f ? 2 : 1;
-                case 2: case 3: return 3;
+                case 2: return 3;
                 case 4: return 2;
                 case 5:
                 {

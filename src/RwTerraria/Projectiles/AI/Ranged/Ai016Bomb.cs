@@ -6,15 +6,16 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>炸弹、手榴弹：引信、弹跳与爆炸结算。</summary>
     [AiStyle(16)]
     internal sealed class Ai016Bomb : ProjAi
     {
+        internal override bool Independent => true;
+
         private static bool In(int t, params int[] set) => System.Array.IndexOf(set, t) >= 0;
 
-        private static readonly HashSet<int> Sticky = new HashSet<int> { 37, 397, 470, 519, 1087 };
-        private static readonly HashSet<int> WithFuse = new HashSet<int> { 28, 37, 519, 1086, 1087, 470, 29 };
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Proj, Audio.ActiveSound[]> Fuses = new System.Runtime.CompilerServices.ConditionalWeakTable<Proj, Audio.ActiveSound[]>();
+        private static readonly HashSet<int> Sticky = new HashSet<int> { 37, 397, 470, 519 };
+        private static readonly HashSet<int> WithFuse = new HashSet<int> { 28, 37, 519, 470, 29 };
+        private static readonly GameTable<Proj, Audio.ActiveSound[]> Fuses = new GameTable<Proj, Audio.ActiveSound[]>();
 
         private static bool KeepsDamage(int t) => t == 30 || t == 397;
 
@@ -26,7 +27,6 @@ namespace RwTerraria.Projectiles
             int t = p.Type;
             if (In(t, 28, 37, 519)) { p.Resize(128, 128); p.Damage = 100; p.KnockBack = 8f; }
             else if (In(t, 29, 470)) { p.Resize(250, 250); p.Damage = 250; p.KnockBack = 10f; }
-            else if (In(t, 1086, 1087)) { p.Resize(280, 280); p.Damage = 200; p.KnockBack = 9f; }
             else if (In(t, 30, 397)) { p.Resize(128, 128); p.KnockBack = 8f; }
         }
 
@@ -34,14 +34,7 @@ namespace RwTerraria.Projectiles
         {
             int t = p.Type;
             if (In(t, 28, 519, 30, 37, 397)) p.TimeLeft = 180;
-            else if (In(t, 1086, 1087, 29, 470)) p.TimeLeft = 300;
-        }
-
-        internal override void CollisionSize(Proj p, out int w, out int h)
-        {
-            w = p.Width;
-            h = p.Height;
-            if (p.Type == 28) { w -= 8; h -= 8; }
+            else if (In(t, 29, 470)) p.TimeLeft = 300;
         }
 
         internal override void AI(Proj p)
@@ -86,15 +79,15 @@ namespace RwTerraria.Projectiles
         private static bool StuckToTile(Proj p)
         {
             var tiles = new TerraTiles(FineGrid.For(p.Room));
-            int x0 = (int)(p.Position.x / 16f) - 1, x1 = (int)((p.Position.x + p.Width) / 16f) + 2;
-            int y0 = (int)(p.Position.y / 16f) - 1, y1 = (int)((p.Position.y + p.Height) / 16f) + 2;
+            int x0 = (int)(p.Position.x / TerraTiles.Tile) - 1, x1 = (int)((p.Position.x + p.Width) / TerraTiles.Tile) + 2;
+            int y0 = (int)(p.Position.y / TerraTiles.Tile) - 1, y1 = (int)((p.Position.y + p.Height) / TerraTiles.Tile) + 2;
             bool stuck = false;
             for (int i = x0; i < x1; i++)
                 for (int j = y0; j < y1; j++)
                 {
                     if (!tiles.Solid(i, j)) continue;
-                    float tx = i * 16f, ty = j * 16f;
-                    if (p.Position.x + p.Width - 4f > tx && p.Position.x + 4f < tx + 16f && p.Position.y + p.Height - 4f > ty && p.Position.y + 4f < ty + 16f) stuck = true;
+                    float tx = i * TerraTiles.Tile, ty = j * TerraTiles.Tile;
+                    if (p.Position.x + p.Width - 4f > tx && p.Position.x + 4f < tx + TerraTiles.Tile && p.Position.y + p.Height - 4f > ty && p.Position.y + 4f < ty + TerraTiles.Tile) stuck = true;
                 }
             return stuck;
         }
@@ -153,24 +146,36 @@ namespace RwTerraria.Projectiles
             return false;
         }
 
+        internal override void ModifyHit(Proj p, Creature c, ref int damage, ref float knockBack, ref int hitDirection) =>
+            damage = Mathf.RoundToInt(damage * Combat.MonsterDefs.TypeMult(c, Creature.DamageType.Explosion));
+
         internal override void OnKill(Proj p)
         {
             if (Fuses.TryGetValue(p, out Audio.ActiveSound[] fuse)) fuse[0]?.Stop();
             PrepareBombToBlow(p);
-            if (p.Friendly) Explosions.HurtOwner(p);
+            if (p.Friendly && !p.NpcProj) Explosions.HurtOwner(p);
             Blast(p);
-            AutoTest.Runner.Trace($"proj {p.Type} exploded at ({p.Center.x:0},{p.Center.y:0})");
+            int radius = TileRadius(p.Type);
+            Player by = p.Host.Player;
+            if (radius > 0 && p.HostileOwner == null && by != null && PlayerSys.TerraPlayers.IsLocal(by)) ItemUser.For(by).ExplodeTiles(p.Room, p.Center, radius);
+        }
+
+        // 炸方块的半径（格），不在表里的不炸方块
+        private static int TileRadius(int t)
+        {
+            if (In(t, 28, 37, 519)) return 4;
+            if (In(t, 29, 470)) return 7;
+            return 0;
         }
 
         private static void Blast(Proj p)
         {
             int t = p.Type;
-            if (In(t, 29, 470, 1086, 1087))
+            if (In(t, 29, 470))
             {
                 if (t == 29) p.Resize(200, 200);
-                if (t == 1086 || t == 1087) p.Resize(240, 240);
                 Explosions.Burst(p, 50, 2f, 1.4f, 80, 6, 3f, 5f, 2f, 3f);
-                p.Resize(t == 1086 || t == 1087 ? 22 : 10, t == 1086 || t == 1087 ? 22 : 10);
+                p.Resize(10, 10);
             }
             else
             {

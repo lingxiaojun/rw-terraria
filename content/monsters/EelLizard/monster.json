@@ -1,0 +1,13 @@
+{
+  "body": {"from": "EelLizard"},
+  "bestiary": {"region": "DS"},
+  "damageRatio": { "hit": 0.78 },
+  "knockbackResist": 0.8,
+  "drops": {
+    "items": [
+      { "item": "rw:LizardScale" },
+      { "item": "rw:LizardGills", "chance": "1/8" },
+      { "item": "Bone", "chance": "1/2" }
+    ]
+  }
+}

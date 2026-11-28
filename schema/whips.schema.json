@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "鞭子 base/items/whips.json",
+  "title": "鞭子 items/whips.json",
   "description": "鞭子物品 → 标记效果（召唤物打被标记的怪时生效）。",
   "type": "object",
   "patternProperties": { "^_": {} },
@@ -8,12 +8,8 @@
     "type": "object",
     "properties": {
       "tagDamage": { "type": "integer", "description": "标记伤害加成。" },
-      "crit": { "type": "integer", "description": "标记暴击率加成。" },
-      "duration": { "type": "integer", "description": "标记时长（帧），缺省 240。" },
       "buff": { "type": "integer", "description": "给玩家的增益号。" },
-      "buffTime": { "type": "integer" },
-      "buffManual": { "type": "boolean", "description": "增益由鞭子命中时自己加（泰拉里不走通用路径的那些）。" },
-      "effect": { "enum": ["firecracker", "starcrash"], "description": "特殊效果。" }
+      "effect": { "enum": ["starcrash"], "description": "特殊效果。" }
     }
   }
 }

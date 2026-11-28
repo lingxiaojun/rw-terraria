@@ -5,41 +5,13 @@ using RwTerraria.Core;
 namespace RwTerraria.Progression
 {
     internal enum Difficulty { Classic, Expert, Master }
-    internal enum HardmodeRoute { Cobalt, Palladium }
 
-    internal struct WorldChoice
-    {
-        internal Difficulty Difficulty;
-        internal HardmodeRoute HardmodeRoute;
-
-        internal static readonly WorldChoice Default = new WorldChoice();
-
-        public override string ToString() => $"{Difficulty},{HardmodeRoute}".ToLowerInvariant();
-
-        /// <summary>"难度,路线"；多于两项时取首尾两项。</summary>
-        internal static WorldChoice Parse(string s)
-        {
-            WorldChoice c = Default;
-            string[] p = (s ?? "").Split(',');
-            if (p.Length > 0) TryEnum(p[0], ref c.Difficulty);
-            if (p.Length > 1) TryEnum(p[p.Length - 1], ref c.HardmodeRoute);
-            return c;
-        }
-
-        internal static bool TryEnum<T>(string s, ref T v) where T : struct
-        {
-            try { v = (T)Enum.Parse(typeof(T), s.Trim(), true); return true; }
-            catch (Exception) { return false; }
-        }
-    }
-
-    // 开局设置：新游戏创建存档时写入 Pending。世界的邪恶永远是腐化（雨世界的蓝菌即腐化），不设选项。
-    // 没有该值的存档与故事模式以外按默认（经典、钴）。
+    // 世界难度：新游戏创建存档时写入 Pending，没有该值的存档与故事模式以外按经典。
     internal static class WorldOptions
     {
         private const string Key = "options";
 
-        internal static WorldChoice Pending = WorldChoice.Default;
+        internal static Difficulty Pending;
 
         internal static void Enable()
         {
@@ -47,50 +19,41 @@ namespace RwTerraria.Progression
             On.DeathPersistentSaveData.ctor += (orig, self, slugcat) =>
             {
                 orig(self, slugcat);
-                SaveFlags.SetValue(self, Key, Pending.ToString());
+                SaveFlags.SetValue(self, Key, Pending.ToString().ToLowerInvariant());
             };
         }
 
-        internal static WorldChoice Of(RainWorldGame game)
+        /// <summary>旧存档为“难度,困难模式路线”，只取逗号前；认不出为经典。</summary>
+        internal static Difficulty Parse(string s)
+        {
+            if (s == null) return Difficulty.Classic;
+            if (ReferenceEquals(s, _parsedFrom)) return _parsed;
+            string first = s.Split(',')[0].Trim();
+            _parsed = Enum.TryParse(first, true, out Difficulty d) && Enum.IsDefined(typeof(Difficulty), d) ? d : Difficulty.Classic;
+            _parsedFrom = s;
+            return _parsed;
+        }
+
+        private static string _parsedFrom;
+        private static Difficulty _parsed;
+
+        internal static Difficulty Of(RainWorldGame game)
         {
             DeathPersistentSaveData d = Stages.Data(game ?? Stages.CurrentGame);
-            string v = d == null ? null : SaveFlags.Value(d, Key);
-            return v == null ? WorldChoice.Default : WorldChoice.Parse(v);
+            return Parse(d == null ? null : SaveFlags.Value(d, Key));
         }
 
-        internal static Difficulty Difficulty => Of(null).Difficulty;
+        internal static Difficulty Difficulty => Of(null);
 
-        internal static int HostileDamageScale
-        {
-            get { Difficulty d = Difficulty; return d == Difficulty.Master ? 3 : d == Difficulty.Expert ? 2 : 1; }
-        }
-
-        internal static int OreTile(string family, RainWorldGame game = null)
-        {
-            int[] t = OreTilesAnyWorld(family);
-            if (t.Length == 0) return -1;
-            return t.Length == 1 || Of(game).HardmodeRoute == HardmodeRoute.Cobalt ? t[0] : t[1];
-        }
-
-        internal static int[] OreTilesAnyWorld(string family)
-        {
-            if (int.TryParse(family, out int id)) return new[] { id };
-            switch (family)
-            {
-                case "hm1": return new[] { 107, 221 };
-                case "hm2": return new[] { 108, 222 };
-                case "hm3": return new[] { 111, 223 };
-                default: return new int[0];
-            }
-        }
+        internal static int HostileDamageScale => Difficulty == Difficulty.Master ? 3 : Difficulty == Difficulty.Expert ? 2 : 1;
 
         private static Dictionary<string, object> _cfg;
+        private static readonly string[] Names = { "classic", "expert", "master" };
 
         internal static float Scale(string key, float def, RainWorldGame game = null)
         {
             if (_cfg == null) _cfg = ContentDb.Obj(ContentDb.Game, "difficulty") ?? new Dictionary<string, object>();
-            string diff = Of(game).Difficulty.ToString().ToLowerInvariant();
-            return ContentDb.Float(ContentDb.Obj(_cfg, diff), key, def);
+            return ContentDb.Float(ContentDb.Obj(_cfg, Names[(int)Of(game)]), key, def);
         }
     }
 }

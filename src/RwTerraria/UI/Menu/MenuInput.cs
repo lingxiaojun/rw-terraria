@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 自绘菜单共用的点击与文字输入；测试可模拟一次点击或直接输入一段文字。
     internal static class MenuInput
     {
         internal static bool SimulatedMouseDown;

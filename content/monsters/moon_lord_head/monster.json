@@ -1,0 +1,12 @@
+{
+  "ascendImmune": true,
+  "standalone": false,
+  "body": { "from": "terra", "npc": 396, "aiStyle": 79, "width": 38, "height": 56, "frames": 1, "noGravity": true, "noTileCollide": true },
+  "life": 1000,
+  "defense": 12,
+  "knockbackResist": 0,
+  "damage": { "default": 0 },
+  "buffImmune": [31],
+  "blood": 5,
+  "drops": { "value": 0 }
+}

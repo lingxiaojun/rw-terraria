@@ -12,6 +12,8 @@
     <ModDir>$(RainWorldDir)\RainWorld_Data\StreamingAssets\mods\rwterraria</ModDir>
     <!-- 联机模式编译期引用创意工坊里的 Rain Meadow；运行时没装也能玩单人 -->
     <MeadowDll Condition="'$(MeadowDll)' == ''">$(RainWorldDir)\..\..\workshop\content\312520\3388224007\plugins\Rain Meadow.dll</MeadowDll>
+    <!-- 必需前置 SBCameraScroll：编译期引用创意工坊里的版本 -->
+    <SbcsDll Condition="'$(SbcsDll)' == ''">$(RainWorldDir)\..\..\workshop\content\312520\2928752589\plugins\SBCameraScroll.dll</SbcsDll>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,13 +25,16 @@
     <Reference Include="PUBLIC-Assembly-CSharp"><HintPath>$(RainWorldDir)\BepInEx\utils\PUBLIC-Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="HOOKS-Assembly-CSharp"><HintPath>$(RainWorldDir)\BepInEx\plugins\HOOKS-Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Rain Meadow"><HintPath>$(MeadowDll)</HintPath><Private>false</Private></Reference>
+    <Reference Include="SBCameraScroll"><HintPath>$(SbcsDll)</HintPath><Private>false</Private></Reference>
     <Reference Include="BepInEx"><HintPath>$(RainWorldDir)\BepInEx\core\BepInEx.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="MonoMod.RuntimeDetour"><HintPath>$(RainWorldDir)\BepInEx\core\MonoMod.RuntimeDetour.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Mono.Cecil"><HintPath>$(RainWorldDir)\BepInEx\core\Mono.Cecil.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="MonoMod.Utils"><HintPath>$(RainWorldDir)\BepInEx\core\MonoMod.Utils.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine"><HintPath>$(ManagedDir)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Mathematics"><HintPath>$(ManagedDir)\Unity.Mathematics.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.CoreModule"><HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AudioModule"><HintPath>$(ManagedDir)\UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AssetBundleModule" Aliases="AssetBundles"><HintPath>$(ManagedDir)\UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(ManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(ManagedDir)\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.ScreenCaptureModule"><HintPath>$(ManagedDir)\UnityEngine.ScreenCaptureModule.dll</HintPath><Private>false</Private></Reference>
@@ -47,10 +52,12 @@
     <Message Importance="high" Text="$(RainWorldDir)" />
   </Target>
 
+  <!-- 导航源码键：决定图内容和格式的代码（Tribes 下 CatNav*.cs、NavStore.cs 和 CatRoute 里 Mouth 那一行）去掉注释和空白后的 md5 前 12 位；混进导航图哈希，sim 的 gcache 也按它分目录。只在运行时用的导航代码不要放进 CatNav*.cs -->
+
   <!-- VERSION_SINGLE_SOURCE -->
   <Target Name="GenVersion" BeforeTargets="CoreCompile">
     <PropertyGroup>
-      <_ModInfoText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)modinfo.json'))</_ModInfoText>
+      <_ModInfoText>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\mod\modinfo.json'))</_ModInfoText>
       <_ModVersion>$([System.Text.RegularExpressions.Regex]::Match($(_ModInfoText), '"version"\s*:\s*"([^"]+)"').Groups.get_Item(1).Value)</_ModVersion>
       <_VersionFile>$(IntermediateOutputPath)BuildInfo.g.cs</_VersionFile>
     </PropertyGroup>
@@ -60,17 +67,27 @@
     </ItemGroup>
   </Target>
 
+  <!-- 导航键：编译好以后按建图、存读图实际用到的代码和配置算（tools/NavKey），写在程序集旁边，运行时 NavStore 读；只有它们变了旧图才过期 -->
+  <Target Name="NavKeyFile" AfterTargets="CopyFilesToOutputDirectory">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)..\..\tools\NavKey\NavKey.csproj" Targets="Restore;Build" Properties="Configuration=Release;OutDir=$(MSBuildThisFileDirectory)..\..\tools\NavKey\bin\" />
+    <Exec Command="dotnet &quot;$(MSBuildThisFileDirectory)..\..\tools\NavKey\bin\NavKey.dll&quot; &quot;$(TargetPath)&quot; &quot;$(MSBuildThisFileDirectory)..\..\content\game.json&quot; &quot;$(TargetDir)RwTerraria.navkey&quot;" />
+  </Target>
+
   <Target Name="Deploy" AfterTargets="Build" Condition="'$(Deploy)' == 'true'">
-    <Copy SourceFiles="$(MSBuildThisFileDirectory)modinfo.json;$(MSBuildThisFileDirectory)rainmeadow.json" DestinationFolder="$(ModDir)" />
-    <!-- 创意工坊封面 -->
-    <Copy SourceFiles="$(MSBuildThisFileDirectory)thumbnail.png" DestinationFolder="$(ModDir)" Condition="Exists('$(MSBuildThisFileDirectory)thumbnail.png')" />
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModDir)\plugins" />
-    <!-- 数据与美术：content/ 整个目录替换部署 -->
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)RwTerraria.navkey" DestinationFolder="$(ModDir)\plugins" />
+    <!-- mod/ 按部署后的样子摆（modinfo、封面、雨世界读的房间与世界改动、tools/tml.ps1 生成的 tml/），content/ 是游戏数据与美术；两者整目录替换部署 -->
     <ItemGroup>
+      <ModFiles Include="$(MSBuildThisFileDirectory)..\..\mod\**\*" />
       <ContentFiles Include="$(MSBuildThisFileDirectory)..\..\content\**\*" />
     </ItemGroup>
-    <RemoveDir Directories="$(ModDir)\content" />
+    <RemoveDir Directories="$(ModDir)\content;$(ModDir)\world;$(ModDir)\modify;$(ModDir)\tml" />
+    <Copy SourceFiles="@(ModFiles)" DestinationFiles="@(ModFiles->'$(ModDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(ContentFiles)" DestinationFiles="@(ContentFiles->'$(ModDir)\content\%(RecursiveDir)%(Filename)%(Extension)')" />
+    <!-- 部族猫导航图：mod/navcache 的区域包（tools/Clan/nav.sh build 预算，不入库）随 mod/ 拷进 navcache/；再删掉文件头格式号不是当前 NavStore.Format 的单文件图和包 -->
+    <PropertyGroup>
+      <_NavFormat>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)Tribes\NavStore.cs')), 'const int Format = (\d+)').Groups.get_Item(1).Value)</_NavFormat>
+    </PropertyGroup>
+    <Exec Condition="Exists('$(ModDir)\navcache')" Command="powershell -NoProfile -Command &quot;Get-ChildItem -Path '$(ModDir)\navcache\*' -Include *.nav,*.navpack | Where-Object { [BitConverter]::ToInt32([byte[]](Get-Content -LiteralPath $_.FullName -Encoding Byte -TotalCount 4), 0) -ne $(_NavFormat) } | Remove-Item&quot;" />
     <!-- 原版数据导出器：mod 首次运行时用它从本机 Terraria.exe 导出物品与配方 -->
     <MSBuild Projects="$(MSBuildThisFileDirectory)..\..\tools\TerraDump\TerraDump.csproj" Targets="Restore;Build" Properties="Configuration=Release" />
     <Copy SourceFiles="$(MSBuildThisFileDirectory)..\..\tools\TerraDump\bin\Release\TerraDump.exe;$(MSBuildThisFileDirectory)..\..\tools\TerraDump\bin\Release\TerraDump.exe.config" DestinationFolder="$(ModDir)\tools" />

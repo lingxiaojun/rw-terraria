@@ -7,6 +7,7 @@ namespace RwTerraria.Items
         {
             On.Player.Update += (orig, self, eu) =>
             {
+                if (PlayerSys.TerraBody.Of(self) != null) ItemUser.RightClickDropsMouseItem(self);
                 orig(self, eu);
                 if (PlayerSys.TerraBody.Of(self) != null) ItemUser.For(self).Tick();
             };

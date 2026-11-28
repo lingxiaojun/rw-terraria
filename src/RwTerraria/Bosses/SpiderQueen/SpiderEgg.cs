@@ -7,8 +7,7 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.SpiderQueen
 {
-    // 蛛女王的卵囊（怪 spider_egg，泰拉身体，aiStyle 900）：贴在天花板、墙或地面上不动，计时满即孵化出 localAI[0] 只小蜘蛛和 1 只大蜘蛛后消失（Limit 按孵化时的余量截断），被打死则不孵化。
-    // ai[0] 大蜘蛛是吐刺蜘蛛（1）还是狼蛛（0）、ai[1] 孵化所需泰拉帧、ai[2] 贴附方向（Mount）、ai[3] 已过帧数。外观由 EggView 画，主贴图透明。
+    // 蛛女王的卵囊：贴在表面计时孵蜘蛛；ai[0] 吐刺蜘蛛与否、ai[1] 孵化帧数、ai[2] 贴附方向、ai[3] 已过帧数。
     [NpcAiStyle(900)]
     internal sealed class SpiderEgg : NpcAi
     {
@@ -18,7 +17,6 @@ namespace RwTerraria.Bosses.SpiderQueen
 
         internal static event Action<TerraCreature, List<AbstractCreature>> Hatched;
 
-        /// <summary>孵化前截断要孵的小蜘蛛与大蜘蛛数；null 不截断。</summary>
         internal static Limiter Limit;
         internal delegate void Limiter(TerraCreature egg, ref int small, ref int big);
 
@@ -58,6 +56,7 @@ namespace RwTerraria.Bosses.SpiderQueen
             {
                 AbstractCreature ac = Monsters.Create(i < swarm ? "Spider" : big, room.world, room.GetWorldCoordinate(c), room.game.GetNewID());
                 if (ac == null) continue;
+                ac.saveCreature = false;
                 room.abstractRoom.AddEntity(ac);
                 ac.RealizeInRoom();
                 if (ac.realizedCreature == null) continue;

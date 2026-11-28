@@ -7,26 +7,25 @@ using RwTerraria.Progression;
 
 namespace RwTerraria.Developer
 {
-    // 开发模式的怪物目录：由怪物定义自动生成，一只怪一条；以它为本体的 Boss 走 Boss 流程。
+    // 开发模式的怪物目录，由怪物定义自动生成。
     internal static class MonsterCatalog
     {
         internal sealed class Entry
         {
             internal string Id, Name;
-            internal int No, Stage;
+            internal int No;
             internal string Boss;
             internal bool FixedSpot => MonsterDefs.Get(Id, Stages.CurrentGame?.world?.region?.name)?.Body?.Template is CreatureTemplate.Type type
                 && FixedTypes.Contains(type.value);
 
             internal string Label => No > 0 ? $"#{No} {Name}" : Name;
-            internal bool Arena => Boss != null && BossDirector.Def(Boss)?.Roam != true;
 
             internal string Unavailable(RainWorldGame game) => Boss != null
                 ? BossDirector.Unavailable(game, BossDirector.Def(Boss), true)
                 : MonsterDefs.Get(Id, game?.world?.region?.name)?.Body?.Available == true ? null : "bodyMissing";
         }
 
-        // 定点生物的雨世界类型：位置由巢穴与 spawnData 决定，随便放会卡死或不出现
+        // 定点生物的位置由巢穴与 spawnData 决定，随便放会卡死或不出现。
         private static readonly HashSet<string> FixedTypes = new HashSet<string> { "PoleMimic", "TentaclePlant", "GarbageWorm" };
 
         private static List<Entry> _all;
@@ -64,25 +63,18 @@ namespace RwTerraria.Developer
             var list = new List<Entry>();
             foreach (string id in ContentDb.Layers.MonsterIds())
             {
-                // standalone: false 的部件与弹体怪单独放置即消失，只在 Boss 战里测
                 if (segments.Contains(id) || !ContentDb.Bool(MonsterDefs.Get(id)?.Raw, "standalone", true)) continue;
-                BossDef boss = null;
-                foreach (BossDef b in BossDirector.Defs) if (b.Monster == id) { boss = b; break; }
-                if (boss != null && boss.Disabled) continue;
+                BossDef boss = BossDirector.Def(id);
                 Creatures.MonsterBody body = MonsterDefs.Get(id)?.Body;
                 if (boss == null && body == null) continue;
                 var e = new Entry { Id = id, Name = CreatureNames.Get(id), Boss = boss?.Id };
-                if (e.Name == id && boss != null && !string.IsNullOrEmpty(boss.Name)) e.Name = boss.Name;
                 Creatures.Bestiary.Entry be = Creatures.Bestiary.Find(id);
-                if (be != null) { e.No = be.No; e.Stage = be.Stage; }
-                if (e.Stage <= 0 && boss != null) e.Stage = boss.Stage;
-                if (e.Stage <= 0) e.Stage = Stages.DefaultTier;
+                if (be != null) e.No = be.No;
                 list.Add(e);
             }
             list.Sort((a, b) =>
             {
-                int c = a.Stage.CompareTo(b.Stage);
-                if (c == 0) c = (a.No > 0 ? a.No : int.MaxValue).CompareTo(b.No > 0 ? b.No : int.MaxValue);
+                int c = (a.No > 0 ? a.No : int.MaxValue).CompareTo(b.No > 0 ? b.No : int.MaxValue);
                 return c != 0 ? c : string.CompareOrdinal(a.Id, b.Id);
             });
             Log.Info($"monster catalog: {list.Count} entries ({list.FindAll(e => e.Boss != null).Count} bosses)");

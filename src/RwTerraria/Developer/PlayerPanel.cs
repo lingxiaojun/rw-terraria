@@ -13,7 +13,7 @@ namespace RwTerraria.Developer
     internal sealed class PlayerPanel
     {
         private readonly TextInput _life = new TextInput { MaxLength = 5 }, _mana = new TextInput { MaxLength = 4 },
-            _food = new TextInput { MaxLength = 2 }, _karma = new TextInput { MaxLength = 2 },
+            _karma = new TextInput { MaxLength = 2 }, _echoes = new TextInput { MaxLength = 1 },
             _search = new TextInput { MaxLength = 48 }, _count = new TextInput { MaxLength = 5, Text = "1" };
         private readonly List<ItemDef> _items = new List<ItemDef>();
         private string _query;
@@ -26,13 +26,13 @@ namespace RwTerraria.Developer
             PlayerMana mana = PlayerMana.For(p);
             Value(h, "life", _life, health.Life, health.LifeMax2, ref y, n => health.SetLife(Mathf.Clamp(n, 1, health.LifeMax2)));
             Value(h, "mana", _mana, mana.Mana, mana.ManaMax2, ref y, n => mana.Mana = Mathf.Clamp(n, 0, mana.ManaMax2));
-            Value(h, "food", _food, p.playerState.foodInStomach, p.MaxFoodInStomach, ref y, n => { p.playerState.foodInStomach = Mathf.Clamp(n, 0, p.MaxFoodInStomach); p.playerState.quarterFoodPoints = 0; });
             DeathPersistentSaveData data = Stages.Data(p.room.game);
             if (data != null) Value(h, "karma", _karma, data.karma + 1, data.karmaCap + 1, ref y, n =>
             {
                 data.karma = Mathf.Clamp(n - 1, 0, data.karmaCap);
                 foreach (RoomCamera cam in p.room.game.cameras) cam.hud?.karmaMeter?.UpdateGraphic();
             });
+            Value(h, "echoes", _echoes, EchoPowers.Seen(), 7, ref y, n => EchoPowers.SetSeen(n));
             h.Buttons(ref y, new[] { "invincible", "restoreVitals" },
                 new[] { DeveloperHud.L(DeveloperModule.Invincible ? "player.godOn" : "player.godOff"), DeveloperHud.L("player.restore") },
                 new Action[] { () => DeveloperModule.SetInvincible(!DeveloperModule.Invincible), () => { health.SetLife(health.LifeMax2); mana.Mana = mana.ManaMax2; } }, DeveloperModule.Invincible ? 0 : -1);

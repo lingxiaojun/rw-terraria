@@ -1,0 +1,8 @@
+{
+  "body": { "from": "BigNeedleWorm" },
+  "bestiary": {"region": "SU"},
+  "lethality": "low",
+  "drops": {
+    "items": []
+  }
+}

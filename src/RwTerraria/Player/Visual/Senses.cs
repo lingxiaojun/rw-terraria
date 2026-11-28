@@ -6,14 +6,12 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 感知类效果的画面，看的是镜头所在房间里的泰拉玩家：
-    // 狩猎（detectCreature）生物盖一层敌红友绿的光晕，画在地形之上可透墙看见；
-    // 洞穴探险（findTreasure）矿与生命水晶亮度至少 (200,170,0)，每格每帧 1/60 冒闪光；夜视（nightVision）光衰减 ×1.03、暗度减轻；
-    // 黑暗（blind）光衰减 ×0.95，房间画面整体乘 1/1.2（HUD 之下盖一层黑）。
+    // 感知类增益与黑蜥细须的画面效果，看的是镜头所在房间里的泰拉玩家。
     internal static class Senses
     {
         private const int GlowPool = 128;
-        private static readonly Color Hostile = new Color(1f, 50f / 255f, 50f / 255f), Friendly = new Color(50f / 255f, 1f, 50f / 255f);
+        private static readonly Color Hostile = new Color(1f, 50f / 255f, 50f / 255f), Friendly = new Color(50f / 255f, 1f, 50f / 255f), Sensed = new Color(0.7f, 0.85f, 1f);
+        private const float SensedDark = 0.25f;
         private static readonly List<FSprite> Glows = new List<FSprite>();
 
         internal static PlayerStats Viewer(Room room)
@@ -57,14 +55,18 @@ namespace RwTerraria.PlayerSys
         {
             int used = 0;
             Room room = cam.room;
-            if (room != null && (Viewer(room)?.Flag("detectCreature") ?? false))
+            PlayerStats st = room != null ? Viewer(room) : null;
+            bool hunter = st?.Flag("detectCreature") ?? false, whiskers = st != null && st.Flag("lizardWhiskers") && st.Flag("lizardSet");
+            if (hunter || whiskers)
             {
-                Vector2 camPos = Vector2.Lerp(cam.lastPos, cam.pos, timeStacker);
+                Vector2 camPos = TerraScale.CamPos(cam);
                 foreach (AbstractCreature ac in room.abstractRoom.creatures)
                 {
                     if (!(ac.realizedCreature is Creature c) || c is Player || c.dead || c.room != room || c.inShortcut) continue;
                     if (CreatureHealth.TryGet(c, out CreatureHealth h) && h.LifeMax <= 1) continue;
-                    Color col = CritterItems.ForCreature(c.Template.type) > 0 ? Friendly : Hostile;
+                    bool sensed = !hunter && TerraLight.Darkness(room, c.mainBodyChunk.pos) >= SensedDark;
+                    if (!hunter && !sensed) continue;
+                    Color col = sensed ? Sensed : CritterItems.ForCreature(c.Template.type) > 0 ? Friendly : Hostile;
                     foreach (BodyChunk ch in c.bodyChunks)
                     {
                         if (used >= GlowPool) break;
@@ -72,7 +74,7 @@ namespace RwTerraria.PlayerSys
                         s.SetPosition(Vector2.Lerp(ch.lastPos, ch.pos, timeStacker) - camPos);
                         s.scale = (ch.rad + 8f) * 1.6f / 8f;
                         s.color = col;
-                        s.alpha = 0.55f;
+                        s.alpha = sensed ? 0.35f : 0.55f;
                         s.isVisible = true;
                     }
                 }

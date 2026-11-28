@@ -1,0 +1,22 @@
+{
+  "body": { "from": "Centiwing", "segments": 25, "speed": 1.8 },
+  "bestiary": {"region": "SI"},
+  "life": 1500,
+  "defense": 20,
+  "knockbackResist": 0.0,
+  "damage": { "shock": 125, "arc": 105, "default": 90 },
+  "chase": { "time": [1.5, 2.5] },
+  "grab": { "reach": 14, "pull": 6, "repel": 12, "recover": 1.0, "cooldown": 2.0 },
+  "dive": { "range": [12, 22], "windup": 0.5, "speed": 1.6, "far": 40, "daze": 1.4, "cooldown": 4 },
+  "eight": { "range": 18, "reach": 16, "strikes": 2, "cooldown": 6, "sizes": { "25": 130, "21": 116, "16": 78, "12": 43 } },
+  "autotomy": { "at": [0.7, 0.45, 0.2], "keep": [21, 16, 12], "pieceShare": 0.375 },
+  "drops": {
+    "value": 120000,
+    "bag": "rw:SiCentiwingBag",
+    "relic": "rw:SiCentiwingRelic",
+    "items": [
+      { "item": "rw:CentiwingStaff" },
+      { "item": "rw:CentiwingWings", "chance": "0", "expertChance": "1" }
+    ]
+  }
+}

@@ -3,10 +3,7 @@ using UnityEngine;
 
 namespace RwTerraria.Items
 {
-    /// <summary>
-    /// 一粒泰拉粉尘（泰拉 px，y 向下，帧）。Update 为各类型的每帧行为，无地形碰撞。
-    /// customData 支持 Player（跟随玩家位移）、Proj（跟随弹幕位移）、int、float（每帧加竖直速度）、Color。
-    /// </summary>
+    // 一粒泰拉粉尘（泰拉 px，y 向下），无地形碰撞。
     internal sealed class TerraDust
     {
         internal Vector2 Position, Velocity, LastPos;
@@ -14,12 +11,12 @@ namespace RwTerraria.Items
         internal int Type, Alpha, FrameY;
         internal Color Color;
         internal bool NoGravity, NoLight, NoLightEmittance, FullBright, Active;
+        internal bool Flat;
         internal object CustomData;
         internal Vector2 OwnerLastPos;
 
         internal static readonly TerraDust Dummy = new TerraDust();
 
-        /// <summary>本地玩家速度（泰拉 px/帧，y 向下）与是否在水中，由移动每帧写入。</summary>
         internal static Vector2 PlayerVel;
         internal static bool PlayerWet;
 
@@ -43,7 +40,7 @@ namespace RwTerraria.Items
             FrameY = 10 * Random.Range(0, 3);
             CustomData = null;
             OwnerLastPos = Vector2.zero;
-            NoLightEmittance = FullBright = false;
+            NoLightEmittance = FullBright = Flat = false;
             Rotation = LastRot = 0f;
             Scale = (1f + Random.Range(-20, 21) * 0.01f) * scale;
             NoLight = false;
@@ -88,7 +85,6 @@ namespace RwTerraria.Items
 
         private void Light(Room room, float r, float g, float b) => TerraLights.Add(room, Position, r, g, b);
 
-        /// <summary>返回 false 即消失。solid 判断泰拉 px 处是否实心。</summary>
         internal bool Update(Room room, System.Func<Vector2, bool> solid)
         {
             if (Scale > 10f) return false;
@@ -364,6 +360,7 @@ namespace RwTerraria.Items
                 Velocity *= 0.92f;
                 if (FadeIn == 0f) Scale -= 0.04f;
             }
+            if (Flat) Scale -= 0.03f;
             return Scale >= 0.1f;
         }
 

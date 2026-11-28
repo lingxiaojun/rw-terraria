@@ -1,13 +1,11 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RWCustom;
 using RwTerraria.Core;
 using UnityEngine;
 
 namespace RwTerraria.Progression
 {
-    // 五块卵石：一次进房谈一次，玩家离房 40 tick 后重置；Fight 留给试炼 Boss，ThrowOut 用重力把玩家托进出口竖井；试炼打完后右键打开对话框。
-    // 雨世界子行为切换只认它自己的动作，所以 NewAction 后手动切到 FpBehavior。
+    // 五块卵石的对话行为；雨世界子行为切换只认它自己的动作，所以 NewAction 后手动切到 FpBehavior。
     internal static class FpTalk
     {
         internal const string Line = "fp", DebriefBranch = "debrief";
@@ -26,7 +24,7 @@ namespace RwTerraria.Progression
             internal string Next;
         }
 
-        private static readonly ConditionalWeakTable<SSOracleBehavior, State> States = new ConditionalWeakTable<SSOracleBehavior, State>();
+        private static readonly GameTable<SSOracleBehavior, State> States = new GameTable<SSOracleBehavior, State>();
 
         internal static State StateOf(SSOracleBehavior b) => States.GetOrCreateValue(b);
 
@@ -121,7 +119,7 @@ namespace RwTerraria.Progression
             };
 
             On.SSOracleBehavior.HandTowardsPlayer += (orig, self) => orig(self) || (States.TryGetValue(self, out State s) && s.Hand);
-            // 雨世界 HandTowardsPlayer 每帧只给手加 3 的速度，零重力里拉不直手臂：举手时直接把手速度拉向玩家
+            // 雨世界 HandTowardsPlayer 每帧只给手加 3 的速度，零重力里拉不直手臂，所以直接把手速度拉向玩家。
             On.OracleGraphics.Update += (orig, self) =>
             {
                 orig(self);
@@ -144,8 +142,8 @@ namespace RwTerraria.Progression
             if (b == null || !TrialDone(p.room.game) || !Idle(b)) return null;
             if (!Custom.DistLess(mouse, b.oracle.bodyChunks[0].pos, ClickPx) && !Custom.DistLess(mouse, b.oracle.bodyChunks[1].pos, ClickPx)) return null;
             if (!InReach(p, b)) return null;
-            Dictionary<string, object> npc = ContentDb.Obj(ContentDb.Read("base/dialogue/fp.json"), "npc");
-            var h = new UI.NpcUi.ChatHost { Id = "fp", Shop = ContentDb.Str(npc, "shop"), InReach = q => InReach(q, b) && Idle(b) };
+            Dictionary<string, object> npc = ContentDb.Obj(ContentDb.Read("dialogue/fp.json"), "npc");
+            var h = new UI.NpcUi.ChatHost { Id = "fp", InReach = q => InReach(q, b) && Idle(b) };
             foreach (object o in ContentDb.List(npc, "lines")) h.Lines.Add(Lang.Text(o));
             return h;
         }
@@ -183,8 +181,7 @@ namespace RwTerraria.Progression
         public override void AddEvents() { }
     }
 
-    // 对话行 {"aim": 台词 id, "delay", "after"}：举手指向玩家并说台词，delay 帧后按雨世界 KillOnSight 的方式蓄力（killFac），
-    // 满了只在玩家身上冒火花、不伤人，再等 after 帧
+    // 对话行 {"aim", "delay", "after"}：举手说台词，delay 帧后按雨世界 KillOnSight 蓄力，满了只冒火花不伤人。
     internal sealed class FpAimEvent : Conversation.DialogueEvent
     {
         private readonly SSOracleBehavior _fp;
@@ -324,8 +321,7 @@ namespace RwTerraria.Progression
             SSOracleBehavior o = owner;
             var ctx = new ActionContext { Game = game, Player = player, Source = "fp/" + b.Id, Host = (k, a) => FpTalk.Host(o, k, a) };
             FpConversation conv = _conv;
-            DialogueScript.Fill(_conv, b, ctx, n => new SSOracleBehavior.PebblesConversation.PauseAndWaitForStillEvent(conv, this, n),
-                l => ContentDb.Has(l, "aim") ? new FpAimEvent(conv, o, Lang.Text(l["aim"]), ContentDb.Int(l, "delay", 40), ContentDb.Int(l, "after", 40))
+            DialogueScript.Fill(_conv, b, ctx, l => ContentDb.Has(l, "aim") ? new FpAimEvent(conv, o, Lang.Text(l["aim"]), ContentDb.Int(l, "delay", 40), ContentDb.Int(l, "after", 40))
                     : ContentDb.Has(l, "image") ? new FpImageEvent(conv, o, ContentDb.Str(l, "image"), ContentDb.Int(l, "time", 300))
                     : ContentDb.Has(l, "mark") ? new FpMarkEvent(conv, o, ContentDb.Int(l, "mark", 200))
                     : (Conversation.DialogueEvent)null);

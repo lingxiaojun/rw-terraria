@@ -1,0 +1,10 @@
+{
+  "region": "SI",
+  "room": "SI_D07",
+  "resident": true,
+  "home": "exit",
+  "kind": "minor",
+  "trigger": "enter",
+  "spawn": [60, 50],
+  "arena": { "allowPlace": [19, 215] }
+}

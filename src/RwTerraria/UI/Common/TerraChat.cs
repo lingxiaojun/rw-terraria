@@ -5,11 +5,10 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    /// <summary>左下角消息行：最多 10 行，每条显示 600 泰拉帧，遇到第一条过期的即停。计时只在未暂停时走；游戏内跨进程保留，回到主菜单时清空。每条新消息响一下。</summary>
     internal static class TerraChat
     {
         internal const int ShowCount = 10;
-        private const float ShowFrames = 600f;
+        internal const float ShowFrames = 600f;
         private const int MaxMessages = 100;
 
         internal sealed class Line
@@ -21,12 +20,14 @@ namespace RwTerraria.UI
 
         internal static readonly List<Line> Lines = new List<Line>();
 
-        internal static void Add(string text, Color color)
+        internal static Line Add(string text, Color color)
         {
-            Lines.Insert(0, new Line { Text = text, Color = color, Left = ShowFrames });
+            Line line = new Line { Text = text, Color = color, Left = ShowFrames };
+            Lines.Insert(0, line);
             if (Lines.Count > MaxMessages) Lines.RemoveAt(Lines.Count - 1);
             Audio.TerraSound.PlayUi(Audio.TerraSoundID.MenuTick);
             Log.Info("chat: " + text);
+            return line;
         }
 
         internal static void Enable()

@@ -1,25 +1,26 @@
 using System.Collections.Generic;
 using RWCustom;
 using RwTerraria.Core;
+using RwTerraria.PlayerSys;
 using UnityEngine;
 
 namespace RwTerraria.Progression
 {
-    // 五块卵石对话里的演出：扫描投影、给印记失败、给业力、重力托出，以及开战前的受击替身（被玩家打中即开战）。
+    // 五块卵石对话里的演出与开战前的受击替身。
     internal static class FpScenes
     {
 
-        internal static List<string> ImageFrames(string name)
+        internal static List<string> ImageFrames(string name, Player player)
         {
             var r = new List<string>();
             foreach (string f in new[] { "a", "b" })
             {
-                string asset = "base/story/fp/" + name + "_" + f + ".png";
+                string asset = "story/fp/" + name + "_" + f + ".png";
                 if (Textures.Exists(asset) && Textures.Element(asset) is string el) r.Add(el);
             }
             if (r.Count == 0 && name == "scan")
             {
-                List<string> scan = FpScan.Frames();
+                List<string> scan = FpScan.Frames(Tombstones.Pick(player));
                 if (scan != null) return scan;
             }
             if (r.Count == 0)
@@ -34,7 +35,7 @@ namespace RwTerraria.Progression
             Player p = b.player;
             Room room = b.oracle.room;
             if (what != "karma") { Log.Warn("fp fx: unknown " + what); return; }
-            using (SaveFlags.Milestone()) Stages.RaiseCap(room.game, Stages.MaxCap);
+            Stages.EnterPostFp(room.game);
             room.game.rainWorld.progression.SaveDeathPersistentDataOfCurrentState(false, false);
             foreach (RoomCamera cam in room.game.cameras)
                 if (cam.hud?.karmaMeter != null) cam.hud.karmaMeter.reinforceAnimation = 0;
@@ -49,7 +50,7 @@ namespace RwTerraria.Progression
         private const float PullStart = 40f, PullMax = 9f, EnterPx = 30f;
         private const int GiveUp = 800;
 
-        /// <summary>离 (28,33) 最近的房间出口：雨世界把白猫丢出去的竖井。</summary>
+        /// <summary>雨世界把白猫丢出去的竖井。</summary>
         private static IntVector2? ExitTile(Room room)
         {
             IntVector2? best = null;
@@ -102,7 +103,7 @@ namespace RwTerraria.Progression
 
         internal static bool IsSentinel(Creature c) => c != null && c == _sentinel;
 
-        private static readonly HashSet<string> FightBranches = new HashSet<string> { "attacked", "fight_intro", "retry", "fight_resume" };
+        private static readonly HashSet<string> FightBranches = new HashSet<string> { "attacked", "fight_intro", "retry", "fight_resume", "soul_first", "soul_again" };
 
         internal static void Guard(SSOracleBehavior b)
         {
@@ -215,8 +216,7 @@ namespace RwTerraria.Progression
         {
             base.Activate();
             Room room = _fp.oracle.room;
-            using (Creatures.MonsterSprites.Use("fp_trial")) _img = new ProjectedImage(FpScenes.ImageFrames(_name), 15);
-            Creatures.MonsterSprites.Bind(_img, "fp_trial");
+            _img = new ProjectedImage(FpScenes.ImageFrames(_name, _fp.player), 15);
             room.AddObject(_img);
             _ideal = _fp.oracle.firstChunk.pos + new Vector2(0f, 120f);
             for (int i = 0; i < 300; i++) Pick();
@@ -236,7 +236,7 @@ namespace RwTerraria.Progression
         }
     }
 
-    // 对话行 {"mark": 帧数}：雨世界给印记的念力，结束时一声轰响落空，玩家身上不留印记
+    // 对话行 {"mark": 帧数}：给印记的念力，结束时落空，玩家身上不留印记
     internal sealed class FpMarkEvent : Conversation.DialogueEvent
     {
         private readonly SSOracleBehavior _fp;

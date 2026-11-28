@@ -1,22 +1,19 @@
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    /// <summary>
-    /// 玩家在泰拉坐标系（泰拉 px，y 向下，原点房间左上角）里的身体框：取玩家位置的唯一读口。TopLeft 由 ItemUser 按泰拉帧率写入。
-    /// </summary>
+    /// <summary>玩家在泰拉坐标系（y 向下，原点房间左上角）里的身体框：取玩家位置的唯一读口。</summary>
     internal sealed class PlayerBody
     {
-        private static readonly ConditionalWeakTable<Player, PlayerBody> Table = new ConditionalWeakTable<Player, PlayerBody>();
+        private static readonly GameTable<Player, PlayerBody> Table = new GameTable<Player, PlayerBody>();
 
         internal static PlayerBody For(Player p) => Table.GetValue(p, x => new PlayerBody(x));
 
         private readonly Player _p;
         private PlayerBody(Player p) => _p = p;
 
-        /// <summary>身体框（20×42）左上角；没骑坐骑时即碰撞箱左上角。匍匐时为中心落在躺着的身体中线上的虚框，判定相交用 Hitbox。</summary>
+        /// <summary>身体框（20×42）左上角；匍匐时为虚框，判定相交用 Hitbox。</summary>
         internal Vector2 TopLeft { get; set; }
 
         internal float RoomH { get; set; }
@@ -26,7 +23,7 @@ namespace RwTerraria.PlayerSys
             get
             {
                 TerraPlayerState s = TerraPlayerState.For(_p);
-                return new Rect(TopLeft.x + (TerraScale.PlayerW - s.Width) * 0.5f, TopLeft.y + TerraScale.PlayerH + s.MountOffset - s.Height, s.Width, s.Height);
+                return new Rect(TopLeft.x + (TerraScale.PlayerW - s.Width) * 0.5f, TopLeft.y + TerraScale.PlayerH + s.BodyOffset - s.Height, s.Width, s.Height);
             }
         }
 

@@ -6,9 +6,7 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    /// <summary>
-    /// 角色外观：泰拉七种颜色、发型、衣服款式（skinVariant，兼定性别）与声线。存档与剪贴板都用泰拉建角界面的模板格式。
-    /// </summary>
+    /// <summary>角色外观；存档与剪贴板都用泰拉建角界面的模板格式。</summary>
     internal sealed class TerraAppearance
     {
         internal Color32 Hair = new Color32(215, 90, 55, 255);
@@ -64,8 +62,11 @@ namespace RwTerraria.PlayerSys
             bool own = v == 0 || (v == 4 ? part >= PartTorsoSkin && part <= PartArmShirt
                 : part == PartUndershirt || part == PartShirt || part == PartArmUndershirt || part == PartPants || part == PartShoes || part == PartArmShirt || part == PartLongCoat);
             if (!own) v = !Male && part >= PartTorsoSkin && part <= PartArmShirt ? 4 : 0;
-            return Textures.Load($"Images/Player_{v}_{part}");
+            if (!PartPaths.TryGetValue((v, part), out string path)) PartPaths[(v, part)] = path = $"Images/Player_{v}_{part}";
+            return Textures.Load(path);
         }
+
+        private static readonly Dictionary<(int, int), string> PartPaths = new Dictionary<(int, int), string>();
 
         internal string HairPath(bool alt) => (alt ? "Images/Player_HairAlt_" : "Images/Player_Hair_") + (HairStyle + 1);
         internal Texture2D HairTexture => Textures.Load(HairPath(false));
@@ -94,7 +95,6 @@ namespace RwTerraria.PlayerSys
             }
         }
 
-
         internal Dictionary<string, object> Template() => new Dictionary<string, object>
         {
             ["version"] = 1,
@@ -111,9 +111,7 @@ namespace RwTerraria.PlayerSys
             ["shoeColor"] = Hex(Shoes),
         };
 
-        /// <summary>
-        /// 键不分大小写，无效项跳过；scaled 时颜色按界面取色范围换算（粘贴），否则原样（读档）。返回是否设了发型。
-        /// </summary>
+        /// <summary>键不分大小写；scaled 时颜色按界面取色范围换算（粘贴），否则原样（读档）。</summary>
         internal bool Apply(Dictionary<string, object> template, bool scaled)
         {
             var d = new Dictionary<string, object>();

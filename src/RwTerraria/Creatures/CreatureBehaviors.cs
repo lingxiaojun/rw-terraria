@@ -1,18 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using RwTerraria.Combat;
 using RwTerraria.Core;
 
 namespace RwTerraria.Creatures
 {
-    // 行为登记与接入：所属的怪有 [CreatureBehavior] 类时每只生物首次被查询时建一个实例；Attach 可换成别的实例（如 Boss 的）。
+    // 行为登记：怪有 [CreatureBehavior] 类时每只生物首次被查询时建一个实例。
     internal static class CreatureBehaviors
     {
         internal static readonly CreatureBehavior Default = new CreatureBehavior();
 
-        private static readonly ConditionalWeakTable<Creature, CreatureBehavior> Attached = new ConditionalWeakTable<Creature, CreatureBehavior>();
+        private static readonly GameTable<Creature, CreatureBehavior> Attached = new GameTable<Creature, CreatureBehavior>();
         private static Dictionary<string, Type> _types;
 
         internal static void Enable()
@@ -25,14 +24,8 @@ namespace RwTerraria.Creatures
                 orig(self, eu);
                 b?.PostUpdate();
             };
-            On.Creature.Die += (orig, self) =>
-            {
-                bool was = self.dead;
-                orig(self);
-                if (!was && self.dead) Get(self)?.OnDeath();
-            };
-            CreatureHealth.OnStruck += (c, dmg, crit) => Get(c)?.OnHurt(dmg, crit);
             LizardBody.Enable();
+            VultureBody.Enable();
             SpiderBody.Enable();
             CentipedeBody.Enable();
         }

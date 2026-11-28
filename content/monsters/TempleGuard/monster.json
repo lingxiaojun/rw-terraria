@@ -1,0 +1,12 @@
+{
+  "body": {"from": "TempleGuard"},
+  "bestiary": {"region": "SB"},
+  "invulnerable": true,
+  "knockbackResist": 0.0,
+  "damage": {"default": 0},
+  "buffImmune": "all",
+  "drops": {
+    "value": 0,
+    "items": []
+  }
+}

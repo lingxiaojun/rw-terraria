@@ -6,8 +6,7 @@ using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    // Own the loader until both the destination and landing are ready. Only then commit through
-    // Rain World's normal world switch, preserving full-world pipes and save/region bookkeeping.
+    // 跨区域传送：目标世界与落点都就绪后才走雨世界正常的换世界流程。
     internal sealed class RegionWarp : ISpecialWarp
     {
         private enum Phase { Starting, Loading, Room, Landing, FadeOut, Camera, FadeIn }
@@ -19,7 +18,6 @@ namespace RwTerraria.WorldSys
         private readonly Func<Room, Vector2?> _where;
         private readonly Action<bool, string> _done;
         private readonly Room _source;
-        private readonly bool _frozen;
         private readonly float _started;
         private WorldLoader _loader;
         private Room _destination;
@@ -27,11 +25,13 @@ namespace RwTerraria.WorldSys
         private Phase _phase;
         private FadeOut _fade;
         private float _phaseStarted;
+        private int _phaseTicks;
         private int _lastTick = -1;
         private readonly int _startFrame;
         private bool _committed;
 
         internal static bool Busy => _active != null;
+        internal static bool Holds(Player p) => _active != null && _active._player == p;
         internal static bool CanCancel => _active != null && !_active._committed;
         internal static bool? LastResult { get; private set; }
         internal static string LastError { get; private set; }
@@ -46,8 +46,7 @@ namespace RwTerraria.WorldSys
                 WorldMapData.Reset(game);
                 orig(game);
             };
-            // Cancelled native loaders still need their main-thread acknowledgements to let worker
-            // threads finish. They have no OverWorld callback and can never commit a late teleport.
+            // 被取消的加载器仍要主线程确认才能让工作线程结束
             On.MainLoopProcess.RawUpdate += (orig, process, dt) =>
             {
                 orig(process, dt);
@@ -56,7 +55,14 @@ namespace RwTerraria.WorldSys
                 try
                 {
                     if (!loader.Finished) loader.Update();
-                    else if (Prepare(loader.ReturnWorld())) Discarded.RemoveAt(0);
+                    else if (Prepare(loader.ReturnWorld()))
+                    {
+                        // 与当前世界共用的门房间不卸
+                        World dropped = loader.ReturnWorld();
+                        foreach (Room r in dropped.activeRooms)
+                            if (r.world == dropped && dropped.game.world.GetAbstractRoom(r.abstractRoom.name)?.realizedRoom == null) r.Unloaded();
+                        Discarded.RemoveAt(0);
+                    }
                 }
                 catch (Exception e) { Log.Error("discarded warp cleanup: " + e); Discarded.RemoveAt(0); }
             };
@@ -71,20 +77,20 @@ namespace RwTerraria.WorldSys
         {
             _player = player; _target = target; _region = region; _room = room; _where = where;
             _done = done;
-            _source = player.room; _frozen = TerraInput.Frozen;
+            _source = player.room;
             _started = _phaseStarted = Time.realtimeSinceStartup;
             _startFrame = Time.frameCount;
         }
 
-        internal static string Start(Player p, Pylon target) => Start(p, target.Region, target.Room, null, target);
         internal static string Start(Player p, string region, string room, Func<Room, Vector2?> where, Pylon target = null, Action<bool, string> done = null)
         {
             if (p?.room == null || p.dead || p.inShortcut) return "unavailable";
+            if (!ContentDb.Layers.RegionCodes().Contains(region) || !Progression.Stages.RegionExists(region)) return "unavailable";
             OverWorld ow = p.room.game.overWorld;
             if (ow.GetRegion(region) == null) return "missing";
-            if (Busy || RoomWarp.Busy || ow.worldLoader != null || ow.reportBackToGate != null || Progression.Gates.Cycling(p.room)) return "busy";
+            if (Busy || RoomWarp.Busy || ow.worldLoader != null || ow.reportBackToGate != null) return "busy";
             _active = new RegionWarp(p, target, region, room, where, done);
-            LastResult = null; LastError = null; TerraInput.Frozen = true;
+            LastResult = null; LastError = null;
             return null;
         }
 
@@ -101,7 +107,7 @@ namespace RwTerraria.WorldSys
         private void Next(Phase phase)
         {
             Log.Info($"region warp {_phase}: {Time.realtimeSinceStartup - _phaseStarted:0.000}s");
-            _phase = phase; _phaseStarted = Time.realtimeSinceStartup;
+            _phase = phase; _phaseStarted = Time.realtimeSinceStartup; _phaseTicks = 0;
         }
 
         private static bool Prepare(World world)
@@ -119,7 +125,7 @@ namespace RwTerraria.WorldSys
         private void Update()
         {
             if (!_committed && (_player.dead || _player.room != _source)) { Finish(false, "unavailable"); return; }
-            if (Time.realtimeSinceStartup - _phaseStarted > 30f) { Finish(false, _phase == Phase.Loading ? "regionTimeout" : _phase == Phase.Camera ? "cameraTimeout" : "roomTimeout"); return; }
+            if (++_phaseTicks > 30 * 40) { Finish(false, _phase == Phase.Loading ? "regionTimeout" : _phase == Phase.Camera ? "cameraTimeout" : "roomTimeout"); return; }
             switch (_phase)
             {
                 case Phase.Starting:
@@ -132,14 +138,18 @@ namespace RwTerraria.WorldSys
                     World world = _loader.ReturnWorld();
                     AbstractRoom ar = world.GetAbstractRoom(_room);
                     if (ar == null || ar.offScreenDen || world.DisabledMapRooms.Contains(_room)) { Finish(false, "missing"); return; }
+                    // 先对上周期时间，免得避难所门、巢里的生物按周期第 0 拍初始化
+                    RainCycle now = _source.world.rainCycle, next = world.rainCycle;
+                    next.baseCycleLength = now.baseCycleLength; next.cycleLength = now.cycleLength; next.timer = now.timer;
+                    if (now.timer != 0) next.preTimer = next.maxPreTimer = 0;
                     world.ActivateRoom(ar); _destination = ar.realizedRoom;
                     Next(Phase.Room); break;
                 case Phase.Room:
                     Prepare(_destination.world);
-                    // Advance only the native entry delay. Running room.Update here would start
-                    // combat/cutscenes in a world that the player has not entered yet.
+                    // 这里跑 room.Update 会在玩家进入前开打或放过场
                     if (_destination.fullyLoaded && _destination.waitToEnterAfterFullyLoaded > 0) _destination.waitToEnterAfterFullyLoaded--;
-                    if (!_destination.ReadyForPlayer || !_destination.shortCutsReady) return;
+                    // 房里的生物到这时才实体化，不等会当面冒出来
+                    if (!_destination.ReadyForPlayer || !_destination.shortCutsReady || !_destination.readyForAI) return;
                     Next(Phase.Landing); break;
                 case Phase.Landing:
                     if (_target != null && !_target.Placed) Pylons.OnRoomLoaded(_destination);
@@ -153,7 +163,7 @@ namespace RwTerraria.WorldSys
                     Commit(); break;
                 case Phase.Camera:
                     RoomCamera camera = _destination.game.cameras[0];
-                    if (camera.room != _destination || camera.loadingRoom != null) return;
+                    if (camera.room != _destination || camera.loadingRoom != null || !Bosses.BossDirector.Settled(_destination)) return;
                     _fade?.Destroy();
                     _fade = new FadeOut(_destination, Color.black, _target == null ? 6f : 24f, true);
                     _destination.AddObject(_fade); Next(Phase.FadeIn); break;
@@ -172,9 +182,20 @@ namespace RwTerraria.WorldSys
             ow.currentSpecialWarp = OverWorld.SpecialWarpType.WARP_SINGLEROOM;
             ow.specialWarpCallback = this; ow.singleRoomWorldWarpGoal = _room; ow.worldLoader = _loader;
             _committed = true;
+            // 换世界不带这些：暴雨已下的标记（不带会再下一遍）、黄昏时间点、洪水位
+            RainCycle old = _source.world.rainCycle;
+            float rise = _destination.world.RoomToWorldPos(default, _destination.abstractRoom.index).y - _source.world.RoomToWorldPos(default, _source.abstractRoom.index).y;
             ow.WorldLoaded(false);
-            // Old and new copies of a gate share this atlas name. WorldLoaded unloads the old
-            // region after preparing the destination, which removes the new room's mask as well.
+            RainCycle cycle = _destination.world.rainCycle;
+            cycle.deathRainHasHit = old.deathRainHasHit;
+            cycle.sunDownStartTime = old.sunDownStartTime;
+            if (ModManager.PrecycleModule)
+            {
+                GlobalRain rain = _source.game.globalRain;
+                rain.flood += rise;
+                if (rain.drainWorldFlood > 0f) rain.drainWorldFlood += rise;
+            }
+            // 门的新旧两份共用这个图集名，WorldLoaded 卸旧区域时会连新房间的遮罩一起删掉。
             if (_destination.roomRain != null && !Futile.atlasManager.DoesContainElementWithName("RainMask_" + _room))
             {
                 UnityEngine.Object.Destroy(_destination.roomRain.shelterTex);
@@ -188,6 +209,13 @@ namespace RwTerraria.WorldSys
         public void NewWorldLoaded(Room room)
         {
             _destination = room;
+            // 目标房间在换世界前加载，回响按当时的旧世界放，换完补上
+            GhostWorldPresence ghost = room.world.worldGhost;
+            if (ghost?.ghostRoom == room.abstractRoom && !room.updateList.Exists(u => u is Ghost))
+            {
+                PlacedObject spot = room.roomSettings.placedObjects.Find(o => o.type == PlacedObject.Type.GhostSpot);
+                if (spot != null) room.AddObject(new Ghost(room, spot, ghost));
+            }
             _player.SuperHardSetPosition(_position);
             foreach (BodyChunk c in _player.bodyChunks) c.vel = Vector2.zero;
             _player.abstractCreature.pos.Tile = room.GetTilePosition(_position);
@@ -205,9 +233,9 @@ namespace RwTerraria.WorldSys
             OverWorld ow = _source.game.overWorld;
             if (ow.specialWarpCallback == this) { ow.specialWarpCallback = null; if (ow.worldLoader == _loader) ow.worldLoader = null; }
             LastResult = ok; LastError = ok ? null : reason;
-            TerraInput.Frozen = _frozen; _active = null;
+            _active = null;
             string message = $"region warp {(ok ? "done" : "failed")}: {reason}, {Time.realtimeSinceStartup - _started:0.000}s";
-            Log.Info(message); AutoTest.Runner.Trace(message);
+            Log.Info(message);
             _done?.Invoke(ok, ok ? null : reason);
         }
     }

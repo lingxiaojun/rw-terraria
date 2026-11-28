@@ -1,0 +1,181 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "拾荒者城市 city/<房间>.json",
+  "description": "一房间一个文件，由 tools/CityGen 生成或开发者面板拾荒者页导出。items 是装饰：x、y 为房间像素，depth 0–29 决定容器与雾，item 为挂物的雨世界物件类型名。buildings 是建筑：x、y 为脚下站立格的左下角（格），w 为格宽，自带的装饰不写在 items 里；按数组顺序建，走道排在它连着的建筑之后。stage 为出现的聚落阶段。",
+  "type": "object",
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "post",
+              "banner",
+              "curtain",
+              "rack",
+              "hang",
+              "brazier",
+              "bones",
+              "pearls"
+            ]
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "stage": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3
+          },
+          "depth": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 29
+          },
+          "w": {
+            "type": "number",
+            "minimum": 0
+          },
+          "flip": {
+            "type": "boolean"
+          },
+          "variant": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "item": {
+            "type": "string"
+          },
+          "lit": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "buildings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "stall",
+              "workshop",
+              "nest",
+              "hut",
+              "yard",
+              "plaza",
+              "totem",
+              "walkway",
+              "emporium",
+              "beacon",
+              "rack",
+              "flag",
+              "lamp",
+              "rope"
+            ]
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "w": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "flip": {
+            "type": "boolean"
+          },
+          "variant": {
+            "type": "integer",
+            "minimum": -1,
+            "description": "-1：样式由存档的种子定，每个存档不一样。"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "layouts": {
+      "type": "array",
+      "description": "生成器产出的多套布局，同一个世界的同一间房始终用同一套，由世界种子选定；有它时不看外层的 buildings。",
+      "items": {
+        "type": "object",
+        "properties": {
+          "buildings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "x",
+                "y"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "stall",
+                    "workshop",
+                    "nest",
+                    "hut",
+                    "yard",
+                    "plaza",
+                    "totem",
+                    "walkway",
+                    "emporium",
+                    "beacon",
+                    "rack",
+                    "flag",
+                    "lamp",
+                    "rope"
+                  ]
+                },
+                "x": {
+                  "type": "integer"
+                },
+                "y": {
+                  "type": "integer"
+                },
+                "w": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "flip": {
+                  "type": "boolean"
+                },
+                "variant": {
+                  "type": "integer",
+                  "minimum": -1,
+                  "description": "-1：样式由存档的种子定，每个存档不一样。"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "buildings"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,1670 @@
+{
+ "name": "city-facts",
+ "room": "LC_longslum",
+ "vanilla": false,
+ "expectMsc": true,
+ "timeoutSec": 1500,
+ "steps": [
+  {
+   "type": "wake"
+  },
+  {
+   "type": "invulnerable"
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_streets"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_A04"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_templeentrance"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 4
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_floorpipes"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_fence"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_FINAL"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_tallSlums"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_dome"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 4
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 5
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 6
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 7
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 8
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_LAB01"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 4
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 5
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 6
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 7
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_LAB02"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_LAB03"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_midlab"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_junction"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_stripmallNEW"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_tophall"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_toplab"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_02A"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_A02"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 4
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 5
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_A05"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_betweenwalls"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_C03"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_corner"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_crash"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_deepslumsuh"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_downwards"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_eastdome"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_elevatorentrance"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_elevatorupper"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_LAB04"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_LAB05"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_longori"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 3
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 4
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 5
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 6
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 7
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_mallentrance"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_S01"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_S05"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_slumtowers"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_templeshaft"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_topexit"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_topshaft"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 2
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "developer",
+   "travel": "LC_westdome"
+  },
+  {
+   "type": "wait",
+   "ticks": 40
+  },
+  {
+   "type": "decorStage",
+   "stage": 0
+  },
+  {
+   "type": "wait",
+   "ticks": 60
+  },
+  {
+   "type": "cityPaths"
+  },
+  {
+   "type": "camera",
+   "index": 0
+  },
+  {
+   "type": "cityFacts"
+  },
+  {
+   "type": "camera",
+   "index": 1
+  },
+  {
+   "type": "cityFacts"
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+{
+  "body": { "from": "TubeWorm" },
+  "bestiary": {"region": "CC"},
+  "lethality": "none",
+  "passive": true,
+  "knockbackResist": 1.0,
+  "drops": {
+    "items": []
+  }
+}

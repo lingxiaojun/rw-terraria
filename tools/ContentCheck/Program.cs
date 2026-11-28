@@ -18,24 +18,22 @@ internal static class Program
 
     private static readonly (string pattern, string schema)[] Schemas =
     {
-        (@"^base/monsters/[^/]+/monster\.json$", "monster"),
-        (@"^base/bosses/[^/]+/boss\.json$", "boss"),
-        (@"^stages/\d+/stage\.json$", "stage"),
-        (@"^stages/\d+/regions/[^/]+\.json$", "region"),
-        (@"^base/migrations\.json$", "migrations"),
-        (@"^base/game\.json$", "game"),
-        (@"^base/textures\.json$", "textures"),
-        (@"^base/phenomena\.json$", "phenomena"),
-        (@"^base/fishing\.json$", "fishing"),
-        (@"^base/npcs/[^/]+\.json$", "npc"),
-        (@"^base/dialogue/(fp|moon)\.json$", "oracle"),
-        (@"^base/dialogue/(?!fp\.json$|moon\.json$)[^/]+\.json$", "dialogue"),
-        (@"^base/items/(crates|hooks|whips|info|bait|mounts|recipes)\.json$", null),
-        (@"^stages/\d+/npcs\.json$", "stage-npcs"),
-        (@"^stages/\d+/fishing\.json$", "stage-fishing"),
-        (@"^stages/\d+/monsters\.json$", "stage-monsters"),
-        (@"^base/pools\.json$", "pools"),
-        (@"^world/worldmap\.json$", "worldmap"),
+        (@"^monsters/[^/]+/monster\.json$", "monster"),
+        (@"^monsters/[^/]+/boss\.json$", "boss"),
+        (@"^regions/[^/]+\.json$", "region"),
+        (@"^migrations\.json$", "migrations"),
+        (@"^game\.json$", "game"),
+        (@"^textures\.json$", "textures"),
+        (@"^phenomena\.json$", "phenomena"),
+        (@"^fishing\.json$", "fishing"),
+        (@"^npcs/[^/]+\.json$", "npc"),
+        (@"^dialogue/(fp|moon)\.json$", "oracle"),
+        (@"^dialogue/echo\.json$", "echo"),
+        (@"^dialogue/death\.json$", "death"),
+        (@"^items/items\.json$", "items"),
+        (@"^items/(crates|hooks|whips|info|recipes)\.json$", null),
+        (@"^worldmap\.json$", "worldmap"),
+        (@"^city/[^/]+\.json$", "city"),
     };
 
     private static int Main(string[] args)
@@ -55,6 +53,7 @@ internal static class Program
         CheckImages(files);
         CheckMigrations(files);
         CheckItemNames(files);
+        CheckItemConsts(files);
         CheckStory(files);
         foreach (string p in Problems) Console.WriteLine(p);
         Console.WriteLine($"content check: {files.Count} files, {Problems.Count} problem(s)");
@@ -90,7 +89,7 @@ internal static class Program
                     }
                 else if (node is JsonArray array) foreach (var child in array) Walk(child);
             }
-            if (file.Key == "base/textures.json" && file.Value is JsonObject global)
+            if (file.Key == "textures.json" && file.Value is JsonObject global)
                 foreach (var pair in global)
                     if (!pair.Key.StartsWith("_") && pair.Value is JsonValue v && v.TryGetValue<string>(out var target)) Image(target);
             Walk(file.Value);
@@ -119,32 +118,13 @@ internal static class Program
             {
                 Match m = Regex.Match(kv.Key, pattern);
                 if (!m.Success) continue;
-                // 名字为 null 时 schema 与文件同名
                 string key = name ?? m.Groups[1].Value;
                 if (!loaded.TryGetValue(key, out JsonSchema schema)) { Problem(kv.Key, $"缺 schema/{key}.schema.json"); continue; }
                 Report(kv.Key, schema.Evaluate(kv.Value, options));
             }
-        CheckBosses(files, loaded["boss"], options);
     }
 
-    private static void CheckBosses(SortedDictionary<string, JsonNode> files, JsonSchema schema, EvaluationOptions options)
-    {
-        var layers = new ContentLayers(_content, s => Plain(JsonNode.Parse(s)), Problems.Add);
-        var ids = new HashSet<string>(layers.BossIds());
-        foreach (string id in ids)
-        {
-            string rel = ContentLayers.BossDir(id) + "/boss.json";
-            if (!files.TryGetValue(rel, out JsonNode d) || !schema.Evaluate(d, options).IsValid || d is not JsonObject b) continue;
-            if ((string)b["id"] != id) Problem(rel, "id 与目录名不同");
-            if (int.TryParse(b["stage"]?.ToString(), out int first) && first > layers.MaxStage) Problem(rel, "stage 超出已定义阶段");
-            string monster = (string)b["monster"] ?? id;
-            if (!files.ContainsKey(ContentLayers.MonsterDir(monster) + "/monster.json")) Problem(rel, $"本体的怪 '{monster}' 不存在");
-            if ((string)b["kind"] == "main" && int.TryParse(b["stage"]?.ToString(), out int intro) && int.TryParse(b["capAfter"]?.ToString(), out int cap) && cap != intro + 1)
-                Problem(rel, $"capAfter {cap} 与出场阶段 {intro} 不一致（期望 {intro + 1}）");
-        }
-    }
-
-    // 只沿不通过的节点往下找：oneOf 里落选的分支在通过的父节点下，不报
+    // 只沿不通过的节点找：oneOf 落选的分支在通过的父节点下，不报
     private static void Report(string rel, EvaluationResults r)
     {
         if (r.IsValid) return;
@@ -159,9 +139,9 @@ internal static class Program
         var regions = new HashSet<string>();
         foreach (var kv in files)
         {
-            Match m = Regex.Match(kv.Key, @"^stages/\d+/regions/([^/]+)\.json$");
+            Match m = Regex.Match(kv.Key, @"^regions/([^/]+)\.json$");
             if (m.Success) regions.Add(m.Groups[1].Value);
-            if (Regex.IsMatch(kv.Key, @"^stages/\d+/stage\.json$") && kv.Value?["regions"] is JsonArray rs)
+            if (kv.Key == "game.json" && kv.Value?["regions"] is JsonArray rs)
                 foreach (JsonNode r in rs) regions.Add((string)r);
         }
         var lang = new Dictionary<string, HashSet<string>>();
@@ -169,11 +149,11 @@ internal static class Program
         {
             lang[l] = new HashSet<string>();
             foreach (var kv in files)
-                if (kv.Key.StartsWith($"base/lang/{l}/") && kv.Value is JsonObject o) lang[l].UnionWith(o.Select(p => p.Key));
+                if (kv.Key.StartsWith($"lang/{l}/") && kv.Value is JsonObject o) lang[l].UnionWith(o.Select(p => p.Key));
         }
         foreach (var kv in files)
         {
-            Match mon = Regex.Match(kv.Key, @"^base/monsters/([^/]+)/monster\.json$");
+            Match mon = Regex.Match(kv.Key, @"^monsters/([^/]+)/monster\.json$");
             if (mon.Success && kv.Value?["bestiary"] is JsonObject best)
             {
                 string region = (string)best["region"];
@@ -184,12 +164,12 @@ internal static class Program
         }
     }
 
-    // 剧情线与状态在对话文件的 states 里声明；条件、动作、时间戳（cyclesSince、stamp）引用的都要声明过。NPC 的 once 行要有名字可记。
+    // 条件、动作、时间戳引用的剧情状态都要在对话文件的 states 里声明；NPC 的 once 行要有名字。
     private static void CheckStory(SortedDictionary<string, JsonNode> files)
     {
         var states = new Dictionary<string, HashSet<string>>();
         foreach (var kv in files)
-            if (kv.Key.StartsWith("base/dialogue/") && kv.Value?["states"] is JsonObject declared)
+            if (kv.Key.StartsWith("dialogue/") && kv.Value?["states"] is JsonObject declared)
                 foreach (var line in declared)
                     if (!states.TryAdd(line.Key, line.Value is JsonArray a ? a.Select(v => (string)v).ToHashSet() : new HashSet<string>()))
                         Problem(kv.Key, $"剧情线 '{line.Key}' 重复声明");
@@ -226,18 +206,19 @@ internal static class Program
         }
     }
 
-    // 已发布的段只追加不改：与最新的 v* tag 比，每个已发布的段逐值相同
+    // 已发布的迁移段只追加不改：与最新的 v* tag 逐值比
     private static void CheckMigrations(SortedDictionary<string, JsonNode> files)
     {
-        const string rel = "base/migrations.json";
+        const string rel = "migrations.json";
         string tag = Git("describe", "--tags", "--abbrev=0", "--match", "v*");
         if (string.IsNullOrEmpty(tag)) { Console.WriteLine("migrations: no v* tag, skipped"); return; }
-        string old = Git("show", $"{tag}:content/{rel}");
+        // v0.0.1 及更早的 tag 里内容还在 content/base/ 下
+        string old = Git("show", $"{tag}:content/{rel}") ?? Git("show", $"{tag}:content/base/{rel}");
         if (old == null || !(JsonNode.Parse(old) is JsonObject published)) { Problem(rel, $"读不到 {tag} 的迁移表"); return; }
         files.TryGetValue(rel, out JsonNode now);
         foreach (var kv in published)
         {
-            if (kv.Key == "next" || kv.Key.StartsWith("_")) continue;
+            if (kv.Key == "next" || kv.Key.StartsWith("_") || kv.Value is JsonArray { Count: 0 } && now?[kv.Key] == null) continue;
             if (!JsonNode.DeepEquals(kv.Value, now?[kv.Key])) Problem(rel, $"已发布的段 {kv.Key} 与 {tag} 不同（已发布的段只能追加到 next，不能改）");
         }
     }
@@ -258,7 +239,7 @@ internal static class Program
         catch (Exception) { return null; }
     }
 
-    // 泰拉物品名要本机的原版数据导出（游戏首次运行时生成），找不到就跳过；rw: 名取自 RwItems/CritterItems 的 Keys
+    // 要本机的原版数据导出（游戏首次运行时生成），找不到就跳过
     private static void CheckItemNames(SortedDictionary<string, JsonNode> files)
     {
         string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow", "Videocult", "Rain World", "rwterraria");
@@ -268,12 +249,28 @@ internal static class Program
         using (JsonDocument d = JsonDocument.Parse(File.ReadAllText(dump)))
             foreach (JsonElement e in d.RootElement.GetProperty("items").EnumerateArray())
                 if (e.TryGetProperty("name", out JsonElement n)) names.Add(n.GetString());
-        foreach (string cs in new[] { "RwItems.cs", "CritterItems.cs" })
-            foreach (Match m in Regex.Matches(File.ReadAllText(Path.Combine(_repo, "src", "RwTerraria", "Items", cs)), @"\[""(\w+)""\]\s*="))
-                names.Add("rw:" + m.Groups[1].Value);
+        if (files.TryGetValue("items/items.json", out JsonNode items) && items?["items"] is JsonObject rw)
+            foreach (var kv in rw) names.Add("rw:" + kv.Key);
         foreach (var kv in files)
             if (Plain(kv.Value) is Dictionary<string, object> root)
                 ItemRefs.Normalize(kv.Key, root, s => names.Contains(s) ? 0 : (int?)null, msg => Problems.Add("content/" + msg));
+    }
+
+    // RwItems.cs 里按物品名写的编号常量要与 items.json 一致
+    private static void CheckItemConsts(SortedDictionary<string, JsonNode> files)
+    {
+        const string src = "src/RwTerraria/Items/RwItems.cs";
+        if (!(files.TryGetValue("items/items.json", out JsonNode items) && items?["items"] is JsonObject rw)) return;
+        var nameOf = new Dictionary<long, string>();
+        foreach (var kv in rw) if (kv.Value?["id"] is JsonValue v) nameOf[v.GetValue<long>()] = kv.Key;
+        foreach (Match m in Regex.Matches(File.ReadAllText(Path.Combine(_repo, src)), @"\b([A-Z]\w*)\s*=\s*(1\d{5})\b"))
+        {
+            string name = m.Groups[1].Value;
+            long id = long.Parse(m.Groups[2].Value);
+            long? want = rw[name]?["id"]?.GetValue<long>();
+            if (want != null && want != id) Problems.Add($"{src}: {name} = {id}，items.json 里是 {want}");
+            else if (want == null && name != "FirstId" && nameOf.TryGetValue(id, out string other)) Problems.Add($"{src}: {name} = {id}，items.json 里这个编号是 {other}");
+        }
     }
 
     /// <summary>转成游戏里 Json.Deserialize 的形状（对象、列表、long、double、string、bool、null）。</summary>

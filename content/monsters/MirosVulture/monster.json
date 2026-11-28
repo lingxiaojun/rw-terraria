@@ -1,0 +1,11 @@
+{
+  "body": {"from": "MirosVulture"},
+  "lethality": "mid",
+  "damageRatio": { "hit": 0.74 },
+  "knockbackResist": 0.2,
+  "drops": {
+    "items": [
+      { "item": "rw:SteelBeakBlade", "chance": "1", "min": 1, "max": 2, "expertMin": 2, "expertMax": 2 }
+    ]
+  }
+}

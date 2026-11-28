@@ -4,10 +4,13 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 找玩家的统一入口：本机操作的、离某处最近的、满足条件的；单人时都是同一个玩家，联机时含别人的化身。
+    // 找玩家的统一入口；联机时含别人的化身。
     internal static class TerraPlayers
     {
-        internal static bool IsLocal(Player p) => p != null && p.AI == null && p.playerState.playerNumber == 0 && Online.OnlineModule.IsMine(p.abstractPhysicalObject);
+        internal static bool IsLocal(Player p) => p != null && !p.isNPC && p.playerState.playerNumber == 0 && Online.OnlineModule.IsMine(p.abstractPhysicalObject);
+
+        /// <summary>泰拉角色接管的玩家，不含 NPC 猫。</summary>
+        internal static bool IsTerra(Creature c) => c is Player p && !p.isNPC;
 
         internal static Player Local(RainWorldGame game)
         {

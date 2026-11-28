@@ -9,7 +9,7 @@ using System.Text;
 using System.Web.Script.Serialization;
 
 // 用法: TerraDump <Terraria.exe> <输出.json>
-// 反射加载泰拉、不开窗口，导出物品、配方、放置物、方块属性、弹幕默认值、装备/套装/增益效果、坐骑与物品/NPC 的声音。
+// 反射加载泰拉、不开窗口，导出物品、配方、放置物、方块属性、弹幕默认值、装备/套装/增益效果、坐骑、物品/NPC 的声音与整理背包的分类。
 static partial class Program
 {
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
@@ -94,6 +94,7 @@ static partial class Program
         Try("tile data 1", () => Call(main, "Initialize_TileAndNPCData1"));
         Try("tile data",() => Call(main, "Initialize_TileAndNPCData2"));
         Try("TileObjectData", () => Call(T("Terraria.ObjectData.TileObjectData"), "Initialize"));
+        Try("item sets", () => Call(main, "Initialize_Items"));
 
         MethodInfo setDefaults = null;
         foreach (MethodInfo m in itemT.GetMethods())
@@ -134,16 +135,23 @@ static partial class Program
         });
 
         var isMaterial = Get(T("Terraria.ID.ItemID+Sets"), "IsAMaterial") as bool[];
+        var isStaff = Get(T("Terraria.Item"), "staff") as bool[];
         var skipUseSound = Get(T("Terraria.ID.ItemID+Sets"), "SkipsInitialUseSound") as bool[];
         var textureCopies = new Dictionary<string, object>();
         if (Get(T("Terraria.ID.ItemID+Sets"), "TextureCopyLoad") is int[] copies)
             for (int id = 1; id < copies.Length; id++)
                 if (copies[id] > 0) textureCopies[id.ToString()] = copies[id];
         var itemFrames = new Dictionary<string, object>();
+        var itemFrameAnim = new Dictionary<string, object>();
         Call(T("Terraria.Main"), "InitializeItemAnimations");
         if (Get(T("Terraria.Main"), "itemAnimations") is Array anims)
             for (int id = 1; id < anims.Length; id++)
-                if (anims.GetValue(id) is object an && Convert.ToInt32(Get(an, "FrameCount")) > 1) itemFrames[id.ToString()] = Get(an, "FrameCount");
+                if (anims.GetValue(id) is object an && Convert.ToInt32(Get(an, "FrameCount")) > 1)
+                {
+                    itemFrames[id.ToString()] = Get(an, "FrameCount");
+                    // 格子里播放用：每帧刻数、来回播、其实不动（DrawAnimationVertical）
+                    itemFrameAnim[id.ToString()] = new object[] { Get(an, "TicksPerFrame"), Get(an, "PingPong") is true ? 1 : 0, Get(an, "NotActuallyAnimating") is true ? 1 : 0 };
+                }
         var usedTiles = new SortedSet<int>();
         var items = new List<object>();
         for (int id = 1; id < count; id++)
@@ -157,6 +165,7 @@ static partial class Program
             }
             // material 在 SetDefaults 时取自 IsAMaterial，而这张表要配方建好后才有
             if (isMaterial != null && isMaterial[id]) row["material"] = true; else row.Remove("material");
+            if (isStaff != null && isStaff[id]) row["staff"] = true;
             Try("use sound " + id, () =>
             {
                 object snd = SoundRow(Get(it, "UseSound"));
@@ -234,6 +243,7 @@ static partial class Program
             ["items"] = items,
             ["itemTextureCopies"] = textureCopies,
             ["itemFrames"] = itemFrames,
+            ["itemFrameAnim"] = itemFrameAnim,
             ["groups"] = groups,
             ["recipes"] = recipeRows,
             ["tiles"] = tiles,
@@ -241,9 +251,8 @@ static partial class Program
             ["projectiles"] = projectiles,
         };
         DumpEquips(doc, itemObjs, count);
-        // 在增益导出之后：坐骑表建好后坐骑增益的 UpdateBuffs 会真的上坐骑
-        DumpMounts(doc);
         DumpNpcs(doc);
+        DumpSorting(doc, itemObjs);
         string json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(doc);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output)));
         File.WriteAllText(output + ".tmp", json, new UTF8Encoding(false));
@@ -324,7 +333,7 @@ static partial class Program
         "createTile", "createWall", "placeStyle", "noMelee", "noUseGraphic", "accessory", "useAmmo", "ammo", "notAmmo",
         "rare", "value", "material", "defense", "crit", "mana", "healLife", "healMana", "potion", "melee", "ranged", "magic",
         "summon", "headSlot", "bodySlot", "legSlot", "vanity", "channel", "flame", "buffType", "buffTime", "tileWand", "lifeRegen",
-        "fishingPole", "bait", "questItem", "expertOnly", "wingSlot", "balloonSlot", "shoeSlot", "backSlot", "frontSlot", "handOnSlot",
+        "fishingPole", "bait", "questItem", "expert", "expertOnly", "wingSlot", "balloonSlot", "shoeSlot", "backSlot", "frontSlot", "handOnSlot",
         "handOffSlot", "shieldSlot", "neckSlot", "faceSlot", "waistSlot",
         "glowMask", "stringColor", "mountType", "useSoundPitch",
     };
@@ -361,12 +370,21 @@ static partial class Program
         try { return d.DynamicInvoke() as string; } catch { return null; }
     }
 
-    // 起始帧计算同 TileObject.Place（alternate = 0）
+    // alts 为备选放法，依次尝试
     static object Placement(int tile, int style)
     {
         Type tod = T("Terraria.ObjectData.TileObjectData");
         object d = Call(tod, "GetTileData", tile, style, 0);
         if (d == null) return null;
+        var row = Placement(tod, d, style);
+        var alts = new List<object>();
+        for (int a = 1; a <= (int)Get(d, "AlternatesCount"); a++) alts.Add(Placement(tod, Call(tod, "GetTileData", tile, style, a), style));
+        if (alts.Count > 0) row["alts"] = alts;
+        return row;
+    }
+
+    static Dictionary<string, object> Placement(Type tod, object d, int style)
+    {
         int s = (int)tod.GetMethod("CalculatePlacementStyle").Invoke(d, new object[] { style, 0, 0 });
         int wrap = (int)Get(d, "StyleWrapLimit"), line = 0;
         if (wrap > 0) { line = s / wrap * (int)Get(d, "StyleLineSkip"); s %= wrap; }
@@ -390,6 +408,7 @@ static partial class Program
             ["left"] = Anchor(Get(d, "AnchorLeft")),
             ["right"] = Anchor(Get(d, "AnchorRight")),
             ["wall"] = Get(d, "AnchorWall"),
+            ["dir"] = Convert.ToInt32(Get(d, "Direction")),
         };
     }
 

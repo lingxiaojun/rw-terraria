@@ -2,13 +2,10 @@ using RWCustom;
 using RwTerraria.Core;
 using RwTerraria.Creatures;
 using RwTerraria.Creatures.Moves;
-using RwTerraria.PlayerSys;
 using UnityEngine;
 
 namespace RwTerraria.Bosses.HiVulture
 {
-    // 工业区主线 Boss：魔王秃鹫，分地面与空中；招式间隙地面爬向玩家，空中盘在玩家斜上方。
-    // 冲撞、俯冲与落地撞碎玩家放置物。
     [BossBehavior("hi_vulture")]
     internal sealed class HiVultureBoss : Boss
     {
@@ -19,9 +16,8 @@ namespace RwTerraria.Bosses.HiVulture
         private readonly LandMove _land;
         private readonly JetDive _dive;
         private readonly TuskShot _tusk;
-        private readonly FeatherFan _feathers;
         private readonly VultureMove[] _all;
-        private int _peckCd, _ramCd, _diveCd, _tuskCd, _featherCd, _stateTime, _airMoves, _high, _idle;
+        private int _peckCd, _ramCd, _diveCd, _tuskCd, _stateTime, _airMoves, _high, _idle;
         private Move _lastAir;
         private bool _wasAir, _hold;
 
@@ -38,8 +34,7 @@ namespace RwTerraria.Bosses.HiVulture
             _land = new LandMove(_body);
             _dive = new JetDive(_body);
             _tusk = new TuskShot(_body);
-            _feathers = new FeatherFan(_body);
-            _all = new VultureMove[] { _peck, _ram, _takeOff, _land, _dive, _tusk, _feathers };
+            _all = new VultureMove[] { _peck, _ram, _takeOff, _land, _dive, _tusk };
             _body.Ended = Ended;
         }
 
@@ -49,14 +44,15 @@ namespace RwTerraria.Bosses.HiVulture
             _body.Source = Def.Id;
             _body.Noter = Note;
             _body.SmashPlaced = true;
-            Creature c = SpawnAtDenOr(room, Def.Spawn ?? new IntVector2(room.TileWidth / 2, room.TileHeight / 2));
+            IntVector2 at = Def.Spawn ?? new IntVector2(room.TileWidth / 2, room.TileHeight / 2);
+            Creature c = SpawnFromSkyOr(room, at);
             if (c != null) c.abstractCreature.saveCreature = false;
             _body.Reset();
-            _body.Dest = null;
+            _body.Dest = room.MiddleOfTile(at);
             _body.Tusks = _tusk;
             _body.Air = null;
             _body.TuskRange = ContentDb.Float(ContentDb.Obj(MonsterData, "tusk"), "maxRange", 0f);
-            _peckCd = _ramCd = _diveCd = _tuskCd = _featherCd = _stateTime = _airMoves = _high = _idle = 0;
+            _peckCd = _ramCd = _diveCd = _tuskCd = _stateTime = _airMoves = _high = _idle = 0;
             _lastAir = null;
             return c;
         }
@@ -68,29 +64,29 @@ namespace RwTerraria.Bosses.HiVulture
             base.Despawn();
         }
 
-        internal override void FightUpdate(Player player)
+        internal override void FightUpdate(Player player) => Act(FightTarget(player));
+
+        protected override void Act(Creature target)
         {
             if (!(Body is Vulture v) || v.room == null) return;
-            _body.HoldModes();
-            if (_body.Air == null) _body.Air = _body.Airborne;
+            bool friend = State == BossState.Present;
+            if (!friend || _body.Current != null) _body.HoldModes();
+            if (_body.Air == null || friend && _body.Current == null) _body.Air = _body.Airborne;
             float rage = Health != null ? 1f - (float)Health.Life / Health.LifeMax : 0f;
             foreach (VultureMove m in _all) m.Rage = rage;
             if (_peckCd > 0) _peckCd--;
             if (_ramCd > 0) _ramCd--;
             if (_diveCd > 0) _diveCd--;
             if (_tuskCd > 0) _tuskCd--;
-            if (_featherCd > 0) _featherCd--;
             bool air = _body.Airborne;
             if (air != _wasAir) { _wasAir = air; _stateTime = 0; Note(air ? "airborne" : "grounded"); }
             _stateTime++;
-            if (_body.Update(player) && v.Consious && player != null) Decide(v, player, air);
+            if (_body.Update(target) && v.Consious && target != null) Decide(v, target, air, friend);
         }
 
         internal override bool ForceMove(string key, Player p)
         {
-            // hold：停止自己出招（只跟随），free：恢复
             if (key == "hold" || key == "free") { _hold = key == "hold"; return true; }
-            // noreel / reel：獠牙拴住后不收绳 / 照常收绳
             if (key == "noreel" || key == "reel") { _tusk.NoReel = key == "noreel"; return true; }
             if (key == "tuskLatch") { _tusk.ForceLatch(p); return true; }
             foreach (VultureMove m in _all)
@@ -98,15 +94,14 @@ namespace RwTerraria.Bosses.HiVulture
             return false;
         }
 
-        private void Decide(Vulture v, Player p, bool air)
+        private void Decide(Vulture v, Creature p, bool air, bool friend)
         {
             if (_hold) { _body.Dest = air ? Hover(v, p) : _body.Beside(MoveBehavior.Center(p), _peck.Reach * 0.75f); return; }
             Vector2 c = MoveBehavior.Center(p);
-            TerraPlayerState st = TerraPlayerState.For(p);
             if (!air)
             {
                 _body.Dest = _body.Beside(c, _peck.Reach * ContentDb.Float(ContentDb.Obj(MonsterData, "peck"), "standoff", 0.75f));
-                float ground = _body.Ground, dx = c.x - v.mainBodyChunk.pos.x, dy = st.Feet.y - ground;
+                float ground = _body.Ground, dx = c.x - v.mainBodyChunk.pos.x, dy = MoveBehavior.Feet(p).y - ground;
                 var ram = ContentDb.Obj(MonsterData, "ram");
                 var to = ContentDb.Obj(MonsterData, "takeoff");
                 _high = dy > ContentDb.Float(to, "highDy", 90f) ? _high + 1 : 0;
@@ -114,13 +109,13 @@ namespace RwTerraria.Bosses.HiVulture
                 if (_peckCd == 0 && _peck.InRange(p, 0f)) { _peck.Begin(p); return; }
                 if (_ramCd == 0 && Mathf.Abs(dx) <= ContentDb.Float(ram, "range", 400f) && Mathf.Abs(dx) >= ContentDb.Float(ram, "minDist", 140f)
                     && Mathf.Abs(dy) <= ContentDb.Float(ram, "maxDy", 60f) && _body.Lane(new Vector2(v.mainBodyChunk.pos.x, ground + 10f), c)) { _ram.Begin(p); return; }
-                if (Mathf.Abs(dx) > ContentDb.Float(ram, "range", 400f) + 60f || _high > Ticks(ContentDb.Float(to, "highTime", 0.5f))
-                    || _stateTime > Ticks(ContentDb.Float(to, "groundTime", 6f)) || _idle > Ticks(ContentDb.Float(to, "idleTime", 2f))) _takeOff.Begin(p);
+                if (!friend && (Mathf.Abs(dx) > ContentDb.Float(ram, "range", 400f) + 60f || _high > Ticks(ContentDb.Float(to, "highTime", 0.5f))
+                    || _stateTime > Ticks(ContentDb.Float(to, "groundTime", 6f)) || _idle > Ticks(ContentDb.Float(to, "idleTime", 2f)))) _takeOff.Begin(p);
                 return;
             }
             _body.Dest = Hover(v, p);
             var land = ContentDb.Obj(MonsterData, "land");
-            if (st.Grounded && (_airMoves >= ContentDb.Int(land, "afterMoves", 2) || _stateTime > Ticks(ContentDb.Float(land, "afterTime", 6f))) && _land.Spot(p).HasValue)
+            if (!friend && MoveBehavior.Grounded(p) && (_airMoves >= ContentDb.Int(land, "afterMoves", 2) || _stateTime > Ticks(ContentDb.Float(land, "afterTime", 6f))) && _land.Spot(p).HasValue)
             {
                 _land.Begin(p);
                 return;
@@ -129,7 +124,6 @@ namespace RwTerraria.Bosses.HiVulture
             bool sees = v.room.VisualContact(_body.Head.pos, c);
             var pick = new System.Collections.Generic.List<VultureMove>();
             if (_tuskCd == 0 && _tusk.Ready && sees && InRange(_tusk, d, 250f, 1650f)) pick.Add(_tusk);
-            if (_featherCd == 0 && sees && InRange(_feathers, d, 150f, 600f)) pick.Add(_feathers);
             if (_diveCd == 0 && sees && InRange(_dive, d, 120f, 520f)) pick.Add(_dive);
             if (pick.Count > 1) pick.Remove(_lastAir as VultureMove);
             if (pick.Count == 0) return;
@@ -150,7 +144,7 @@ namespace RwTerraria.Bosses.HiVulture
 
         private float Weight(VultureMove m) => ContentDb.Float(ContentDb.Obj(MonsterData, m.Key), "weight", 1f);
 
-        private Vector2 Hover(Vulture v, Player p)
+        private Vector2 Hover(Vulture v, Creature p)
         {
             Vector2 c = MoveBehavior.Center(p);
             var hover = ContentDb.Obj(MonsterData, "hover");
@@ -164,12 +158,10 @@ namespace RwTerraria.Bosses.HiVulture
             if (m == _peck) _peckCd = Ticks(cd);
             else if (m == _ram) _ramCd = Ticks(cd);
             else if (m == _dive) _diveCd = Ticks(cd);
-            else if (m == _feathers) _featherCd = Ticks(cd);
             else if (m == _tusk) _tuskCd = Ticks(cd);
-            bool airMove = m == _dive || m == _tusk || m == _feathers;
+            bool airMove = m == _dive || m == _tusk;
             if (airMove) _lastAir = m;
             if (airMove && r == Creatures.Moves.Move.Result.Done) _airMoves++;
-            // 落不下去也清零：先回去出空中招，不连着重试
             if (m == _takeOff || m == _land) _airMoves = 0;
             if (m == _land && r == Creatures.Moves.Move.Result.Cancelled) _stateTime = 0;
             _idle = 0;

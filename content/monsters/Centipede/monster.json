@@ -1,0 +1,12 @@
+{
+  "body": { "from": "Centipede" },
+  "bestiary": {"region": "SU"},
+  "lethality": "low",
+  "knockbackResist": 0.2,
+  "drops": {
+    "items": [
+      { "item": "rw:CentiCord" },
+      { "item": "rw:CentiShell" }
+    ]
+  }
+}

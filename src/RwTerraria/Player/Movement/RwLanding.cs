@@ -1,11 +1,8 @@
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 
 namespace RwTerraria.PlayerSys
 {
-    // 按雨世界规则结算的下落：不算泰拉摔落伤害，落差换成蛞蝓猫同高度落下的撞击速度，超过致死速度就死，否则无伤。
-    // 泰拉下落有终端速度，所以按落差（取最高点）重算而不比较本体速度。落水、抓绳、滑墙即结束且不结算。
-    // 出管道与新玩家的第一次下落走这条规则。
+    // 按雨世界规则结算的下落：落差换成蛞蝓猫同高度落下的撞击速度，超过致死速度就死，否则无伤。
     internal static class RwLanding
     {
         internal const float LethalSpeed = 60f;
@@ -17,7 +14,7 @@ namespace RwTerraria.PlayerSys
             internal float TopY;
         }
 
-        private static readonly ConditionalWeakTable<Player, State> Table = new ConditionalWeakTable<Player, State>();
+        private static readonly GameTable<Player, State> Table = new GameTable<Player, State>();
 
         internal static void Enable()
         {
@@ -56,7 +53,7 @@ namespace RwTerraria.PlayerSys
             float speed = ImpactSpeed(s.TopY - feetY, g);
             if (speed <= LethalSpeed) return false;
             Log.Info($"vanilla landing: drop {s.TopY - feetY:0} px, impact {speed:0.0} > {LethalSpeed}: lethal");
-            PlayerHealth.For(p).Hit(new Hurt { Source = "FallVanilla", Damage = 99999, Vary = false, IgnoreImmune = true, Dodgeable = false, Retaliate = false });
+            PlayerHealth.For(p).Hit(new Hurt { Source = "FallVanilla", Damage = 99999, Vary = false, IgnoreImmune = true });
             return true;
         }
 

@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 按 Unity 帧读原始键鼠（暂停时泰拉动作被挂起）；改键时下一个新按下的键（含鼠标键，Esc 除外）成为该动作唯一的键。
+    // 按 Unity 帧读原始键鼠，因为暂停时泰拉动作被挂起。
     internal sealed class PauseMenuView
     {
         private const float PW = 670f, PH = 540f, B = 20f;
@@ -112,7 +112,7 @@ namespace RwTerraria.UI
                 bool listening = PauseMenu.Rebinding == a;
                 float t = (Anim(id, 0.7f, 0.8f, listening) - 0.7f) / 0.1f;
                 Color col = listening ? Gold : Color.Lerp(Color.gray, Color.white, t);
-                string name = ActionName(a), keys = listening ? Lang.Get("menu.settings.pressKey") : KeysName(TerraInput.Bindings[a]);
+                string name = ActionName(a), keys = listening ? Lang.Get("menu.settings.pressKey") : TerraInput.Bindings[a].Length == 0 ? "-" : KeysName(TerraInput.Bindings[a]);
                 float sc = MenuText.Fit(name + "  " + keys, 0.7f, cw - 12f);
                 _ui.Text(id, name, TerraFontId.MouseText, x + 6f, y, 0f, 0.5f, sc, col);
                 _ui.Text(id + "#k", keys, TerraFontId.MouseText, x + cw - 6f, y, 1f, 0.5f, sc, col);
@@ -228,13 +228,16 @@ namespace RwTerraria.UI
                 case TerraAction.QuickMana: return Legacy(156, "menu.action.quickMana");
                 case TerraAction.QuickBuff: return Legacy(157, "menu.action.quickBuff");
                 case TerraAction.QuickMount: return Legacy(158, "menu.action.quickMount");
+                case TerraAction.EchoStance: return Lang.Get("menu.action.echoStance");
+                case TerraAction.EchoBlink: return Lang.Get("menu.action.echoBlink");
+                case TerraAction.EchoStill: return Lang.Get("menu.action.echoStill");
                 default: return Lang.Get("menu.action.hotbar", "n", a - TerraAction.Hotbar1 + 1);
             }
         }
 
         private static string Legacy(int i, string key) => TerraLang.Has("LegacyMenu." + i) ? TerraLang.Get("LegacyMenu." + i) : Lang.Get(key);
 
-        private static string KeysName(KeyCode[] keys)
+        internal static string KeysName(KeyCode[] keys)
         {
             var list = new List<KeyCode>(keys);
             var names = new List<string>();

@@ -1,0 +1,8 @@
+{
+  "rare": ["RedLizard", "KingVulture", "RedCentipede", "BigEel"],
+  "items": {
+    "CopperWatch": ["watch1"], "SilverWatch": ["watch2"], "GoldWatch": ["watch3"],
+    "Radar": ["radar"], "Stopwatch": ["stopwatch"], "DPSMeter": ["dps"], "LifeformAnalyzer": ["lifeform"],
+    "rw:AffinityReader": ["affinity"]
+  }
+}

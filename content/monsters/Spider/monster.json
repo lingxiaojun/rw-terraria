@@ -1,0 +1,10 @@
+{
+  "body": { "from": "Spider" },
+  "bestiary": {"region": "SH"},
+  "knockbackResist": 1.0,
+  "damage": { "swarm": 3, "default": 16 },
+  "drops": {
+    "value": 0,
+    "items": []
+  }
+}

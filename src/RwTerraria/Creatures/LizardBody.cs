@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using MonoMod.RuntimeDetour;
 using RwTerraria.Core;
 using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 蜥蜴类身体（三节：头、躯干、尾根）的接入与通用操作。
+    // 蜥蜴类身体（头、躯干、尾根三节）的接入与通用操作。
     internal static class LizardBody
     {
         internal static void Enable()
@@ -27,80 +26,42 @@ namespace RwTerraria.Creatures
                 orig(self);
                 CreatureBehaviors.Get(self.lizard)?.AfterAI();
             };
-            // 原版只认头前 biteInFront 处一点：被咬中的猎物原版是叼走的，不会贴在头上；泰拉玩家咬一口就放开，
-            // 所以从头到嘴尖整段都算嘴里，张嘴、冷却、下嘴概率照原版
             On.Lizard.AttemptBite += (orig, self, c) =>
             {
                 if (CreatureBehaviors.Get(self)?.SuspendAI ?? false) return;
-                if (c is Player p && PlayerSys.TerraPlayerState.For(p).DrivenByTerraMovement && self.grasps[0] == null && self.Consious
-                    && self.JawReadyForBite && InSnout(self, p) is BodyChunk ch && UnityEngine.Random.value < self.lizardParams.biteChance)
-                {
-                    self.Bite(ch);
-                    return;
-                }
+                if (PlayerSys.Followers.Leader(self) != null) return;
+                // 顺口咬的旧目标不清的话，骑手会被咬
+                if (c is Player friend && (PlayerSys.Riding.Like(self, friend) ?? -1f) >= PlayerSys.Riding.Threshold) return;
+                if (c is Player p && PlayerSys.TerraPlayerState.For(p).DrivenByTerraMovement && SnoutBite(self, p)) return;
                 orig(self, c);
-            };
-            _chainHook = new Hook(typeof(LizardJumpModule).GetProperty("canChainJump").GetGetMethod(),
-                (Func<Func<LizardJumpModule, bool>, LizardJumpModule, bool>)((orig, self) => orig(self) || (JumpSearch(self.lizard) > 0 && self.lizard.grasps[0] == null)));
-            GameplayHooks.Track(_chainHook);
-            On.LizardJumpModule.JumpFinder.Update += (orig, self) =>
-            {
-                orig(self);
-                int n = JumpSearch(self.owner.lizard);
-                for (int i = 1; i < n && !self.slatedForDeletion; i++)
-                    for (int k = Mathf.Max(1, 100 / Mathf.Max(1, self.owner.jumpFinders.Count)); k >= 0; k--) self.Iterate();
-            };
-            On.LizardGraphics.ctor += (orig, self, ow) =>
-            {
-                orig(self, ow);
-                if (JumpSearch(self.lizard) > 0 && !self.cosmetics.Exists(c => c is LizardCosmetics.JumpRings))
-                {
-                    int at = self.startOfExtraSprites + self.extraSprites;
-                    self.AddCosmetic(at, new LizardCosmetics.JumpRings(self, at));
-                }
-            };
-            On.LizardSpit.Update += (orig, self, eu) =>
-            {
-                bool stuck = self.stickChunk != null;
-                orig(self, eu);
-                if (stuck || !(self.stickChunk?.owner is Player p)) return;
-                Dictionary<string, object> spit = ContentDb.Obj(Combat.MonsterDefs.Of(self.lizard)?.Raw, "spit");
-                int buff = ContentDb.Int(spit, "buff", 0);
-                if (buff > 0) PlayerSys.PlayerBuffs.For(p).Add(buff, Mathf.RoundToInt(ContentDb.Float(spit, "seconds", 3f) * 60f));
             };
         }
 
-        private static Hook _chainHook;
+        /// <summary>咬一口就放开的目标从身子到画面上的头整段都算嘴里（只认头前一点的话猎物会被叼走）。</summary>
+        internal static bool SnoutBite(Lizard l, Creature c)
+        {
+            if (l.grasps[0] != null || !l.Consious || !l.JawReadyForBite || !(InSnout(l, c) is BodyChunk ch) || UnityEngine.Random.value >= l.lizardParams.biteChance) return false;
+            l.Bite(ch);
+            return true;
+        }
 
-        private static BodyChunk InSnout(Lizard l, Player p)
+        internal static BodyChunk InSnout(Lizard l, Creature c)
         {
             Vector2 head = l.mainBodyChunk.pos;
-            Vector2 tip = head + (head - l.bodyChunks[1].pos).normalized * l.lizardParams.biteInFront;
-            foreach (BodyChunk ch in p.bodyChunks)
+            Vector2 tip = PlayerSys.Catching.Mouth(l);
+            float headRad = l.graphicsModule is LizardGraphics g ? g.head.rad : 0f;
+            foreach (BodyChunk ch in c.bodyChunks)
             {
                 Vector2 seg = tip - head;
                 float t = Mathf.Clamp01(Vector2.Dot(ch.pos - head, seg) / Mathf.Max(1e-4f, seg.sqrMagnitude));
-                if (Vector2.Distance(head + seg * t, ch.pos) <= Mathf.Max(8f, ch.rad) + l.lizardParams.biteRadBonus) return ch;
+                if (Vector2.Distance(head + seg * t, ch.pos) <= Mathf.Max(8f, ch.rad) + headRad + l.lizardParams.biteRadBonus) return ch;
             }
             return null;
         }
 
-        private static int JumpSearch(Lizard l) => l == null ? 0 : Combat.MonsterDefs.Of(l)?.Body?.JumpSearch ?? 0;
-
         // 品种参数是同类共用的：改之前复制一份给这只
         private static LizardBreedParams Own(Lizard l) =>
             l.lizardParams = (LizardBreedParams)typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(l.lizardParams, null);
-
-        internal static void AddTongue(Lizard l)
-        {
-            LizardBreedParams p = Own(l);
-            p.tongue = true;
-            p.tongueAttackRange = 350f;
-            p.tongueWarmUp = 8;
-            p.tongueSegments = 10;
-            p.tongueChance = 0.1f;
-            l.tongue = new LizardTongue(l);
-        }
 
         internal static void Rescale(Lizard l, float s, float speed)
         {
@@ -131,6 +92,13 @@ namespace RwTerraria.Creatures
             ai.hunger = 1f;
             ai.runSpeed = Mathf.Max(ai.runSpeed, 0.85f);
             if (ai.behavior != LizardAI.Behavior.Hunt) ai.creature.abstractAI.SetDestination(p.abstractCreature.pos);
+        }
+
+        // 雨世界蜥蜴血少会回巢养伤，Boss 不该逃
+        internal static void NoRetreat(LizardAI ai)
+        {
+            foreach (UtilityComparer.UtilityTracker t in ai.utilityComparer.uTrackers)
+                if (t.module.GetType().Name == "LizardInjuryTracker") t.weight = 0f;
         }
 
         // 房间边缘有通向界外的空隙：招式给的速度不能把身体带出房间
@@ -169,7 +137,7 @@ namespace RwTerraria.Creatures
             l.bubbleIntensity = 1f;
         }
 
-        /// <summary>让雨世界 AI 跑向 to：冻结目的地，AI 自己的行为（游荡、回巢）改不了它；离开该状态时由 ClearMotion 解冻。</summary>
+        /// <summary>冻结目的地，雨世界 AI 自己的行为改不了它；由 ClearMotion 解冻。</summary>
         internal static void RunTo(LizardAI ai, Vector2 to)
         {
             AbstractCreatureAI a = ai.creature.abstractAI;

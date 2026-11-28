@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using MonoMod.Cil;
 using RwTerraria.Core;
 using UnityEngine;
@@ -18,7 +17,7 @@ namespace RwTerraria.Combat
             internal int Timer;
         }
 
-        private static readonly ConditionalWeakTable<Creature, Acc> Table = new ConditionalWeakTable<Creature, Acc>();
+        private static readonly GameTable<Creature, Acc> Table = new GameTable<Creature, Acc>();
 
         private static Dictionary<string, object> Cfg => ContentDb.Obj(ContentDb.Game, "rain");
 
@@ -50,7 +49,7 @@ namespace RwTerraria.Combat
             if (n == 0) Log.Warn($"CreatureRain: no Creature.{method} call in {il.Method.FullName}");
         }
 
-        private static bool Covered(Creature c) => !(c is Player) && !CreatureHealth.IsCritter(c);
+        private static bool Covered(Creature c) => !PlayerSys.TerraPlayers.IsTerra(c) && !CreatureHealth.IsCritter(c);
 
         private static void Die(Creature c)
         {
@@ -64,12 +63,12 @@ namespace RwTerraria.Combat
 
         private static void Tick(Creature c)
         {
-            if (c.dead || c.room == null || c is Player) return;
+            if (c.dead || c.room == null || PlayerSys.TerraPlayers.IsTerra(c)) return;
             bool drown = c is AirBreatherCreature ab && ab.lungs < -0.5f;
             float k = Mathf.Max(c.rainDeath * c.rainDeath, drown ? 1f : 0f);
             if (k <= 0f || CreatureHealth.IsCritter(c)) return;
             CreatureHealth h = CreatureHealth.For(c);
-            if (h.RealLife != null || h.DontTakeDamage || h.Dead) return;
+            if (h.DontTakeDamage || h.Dead || h.Vanilla) return;
             Acc a = Table.GetValue(c, x => new Acc());
             a.Life += k * ContentDb.Float(Cfg, h.Boss ? "bossLifePerSecond" : "lifePerSecond", h.Boss ? 0.005f : 0.05f) * h.LifeMax / 40f;
             if (++a.Timer < DotInterval) return;

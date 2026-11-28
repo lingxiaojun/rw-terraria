@@ -1,0 +1,9 @@
+{
+  "body": {"from": "SeaLeech"},
+  "bestiary": {"region": "SL"},
+  "knockbackResist": 1.0,
+  "damage": {"grab": 14, "default": 14},
+  "drops": {
+    "items": []
+  }
+}

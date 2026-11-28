@@ -1,0 +1,9 @@
+{
+  "body": {"from": "JungleLeech"},
+  "bestiary": {"region": "OE"},
+  "knockbackResist": 1.0,
+  "damage": {"grab": 17, "default": 17},
+  "drops": {
+    "items": []
+  }
+}

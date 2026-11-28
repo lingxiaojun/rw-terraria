@@ -47,11 +47,11 @@ namespace RwTerraria.PlayerSys
             Items.PlayerInventory inv = Items.PlayerInventory.For(p);
             var armor = new ArmorLook
             {
-                Head = Mathf.Max(0, inv.Armor[0]?.Def?.HeadSlot ?? 0),
-                Body = Mathf.Max(0, inv.Armor[1]?.Def?.BodySlot ?? 0),
-                Legs = Mathf.Max(0, inv.Armor[2]?.Def?.LegSlot ?? 0),
+                Head = Mathf.Max(0, inv.LookArmor(0)?.Def?.HeadSlot ?? 0),
+                Body = Mathf.Max(0, inv.LookArmor(1)?.Def?.BodySlot ?? 0),
+                Legs = Mathf.Max(0, inv.LookArmor(2)?.Def?.LegSlot ?? 0),
             }.Matched(v.Appearance.Male);
-            TerraBodyLayers.Build(v.Appearance, v.Frames, armor, 0, back, front);
+            TerraBodyLayers.Build(v.Appearance, v.Frames, armor, back, front);
             back.AddRange(front);
             var parts = new[] { new List<TerraLayer>(), new List<TerraLayer>(), new List<TerraLayer>() };
             HashSet<Texture2D> heads = PartTextures(v.Appearance, armor, true), legs = PartTextures(v.Appearance, armor, false);
@@ -131,7 +131,7 @@ namespace RwTerraria.PlayerSys
         {
             sLeaser.sprites = new FSprite[3];
             for (int i = 0; i < 3; i++)
-                sLeaser.sprites[i] = new FSprite(_pieces[i].Canvas.ElementName)
+                sLeaser.sprites[i] = new FSprite(_pieces[i].Canvas.Element)
                 {
                     anchorX = (Pivots[i].x + TerraCanvas.PadX) / TerraCanvas.W,
                     anchorY = 1f - (Pivots[i].y + TerraCanvas.PadTop) / TerraCanvas.H,

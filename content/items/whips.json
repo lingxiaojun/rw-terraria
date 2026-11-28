@@ -1,0 +1,6 @@
+{
+  "CobWhip": { "tagDamage": 3, "buff": 365 },
+  "rw:KelpWhip": { "tagDamage": 6 },
+  "MeteorWhip": { "tagDamage": 2, "effect": "starcrash" },
+  "BoneWhip": { "tagDamage": 7 }
+}

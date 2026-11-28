@@ -1,0 +1,1 @@
+{"room": "LC_betweenwalls", "w": 48, "h": 72, "gravity": 1.0, "cams": [[-220.0, 670.0], [-220.0, -52.0]], "pipes": [["DeadEnd", 15, 63, 11, 63], ["DeadEnd", 15, 61, 11, 61], ["RoomExit", 15, 59, 7, 67], ["CreatureHole", 34, 52, 37, 52], ["RoomExit", 29, 11, 42, 1], ["DeadEnd", 31, 11, 31, 10]]}

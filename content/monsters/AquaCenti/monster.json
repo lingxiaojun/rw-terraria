@@ -1,0 +1,12 @@
+{
+  "body": {"from": "AquaCenti"},
+  "bestiary": {"region": "SL"},
+  "lethality": "mid",
+  "knockbackResist": 0.9,
+  "drops": {
+    "items": [
+      { "item": "rw:CentiCord" },
+      { "item": "rw:CentiShell" }
+    ]
+  }
+}

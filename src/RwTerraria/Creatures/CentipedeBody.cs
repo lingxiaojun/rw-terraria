@@ -1,12 +1,11 @@
 using System.Collections.Generic;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using RWCustom;
 using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 飞蜈蚣类身体：怪的 body 给了 segments / speed 时改节数与飞行推力；行为类经 Control 给目标点与速度倍率，Cut 截短身体。
+    // 飞蜈蚣类身体：按 body 改节数与飞行推力。
     internal static class CentipedeBody
     {
         internal sealed class Control
@@ -15,7 +14,7 @@ namespace RwTerraria.Creatures
             internal float Speed = 1f;
         }
 
-        private static readonly ConditionalWeakTable<Centipede, Control> Controls = new ConditionalWeakTable<Centipede, Control>();
+        private static readonly GameTable<Centipede, Control> Controls = new GameTable<Centipede, Control>();
         private static readonly PropertyInfo ChunksProp = typeof(PhysicalObject).GetProperty("bodyChunks");
         private static readonly FieldInfo LeasersField = typeof(RoomCamera).GetField("spriteLeasers", BindingFlags.Instance | BindingFlags.NonPublic);
         private static int _pending;
@@ -47,15 +46,12 @@ namespace RwTerraria.Creatures
 
         internal static BodyChunk Tail(Centipede c) => c.bodyChunks[c.HeadIndex == 0 ? c.bodyChunks.Length - 1 : 0];
 
-        /// <summary>原地截短到 keep 节（保留 0 号一端），截下的节在 monster 的身体上生成为一只新的飞蜈蚣并返回；甲片随节分给两边。</summary>
         internal static Centipede Cut(Centipede c, int keep, string monster)
         {
             Room room = c.room;
             BodyChunk[] old = c.bodyChunks;
             bool[] shells = (bool[])c.CentiState.shells.Clone();
-            float[] plates = Combat.CentipedePlates.Life(c);
             Rebuild(c, keep, old, 0, shells);
-            Combat.CentipedePlates.Slice(c, plates, 0, keep);
             Regraphics(c, room);
             _pending = old.Length - keep;
             AbstractCreature ac = Monsters.Create(monster, room.world, room.GetWorldCoordinate(old[keep].pos), room.game.GetNewID());
@@ -66,7 +62,6 @@ namespace RwTerraria.Creatures
             ac.RealizeInRoom();
             var piece = (Centipede)ac.realizedCreature;
             Rebuild(piece, old.Length - keep, old, keep, shells);
-            Combat.CentipedePlates.Slice(piece, plates, keep, old.Length - keep);
             Regraphics(piece, room);
             return piece;
         }
@@ -87,6 +82,10 @@ namespace RwTerraria.Creatures
             }
             ChunksProp.SetValue(c, chunks, null);
             c.mainBodyChunkIndex = n / 2;
+            // 物体碰撞粗筛从 0 号节量起，原版 150 只够原版长度，加长后要盖住整条身体
+            float length = 0f;
+            for (int i = 1; i < n; i++) length += chunks[i - 1].rad + chunks[i].rad;
+            c.collisionRange = Mathf.Max(150f, length + 20f);
             var s = new bool[n];
             for (int i = 0; i < n; i++) s[i] = shells == null || shells[offset + i];
             c.CentiState.shells = s;
@@ -130,7 +129,7 @@ namespace RwTerraria.Creatures
                 if (cam.room == room) cam.NewObjectInRoom(c.graphicsModule);
         }
 
-        /// <summary>只用来画的 n 节飞蜈蚣：不进房间的生物与更新列表（没有 AI 与碰撞，别的生物也注意不到），只把原版画法挂进房间与镜头；调用方每 tick 摆身体、更新画法。</summary>
+        /// <summary>只用来画的飞蜈蚣：不进房间与更新列表，调用方每 tick 摆身体。</summary>
         internal static Centipede Puppet(Room room, int n)
         {
             var ac = new AbstractCreature(room.world, StaticWorld.GetCreatureTemplate(CreatureTemplate.Type.Centiwing), null,

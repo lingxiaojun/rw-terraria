@@ -1,0 +1,7 @@
+{
+  "body": {"from": "Overseer"},
+  "life": 5,
+  "defense": 0,
+  "damage": {"default": 0},
+  "critter": true
+}

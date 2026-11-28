@@ -1,0 +1,10 @@
+{
+  "body": {"from": "Deer"},
+  "bestiary": {"region": "LF"},
+  "lethality": "none",
+  "passive": true,
+  "knockbackResist": 0.0,
+  "drops": {
+    "items": []
+  }
+}

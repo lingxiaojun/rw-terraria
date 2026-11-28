@@ -1,0 +1,14 @@
+{
+  "region": "SB",
+  "room": "SB_RIFT",
+  "kind": "main",
+  "solo": true,
+  "trigger": "custom",
+  "noRespawn": true,
+  "milestone": true,
+  "rift": { "room": "SB_L01", "at": [98, 65], "landing": [56, 63] },
+  "entry": [175, 60],
+  "delay": 60, "delayAgain": 15,
+  "light": 0.6,
+  "arena": { "allowPlace": [19, 215], "bounds": [2, 10, 347, 154], "loop": [70, 210] }
+}

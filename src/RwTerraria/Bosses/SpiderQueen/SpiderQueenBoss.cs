@@ -8,8 +8,6 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.SpiderQueen
 {
-    // 阴影城堡主线 Boss：放大的狼蛛，平时雨世界 AI 追咬；血量 50%、10% 时换阶段，卵囊与蜘蛛的上限和孵化种类随之变化。
-    // 卵囊与孵出的蜘蛛算随从，战斗失败时移除，孵出的蜘蛛一直追玩家；本体不会被狼蛛救活。
     [BossBehavior("spider_queen")]
     internal sealed class SpiderQueenBoss : Boss
     {
@@ -38,8 +36,6 @@ namespace RwTerraria.Bosses.SpiderQueen
                 if (QueenHost.Of(self)?.SuspendAI ?? false) return;
                 orig(self);
             };
-            // 不逃、不叼走、不去救别的蜘蛛：一律追玩家（雨世界寻路含爬墙、爬天花板）。
-            // 卡住时留给雨世界的脱困；吐刺蜘蛛要去或已在蹲点时按雨世界的蹲点吐刺（蹲着射程更远），只是不逃
             On.BigSpiderAI.Update += (orig, self) =>
             {
                 bool mine = QueenHost.Of(self.bug) != null || BossDirector.IsMinion(self.creature);
@@ -65,13 +61,11 @@ namespace RwTerraria.Bosses.SpiderQueen
                 self.preyVisualCounter = 0;
                 self.hunt = 1f;
             };
-            // 别的狼蛛不把女王（活着或尸体）当成要救的同伴
             On.BigSpiderAI.TryAddReviveBuddy += (orig, self, candidate) =>
             {
                 if (Monsters.Of(candidate?.representedCreature) == "spider_queen") return;
                 orig(self, candidate);
             };
-            // 孵化按当时活着的随从截断到小蜘蛛、大蜘蛛各自的上限
             SpiderEgg.Limit = (SpiderEgg.Limiter)((TerraCreature egg, ref int small, ref int big) =>
             {
                 if (!(BossDirector.Get("spider_queen") is SpiderQueenBoss q) || !q.Minions.Contains(egg.abstractCreature)) return;
@@ -85,13 +79,13 @@ namespace RwTerraria.Bosses.SpiderQueen
             };
         }
 
-        // 原版狼蛛初见一个生物会先怕、看够一阵才当猎物：直接记成看习惯了
+        // 狼蛛初见生物会先怕、看够一阵才当猎物：直接记成看习惯了。
         private static void Accustom(BigSpiderAI ai)
         {
             for (int i = 0; i < ai.tracker.CreaturesCount; i++)
             {
                 Tracker.CreatureRepresentation r = ai.tracker.GetRep(i);
-                if (r.representedCreature.realizedCreature is Player && r.dynamicRelationship?.state is BigSpiderAI.SpiderTrackState st) st.accustomed = 1800;
+                if (PlayerSys.TerraPlayers.IsTerra(r.representedCreature.realizedCreature) && r.dynamicRelationship?.state is BigSpiderAI.SpiderTrackState st) st.accustomed = 1800;
             }
         }
 
@@ -99,7 +93,7 @@ namespace RwTerraria.Bosses.SpiderQueen
         {
             if (room == null) return null;
             foreach (AbstractCreature ac in room.abstractRoom.creatures)
-                if (ac.realizedCreature is Player p && !p.dead) return p;
+                if (ac.realizedCreature is Player p && p.AI == null && !p.dead) return p;
             return null;
         }
 
@@ -109,7 +103,7 @@ namespace RwTerraria.Bosses.SpiderQueen
             _host.Source = Def.Id;
             _host.Noter = Note;
             _host.SmashPlaced = true;
-            Creature c = SpawnCreature(room, Def.Spawn ?? new IntVector2(room.TileWidth / 2, room.TileHeight / 2));
+            Creature c = SpawnAtDenOr(room, Def.Spawn ?? new IntVector2(room.TileWidth / 2, room.TileHeight / 2));
             _host.Reset();
             _host.Frozen = false;
             _eggCd = Ticks(1.5f);
@@ -124,7 +118,6 @@ namespace RwTerraria.Bosses.SpiderQueen
             base.Despawn();
         }
 
-        // 打败时还没孵的卵囊一并破掉
         internal override void Defeated()
         {
             foreach (AbstractCreature ac in Minions)
@@ -139,12 +132,12 @@ namespace RwTerraria.Bosses.SpiderQueen
             if (_eggCd > 0) _eggCd--;
             if (_webCd > 0) _webCd--;
             if (_pounceCd > 0) _pounceCd--;
-            if (_host.Update(player) && b.Consious && player != null && !_hold) Decide(player);
+            Creature target = FightTarget(player);
+            if (_host.Update(target) && b.Consious && target != null && !_hold) Decide(target, player);
         }
 
         internal override bool ForceMove(string key, Player p)
         {
-            // hold：停止自己出招；freeze：连雨世界行动也停（身体留在原处），free 都解除
             if (key == "hold" || key == "free" || key == "freeze") { _hold = key != "free"; _host.Frozen = key == "freeze"; return true; }
             if (key == _egg.Key) { _egg.Begin(p); return true; }
             if (key == _web.Key) { _web.Begin(p); return true; }
@@ -152,11 +145,11 @@ namespace RwTerraria.Bosses.SpiderQueen
             return false;
         }
 
-        private void Decide(Player p)
+        private void Decide(Creature t, Player player)
         {
-            if (_eggCd == 0 && _egg.CanLay(p)) { _egg.Begin(p); return; }
-            if (_pounceCd == 0 && _pounce.CanPounce(p)) { _pounce.Begin(p); return; }
-            if (_webCd == 0 && _web.CanSpit(p)) _web.Begin(p);
+            if (_eggCd == 0 && _egg.CanLay(t)) { _egg.Begin(t); return; }
+            if (_pounceCd == 0 && _pounce.CanPounce(t)) { _pounce.Begin(t); return; }
+            if (_webCd == 0 && t == player && _web.CanSpit(player)) _web.Begin(player);
         }
 
         private void Ended(Move m, Move.Result r)
@@ -169,15 +162,11 @@ namespace RwTerraria.Bosses.SpiderQueen
 
         internal bool Expert => WorldOptions.Difficulty != Difficulty.Classic;
 
-        /// <summary>阶段档：0 为血量 50% 以上，1 为 50%~10%，2 为 10% 以下。</summary>
         internal int Tier => Mathf.Clamp(Phase, 0, 2);
 
-        /// <summary>按当前阶段抽一次卵囊里的大蜘蛛是否为吐刺蜘蛛。</summary>
         internal bool RollSpitter() => _egg.RollSpitter();
 
         internal float LifeFrac => Health != null ? (float)Health.Life / Health.LifeMax : 1f;
-
-        // ---------- 随从 ----------
 
         internal int SacCount
         {
@@ -189,14 +178,12 @@ namespace RwTerraria.Bosses.SpiderQueen
             }
         }
 
-        /// <summary>egg 的 [经典, 专家及以上] 上限。</summary>
         internal int Cap(string key, int classic, int expert)
         {
             float[] r = ContentDb.Floats(ContentDb.Obj(MonsterData, "egg"), key);
             return Mathf.RoundToInt(Expert ? (r.Length > 1 ? r[1] : expert) : (r.Length > 0 ? r[0] : classic));
         }
 
-        /// <summary>活着的小蜘蛛与大蜘蛛随从数；sacs 时未孵卵囊按将孵出的内容（小蜘蛛 swarm 只、大蜘蛛 1 只）计入。</summary>
         internal void Count(bool sacs, out int small, out int big)
         {
             small = big = 0;
@@ -214,12 +201,11 @@ namespace RwTerraria.Bosses.SpiderQueen
         }
     }
 
-    // 狼蛛身体上的招式宿主：抓住即命中后松开（全 mod 一致），落地时为 bite、空中扑来为 lunge
+    // 狼蛛身体上的招式宿主：抓住即命中后松开，落地为 bite、空中扑来为 lunge。
     internal sealed class QueenHost : MoveBehavior
     {
         internal BigSpider Spider => Body as BigSpider;
 
-        /// <summary>测试用：雨世界行动一并暂停。</summary>
         internal bool Frozen;
 
         internal override bool SuspendAI => Frozen || base.SuspendAI;
@@ -230,7 +216,6 @@ namespace RwTerraria.Bosses.SpiderQueen
             CreatureAttack.Of(attacker, attacker is BigSpider b && !b.Footing ? "lunge" : "bite", p);
     }
 
-    // 产卵：腹部抖动预兆后，在腹部外侧贴着女王所在的表面产一个卵囊；身旁无实心或离玩家、已有卵囊太近时不产
     internal sealed class LayEgg : Move
     {
         private static readonly Vector2[] Sides = { Vector2.down, Vector2.up, Vector2.left, Vector2.right };
@@ -250,31 +235,28 @@ namespace RwTerraria.Bosses.SpiderQueen
 
         private int Swarm => Mathf.RoundToInt(Num("swarm", 4f));
 
-        private int Cap(string key, string expertKey, int lo, int hi)
+        private int SacCap()
         {
-            float[] r = ContentDb.Floats(Parameters, _boss.Expert ? expertKey : key);
-            if (r.Length < 2) r = new float[] { lo, hi };
+            float[] r = ContentDb.Floats(Parameters, _boss.Expert ? "sacsExpert" : "sacs");
+            if (r.Length < 2) r = new float[] { 2, 3 };
             return Mathf.RoundToInt(_boss.Tier == 0 ? r[0] : r[1]);
         }
 
-        /// <summary>卵囊没满、小蜘蛛或大蜘蛛至少一种没到上限（未孵卵囊按将孵出的计入）、腹部旁有贴附点。</summary>
-        internal bool CanLay(Player p)
+        internal bool CanLay(Creature p)
         {
             _why = "sacs or spiders at cap";
-            if (_boss.SacCount >= Cap("sacs", "sacsExpert", 2, 3)) return false;
+            if (_boss.SacCount >= SacCap()) return false;
             _boss.Count(true, out int small, out int big);
             if (small >= _boss.Cap("smallCap", 15, 30) && big >= _boss.Cap("bigCap", 3, 6)) return false;
             return FindSpot(p, out _at, out _mount);
         }
 
-        /// <summary>按当前阶段的 spitterChance 抽大蜘蛛是否为吐刺蜘蛛。</summary>
         internal bool RollSpitter()
         {
             float[] c = ContentDb.Floats(Parameters, "spitterChance");
             return c.Length > 0 && Random.value < c[Mathf.Min(_boss.Tier, c.Length - 1)];
         }
 
-        /// <summary>女王贴着的表面：头或腹部四个方向上（半径 + reach px 内）最近的实心一侧（朝向表面的单位向量）；都没有（悬空、抱着杆子）为 false。</summary>
         internal static bool Surface(BigSpider b, float reach, out Vector2 side)
         {
             side = Vector2.zero;
@@ -289,8 +271,7 @@ namespace RwTerraria.Bosses.SpiderQueen
         internal static SpiderEgg.Mount MountOf(Vector2 side) =>
             side.y < 0f ? SpiderEgg.Mount.Floor : side.y > 0f ? SpiderEgg.Mount.Ceiling : side.x < 0f ? SpiderEgg.Mount.WallLeft : SpiderEgg.Mount.WallRight;
 
-        // 腹部往背离头的方向（沿表面）挪出半径 + 一格，再朝表面走到实心前那格（不行就从腹部那格走）；离玩家 playerGap、离别的卵囊 sacGap 格以上
-        private bool FindSpot(Player p, out Vector2 at, out SpiderEgg.Mount mount)
+        private bool FindSpot(Creature p, out Vector2 at, out SpiderEgg.Mount mount)
         {
             at = Vector2.zero;
             mount = SpiderEgg.Mount.Floor;
@@ -307,7 +288,6 @@ namespace RwTerraria.Bosses.SpiderQueen
                 IntVector2 t = room.GetTilePosition(from);
                 if (!Air(room, t)) continue;
                 IntVector2 s = new IntVector2((int)side.x, (int)side.y);
-                // 往表面方向走到实心前一格（至多 3 格，不进管道口、斜坡等非空气格）
                 for (int k = 0; k < 3 && Air(room, t + s); k++) t += s;
                 if (room.GetTile(t + s).Solid) { tile = t; break; }
             }
@@ -330,27 +310,26 @@ namespace RwTerraria.Bosses.SpiderQueen
             return false;
         }
 
-        internal override void Begin(Player p)
+        internal override void Begin(Creature p)
         {
             if (p != null && !CanLay(p)) { Cancel($"egg: {_why}"); return; }
             _stay[0] = B.bodyChunks[0].pos;
             _stay[1] = B.bodyChunks[1].pos;
-            Enter("eggLay", Stage.Telegraph, Ticks(Num("telegraph", 0.8f)));
+            Enter("eggLay", Ticks(Num("telegraph", 0.8f)));
         }
 
-        internal override void Tick(Player p)
+        internal override void Tick(Creature p)
         {
             switch (State)
             {
                 case "eggLay":
-                    // 雨世界行动暂停时没东西把身体按在表面上：钉在原处，只抖腹部
+                    // 雨世界行动暂停时没东西把身体按在表面上，所以钉在原处。
                     for (int i = 0; i < 2; i++) B.bodyChunks[i].vel = (_stay[i] - B.bodyChunks[i].pos) * 0.3f;
                     B.bodyChunks[1].vel += Custom.RNV() * 1.5f;
                     if (T < Len) return;
-                    // 预兆期间身体会被抖动挪一点：按落定时的腹部重找
                     if (!FindSpot(p ?? Host.Target, out _at, out _mount)) { Cancel($"egg: {_why} after telegraph"); return; }
                     Lay();
-                    Enter("eggRecover", Stage.Recovery, Ticks(Num("recovery", 0.5f)));
+                    Enter("eggRecover", Ticks(Num("recovery", 0.5f)));
                     return;
                 case "eggRecover":
                     if (T >= Len) End(Result.Done);
@@ -372,7 +351,6 @@ namespace RwTerraria.Bosses.SpiderQueen
         }
     }
 
-    // 扑击：伏低预兆后抛物线扑向玩家，飞行中碰到玩家按 lunge 命中并撞碎放置物，中阶段起连扑；range 为 [最近, 最远] 距离（px）
     internal sealed class Pounce : Move
     {
         private readonly SpiderQueenBoss _boss;
@@ -386,8 +364,7 @@ namespace RwTerraria.Bosses.SpiderQueen
 
         private BigSpider B => ((QueenHost)Host).Spider;
 
-        /// <summary>站在地形上、看得见玩家、距离在射程内且有弹道。</summary>
-        internal bool CanPounce(Player p)
+        internal bool CanPounce(Creature p)
         {
             if (p == null || !B.Footing) return false;
             float[] r = ContentDb.Floats(Parameters, "range");
@@ -395,7 +372,7 @@ namespace RwTerraria.Bosses.SpiderQueen
             return (r.Length < 2 || (d >= r[0] && d <= r[1])) && Solve(p, out _);
         }
 
-        private bool Solve(Player p, out Vector2 v)
+        private bool Solve(Creature p, out Vector2 v)
         {
             v = Vector2.zero;
             Vector2 from = B.mainBodyChunk.pos, to = MoveBehavior.Center(p) + new Vector2(0f, Num("aimUp", 12f)), d = to - from;
@@ -413,7 +390,6 @@ namespace RwTerraria.Bosses.SpiderQueen
             return false;
         }
 
-        // 沿弹道到经过玩家为止，主节（半径 + 4 的上下左右）不碰实心；起跳头 3 tick 不查下沿
         private bool Clear(Vector2 from, Vector2 v, float g, int time)
         {
             Room room = B.room;
@@ -429,27 +405,25 @@ namespace RwTerraria.Bosses.SpiderQueen
             return true;
         }
 
-        internal override void Begin(Player p)
+        internal override void Begin(Creature p)
         {
             int[] n = ContentDb.Ints(Parameters, "count");
             _left = Mathf.Max(1, n.Length > _boss.Tier ? n[_boss.Tier] : 1);
             Crouch(Num("telegraph", 0.7f));
         }
 
-        // 预兆开始时先按当时的位置规划一次：起扑时规划不出（蓄力姿势挪了身体、玩家躲到挡板后）就扑向那时的位置
         private void Crouch(float sec)
         {
             if (Host.Target == null || !Solve(Host.Target, out _v)) _v = Vector2.zero;
             B.room.PlaySound(SoundID.Big_Spider_Jump_Warning_Rustle, B.mainBodyChunk, false, 1.2f, 0.8f);
-            Enter("pounceCrouch", Stage.Telegraph, Ticks(sec));
+            Enter("pounceCrouch", Ticks(sec));
         }
 
-        internal override void Tick(Player p)
+        internal override void Tick(Creature p)
         {
             switch (State)
             {
                 case "pounceCrouch":
-                    // 雨世界起跳蓄力：头朝目标探、腹部往后压，越到后面越用力
                     if (p != null)
                     {
                         Vector2 dir = (MoveBehavior.Center(p) - B.mainBodyChunk.pos).normalized;
@@ -490,11 +464,9 @@ namespace RwTerraria.Bosses.SpiderQueen
             B.outOfWaterFooting = 0;
             B.charging = 0f;
             B.jumping = true;
-            // 雨世界撞上猎物时按咬处理（抓住即命中后松开），不弹开
             B.canBite = 40;
             B.mandiblesCharged = 1f;
             Vector2 dir = _v.normalized;
-            // 头在前、腹部在后
             Vector2 mid = (B.bodyChunks[0].pos + B.bodyChunks[1].pos) * 0.5f, half = dir * (B.bodyChunkConnections[0].distance * 0.5f);
             B.bodyChunks[0].pos = mid + half;
             B.bodyChunks[1].pos = mid - half;
@@ -502,7 +474,7 @@ namespace RwTerraria.Bosses.SpiderQueen
             _hit = false;
             B.room.PlaySound(SoundID.Big_Spider_Jump, B.mainBodyChunk, false, 1.3f, 0.8f);
             Note($"pounce: launched {_v.x:0.#},{_v.y:0.#}, {_left - 1} more after");
-            Enter("pounce", Stage.Active, Ticks(Num("maxAir", 1.5f)));
+            Enter("pounce", Ticks(Num("maxAir", 1.5f)));
         }
 
         private void Land()
@@ -512,11 +484,10 @@ namespace RwTerraria.Bosses.SpiderQueen
             foreach (BodyChunk c in B.bodyChunks) c.vel.x *= 0.3f;
             B.room.PlaySound(SoundID.Big_Spider_Jump, B.mainBodyChunk, false, 0.6f, 0.6f);
             Note($"pounce {(_hit ? "hit" : "miss")}, landed after {T} ticks at {B.room.GetTilePosition(B.mainBodyChunk.pos)}");
-            Enter("pounceLand", Stage.Recovery, Ticks(_left > 1 ? Num("between", 0.35f) : Num("recovery", 0.8f)));
+            Enter("pounceLand", Ticks(_left > 1 ? Num("between", 0.35f) : Num("recovery", 0.8f)));
         }
     }
 
-    // 吐网：抬起前身为预兆，朝玩家吐一口蛛网（阶段 mid 起两连发，间隔 second 秒），然后收招
     internal sealed class SpitWeb : Move
     {
         private readonly SpiderQueenBoss _boss;
@@ -535,26 +506,26 @@ namespace RwTerraria.Bosses.SpiderQueen
             return (r.Length < 2 || (d >= r[0] && d <= r[1])) && B.room.VisualContact(B.mainBodyChunk.pos, p.mainBodyChunk.pos);
         }
 
-        internal override void Begin(Player p)
+        internal override void Begin(Creature p)
         {
             _left = _boss.Tier >= 1 ? 2 : 1;
-            Enter("webAim", Stage.Telegraph, Ticks(Num("telegraph", 0.6f)));
+            Enter("webAim", Ticks(Num("telegraph", 0.6f)));
         }
 
-        internal override void Tick(Player p)
+        internal override void Tick(Creature p)
         {
             switch (State)
             {
                 case "webAim":
                     B.bodyChunks[0].vel.y += 1.1f;
                     if (T < Len) return;
-                    Enter("webSpit", Stage.Active, Ticks(Num("second", 0.25f)));
+                    Enter("webSpit", Ticks(Num("second", 0.25f)));
                     Fire(p);
                     return;
                 case "webSpit":
                     if (T < Len) return;
-                    if (--_left > 0) { Enter("webSpit", Stage.Active, Ticks(Num("second", 0.25f))); Fire(p); return; }
-                    Enter("webRecover", Stage.Recovery, Ticks(Num("recovery", 0.4f)));
+                    if (--_left > 0) { Enter("webSpit", Ticks(Num("second", 0.25f))); Fire(p); return; }
+                    Enter("webRecover", Ticks(Num("recovery", 0.4f)));
                     return;
                 case "webRecover":
                     if (T >= Len) End(Result.Done);
@@ -562,9 +533,9 @@ namespace RwTerraria.Bosses.SpiderQueen
             }
         }
 
-        private void Fire(Player p)
+        private void Fire(Creature t)
         {
-            if (p?.room == null) return;
+            if (!(t is Player p) || p.room == null) return;
             float roomH = WorldSys.FineGrid.For(B.room).Height * 10f;
             Vector2 from = TerraScale.ToTerra(B.mainBodyChunk.pos, roomH), to = TerraScale.ToTerra(MoveBehavior.Center(p), roomH);
             Vector2 v = (to - from).normalized * Num("speed", 10f);

@@ -8,7 +8,6 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.SiCentiwing
 {
-    // 天空群岛 Boss：加长、加速的飞蜈蚣（身体见 CentipedeBody，甲片 CentipedePlates）；追击、冲刺、咬住放电、8 字放电（FigureEight）、自断，咬与放电全由这里决定。
     [BossBehavior("si_centiwing")]
     internal sealed class SiCentiwingBoss : Boss
     {
@@ -34,10 +33,9 @@ namespace RwTerraria.Bosses.SiCentiwing
         internal override Creature Spawn(Room room)
         {
             IntVector2 at = Open(room, Def.Spawn ?? new IntVector2(room.TileWidth / 2, room.TileHeight / 2));
-            Creature c = SpawnCreature(room, at);
+            Creature c = SpawnFromExitOr(room, at);
             if (!(c is Centipede cp)) return c;
             cp.abstractCreature.saveCreature = false;
-            // 身体横着摊开，免得各节叠在一点被互相推进地形
             Vector2 start = room.MiddleOfTile(at);
             float dir = FigureEight.Clearance(room, start + new Vector2(-200f, 0f)) >= FigureEight.Clearance(room, start + new Vector2(200f, 0f)) ? -1f : 1f;
             for (int i = 0; i < cp.bodyChunks.Length; i++) cp.bodyChunks[i].HardSetPosition(start + new Vector2(dir * 8f * i, 0f));
@@ -45,7 +43,6 @@ namespace RwTerraria.Bosses.SiCentiwing
             return c;
         }
 
-        // tile 附近离地形最远的格（至多 15 格内）
         private static IntVector2 Open(Room room, IntVector2 tile)
         {
             IntVector2 best = tile;
@@ -60,7 +57,6 @@ namespace RwTerraria.Bosses.SiCentiwing
             return best;
         }
 
-        /// <summary>测试用：dive / eight / cut 立即出招（cut 为下一次自断），hold 只追不出招，free 恢复。</summary>
         internal override bool ForceMove(string key, Player player) => _host.Force(key, player);
 
         private sealed class Host : CreatureBehavior
@@ -71,17 +67,25 @@ namespace RwTerraria.Bosses.SiCentiwing
             private static readonly string[] EightSteps = { "enter", "settle", "charge", "exit" };
 
             private readonly SiCentiwingBoss _boss;
+            /// <summary>断节：只追击和抓电，不俯冲、不放 8 字、不再断。</summary>
+            private readonly bool _piece;
             private Mode _mode;
+            private Creature _target;
             private int _t, _chase, _diveCd, _eightCd, _grabCd, _cuts;
+            private float[] _cutAt;
+            private int[] _cutKeep;
             private bool _hold, _shocked, _forceCut;
             private Vector2 _from, _to;
-            // 8 字
             private Vector2 _center, _aim, _exit;
             private float _a, _u;
             private int _step, _charge, _chargeTicks, _strikes, _lastCross;
             private bool _atCross;
 
-            internal Host(SiCentiwingBoss boss) => _boss = boss;
+            internal Host(SiCentiwingBoss boss, bool piece = false)
+            {
+                _boss = boss;
+                _piece = piece;
+            }
 
             internal string State => _mode == Mode.Eight ? "Eight/" + EightSteps[_step] : _mode.ToString();
 
@@ -97,6 +101,7 @@ namespace RwTerraria.Bosses.SiCentiwing
             {
                 _mode = Mode.Chase;
                 _t = _cuts = _grabCd = 0;
+                _cutAt = null;
                 _hold = _shocked = _forceCut = false;
                 _chase = Boss.Ticks(1.5f);
                 _diveCd = Boss.Ticks(1f);
@@ -114,10 +119,11 @@ namespace RwTerraria.Bosses.SiCentiwing
                 return false;
             }
 
-            private Player Target(Centipede c)
+            private Creature Target(Centipede c)
             {
+                if (_mode != Mode.Chase && _target != null && !_target.dead && !_target.inShortcut && _target.room == c.room) return _target;
                 Player p = PlayerSys.TerraPlayers.Nearest(c.room, c.mainBodyChunk.pos);
-                return p != null && !p.inShortcut && !p.dead ? p : null;
+                return _target = p != null && !p.inShortcut && !p.dead ? _boss.FightTarget(p) : null;
             }
 
             private void Enter(Mode m)
@@ -130,7 +136,7 @@ namespace RwTerraria.Bosses.SiCentiwing
             internal void Pathing()
             {
                 if (_mode != Mode.Chase || !(Body is Centipede c) || c.room == null) return;
-                Player p = Target(c);
+                Creature p = Target(c);
                 if (p != null) c.abstractCreature.abstractAI.SetDestination(p.abstractCreature.pos);
             }
 
@@ -148,12 +154,12 @@ namespace RwTerraria.Bosses.SiCentiwing
                 c.flying = true;
                 c.wingsStartedUp = 1f;
                 CentipedeBody.Control k = CentipedeBody.Of(c);
-                Player p = Target(c);
+                Creature p = Target(c);
                 _t++;
                 if (_diveCd > 0) _diveCd--;
                 if (_eightCd > 0) _eightCd--;
                 if (_grabCd > 0) _grabCd--;
-                if (_mode != Mode.Grab && _mode != Mode.Eight) Autotomy(c);
+                if (!_piece && _mode != Mode.Grab && _mode != Mode.Eight) Autotomy(c);
                 if (p == null) { k.Target = null; k.Speed = 1f; if (_mode != Mode.Grab) Enter(Mode.Chase); return; }
                 Vector2 me = MoveBehavior.Center(p);
                 switch (_mode)
@@ -204,19 +210,20 @@ namespace RwTerraria.Bosses.SiCentiwing
                 }
             }
 
-            // 咬：追击、冲刺中头碰到玩家即咬住
             internal override void PostUpdate()
             {
                 if (!(Body is Centipede c) || c.room == null || c.dead || !c.Consious) return;
                 if ((_mode != Mode.Chase && _mode != Mode.Dive) || _grabCd > 0 || c.grasps[0] != null || c.grasps[1] != null) return;
-                Player p = Target(c);
+                Creature p = Target(c);
                 if (p == null) return;
                 BodyChunk head = c.HeadChunk;
                 float reach = Num("grab", "reach", 14f);
                 for (int j = 0; j < p.bodyChunks.Length; j++)
                 {
                     if (!Custom.DistLess(head.pos, p.bodyChunks[j].pos, head.rad + p.bodyChunks[j].rad + reach)) continue;
-                    c.Grab(p, c.HeadIndex == 0 ? 0 : 1, j, Creature.Grasp.Shareability.NonExclusive, 1f, false, false);
+                    CreatureFights.MoveGrab = true;
+                    try { c.Grab(p, c.HeadIndex == 0 ? 0 : 1, j, Creature.Grasp.Shareability.NonExclusive, 1f, false, false); }
+                    finally { CreatureFights.MoveGrab = false; }
                     c.room.PlaySound(SoundID.Centipede_Attach, head);
                     CentipedeBody.Of(c).Target = null;
                     Enter(Mode.Grab);
@@ -224,9 +231,10 @@ namespace RwTerraria.Bosses.SiCentiwing
                 }
             }
 
-            private void Decide(Centipede c, Player p)
+            private void Decide(Centipede c, Creature p)
             {
                 float d = Vector2.Distance(c.HeadChunk.pos, MoveBehavior.Center(p));
+                if (_piece) { _chase = Boss.Ticks(0.5f); return; }
                 if (_eightCd == 0 && d < Num("eight", "range", 18f) * 20f && TryEight(c, p)) return;
                 if (_diveCd == 0 && TryDive(c, p)) return;
                 _chase = Boss.Ticks(0.5f);
@@ -239,10 +247,7 @@ namespace RwTerraria.Bosses.SiCentiwing
                 _chase = Boss.Ticks(Random.Range(r[0], r[1]) * scale);
             }
 
-            // ---------- 冲刺 ----------
-
-            // 起点：玩家外 dive.range 格，优先在上方、离头近；起点到玩家直线畅通，冲过头 15 格内不出房间底边
-            private bool TryDive(Centipede c, Player p)
+            private bool TryDive(Centipede c, Creature p)
             {
                 Room room = c.room;
                 Vector2 me = MoveBehavior.Center(p);
@@ -264,7 +269,6 @@ namespace RwTerraria.Bosses.SiCentiwing
                 return true;
             }
 
-            // 直线离地形 ≥ 2 格，玩家身边 2 格内放宽到不碰实心
             private static bool Clear(Room room, Vector2 a, Vector2 b)
             {
                 float len = Vector2.Distance(a, b);
@@ -306,9 +310,7 @@ namespace RwTerraria.Bosses.SiCentiwing
                 Enter(Mode.Recover);
             }
 
-            // ---------- 咬住与放电 ----------
-
-            private void Grabbing(Centipede c, Player p, Vector2 me)
+            private void Grabbing(Centipede c, Creature p, Vector2 me)
             {
                 Creature.Grasp g = c.grasps[0] ?? c.grasps[1];
                 if (_shocked || g == null || _t > Boss.Ticks(1.5f))
@@ -321,14 +323,18 @@ namespace RwTerraria.Bosses.SiCentiwing
                     Recover(c, me);
                     return;
                 }
-                // 抓着时原版不飞，抵掉重力免得整条坠下去；另一头贴向被咬住的那节
+                // 抓着时雨世界不飞，抵掉重力免得整条坠下去。
                 foreach (BodyChunk ch in c.bodyChunks) ch.vel.y += c.gravity * 0.9f;
                 BodyChunk free = c.HeadChunk, held = g.grabbedChunk;
                 free.vel += (held.pos - free.pos).normalized * Num("grab", "pull", 6f);
-                if (Custom.DistLess(free.pos, held.pos, free.rad + held.rad + 10f)) c.Shock(p);
+                if (!Custom.DistLess(free.pos, held.pos, free.rad + held.rad + 10f)) return;
+                if (p is Player) { c.Shock(p); return; }
+                // 雨世界电击会电死较轻的生物，朋友改为一次折算伤害
+                c.room.PlaySound(SoundID.Centipede_Shock, held.pos);
+                p.Violence(c.HeadChunk, null, held, null, Creature.DamageType.Electric, DamageTable.ForCreature(c, "shock") / CreatureFights.LifePerResist, 60f);
+                if (!p.dead) c.room.AddObject(new CreatureSpasmer(p, false, p.stun));
+                _shocked = true;
             }
-
-            // ---------- 8 字放电 ----------
 
             private float Size(Centipede c)
             {
@@ -340,7 +346,7 @@ namespace RwTerraria.Bosses.SiCentiwing
                 return bestN < 0 ? n * 5.2f : ContentDb.Float(sizes, bestN.ToString(), n * 5.2f);
             }
 
-            private bool TryEight(Centipede c, Player p)
+            private bool TryEight(Centipede c, Creature p)
             {
                 float a = Size(c);
                 Vector2 me = MoveBehavior.Center(p);
@@ -357,7 +363,7 @@ namespace RwTerraria.Bosses.SiCentiwing
                 return true;
             }
 
-            private void Eight(Centipede c, Player p, Vector2 me)
+            private void Eight(Centipede c, Creature p, Vector2 me)
             {
                 CentipedeBody.Control k = CentipedeBody.Of(c);
                 k.Speed = 1f;
@@ -377,7 +383,6 @@ namespace RwTerraria.Bosses.SiCentiwing
                 }
                 _u = FigureEight.Nearest(_center, _a, head.pos, _u);
                 k.Target = FigureEight.Ahead(_center, _a, _u, 60f);
-                // 头进入交叉点 30px 内的那一 tick 算到达；两次到达的间隔即飞一圈的时长，作下一次蓄电的预计时长
                 bool near = Vector2.Distance(head.pos, _center) < 30f, arrived = near && !_atCross;
                 _atCross = near;
                 if (arrived) { int now = c.room.game.clock; if (_lastCross >= 0) _chargeTicks = Mathf.Clamp(now - _lastCross, 12, 30); _lastCross = now; }
@@ -413,7 +418,7 @@ namespace RwTerraria.Bosses.SiCentiwing
                 _t = 0;
             }
 
-            private void Strike(Centipede c, Player p, BodyChunk head, BodyChunk tail)
+            private void Strike(Centipede c, Creature p, BodyChunk head, BodyChunk tail)
             {
                 Room room = c.room;
                 Vector2 mid = (head.pos + tail.pos) * 0.5f, end = FigureEight.Blocked(room, mid, _aim);
@@ -424,20 +429,23 @@ namespace RwTerraria.Bosses.SiCentiwing
                 for (int s = 0; s < 6; s++) room.AddObject(new Spark(mid, Custom.RNV() * Random.Range(4f, 12f), SparkColor, null, 8, 14));
                 for (int s = 0; s < 4; s++) room.AddObject(new Spark(end, Custom.RNV() * Random.Range(3f, 8f), SparkColor, null, 6, 10));
                 room.PlaySound(SoundID.Centipede_Shock, mid, 1f, 1f);
-                Rect box = MoveBehavior.PlayerBox(p);
+                Rect box = MoveBehavior.Box(p);
                 box.xMin -= 6f; box.yMin -= 6f; box.xMax += 6f; box.yMax += 6f;
                 float len = Vector2.Distance(mid, end);
                 for (float s = 0f; s <= len; s += 5f)
                     if (box.Contains(Vector2.Lerp(mid, end, s / len)))
                     {
-                        CreatureAttack hit = CreatureAttack.Of(c, "arc", p);
-                        hit.Dir = CreatureAttack.DirAway(p, mid);
-                        hit.Apply(p);
+                        if (p is Player pl)
+                        {
+                            CreatureAttack hit = CreatureAttack.Of(c, "arc", pl);
+                            hit.Dir = CreatureAttack.DirAway(pl, mid);
+                            hit.Apply(pl);
+                        }
+                        else p.Violence(c.HeadChunk, (p.mainBodyChunk.pos - mid).normalized * 4f, p.mainBodyChunk, null, Creature.DamageType.Electric, DamageTable.ForCreature(c, "arc") / CreatureFights.LifePerResist, 20f);
                         break;
                     }
             }
 
-            // 长电弧拆成约 8 格一段、节点随机横偏的折线
             private static void Bolt(Room room, Vector2 from, Vector2 to, float width, float life)
             {
                 float len = Vector2.Distance(from, to);
@@ -451,12 +459,15 @@ namespace RwTerraria.Bosses.SiCentiwing
                 }
             }
 
-            // ---------- 自断 ----------
-
             private void Autotomy(Centipede c)
             {
-                float[] at = ContentDb.Floats(ContentDb.Obj(Data, "autotomy"), "at");
-                int[] keep = ContentDb.Ints(ContentDb.Obj(Data, "autotomy"), "keep");
+                if (_cutAt == null)
+                {
+                    _cutAt = ContentDb.Floats(ContentDb.Obj(Data, "autotomy"), "at");
+                    _cutKeep = ContentDb.Ints(ContentDb.Obj(Data, "autotomy"), "keep");
+                }
+                float[] at = _cutAt;
+                int[] keep = _cutKeep;
                 if (_cuts >= Mathf.Min(at.Length, keep.Length) || c.grasps[0] != null || c.grasps[1] != null) return;
                 CreatureHealth h = CreatureHealth.For(c);
                 if (!_forceCut && h.Life > h.LifeMax * at[_cuts]) return;
@@ -464,13 +475,18 @@ namespace RwTerraria.Bosses.SiCentiwing
                 int n = c.bodyChunks.Length, k = keep[_cuts++];
                 if (k >= n) return;
                 Vector2 at0 = c.bodyChunks[k].pos;
-                Centipede piece = CentipedeBody.Cut(c, k, "Centiwing");
+                Centipede piece = CentipedeBody.Cut(c, k, "si_centiwing_piece");
                 c.room.PlaySound(SoundID.Centipede_Shock, at0, 0.6f, 1.4f);
                 for (int s = 0; s < 8; s++) c.room.AddObject(new Spark(at0, Custom.RNV() * Random.Range(3f, 10f), SparkColor, null, 8, 14));
                 _boss.Note($"cut to {k} segments at life {h.Life}/{h.LifeMax}");
                 if (piece == null) return;
                 _boss.Minions.Add(piece.abstractCreature);
-                CreatureHealth.For(piece).SetMax(Mathf.RoundToInt(Num("autotomy", "pieceLife", 80f) * (n - k)));
+                int whole = MonsterDefs.Of(c)?.Body?.Segments ?? n;
+                CreatureHealth.For(piece).SetMax(Mathf.RoundToInt(h.LifeMax / (float)whole * Num("autotomy", "pieceShare", 0.375f) * (n - k)));
+                var ph = new Host(_boss, true);
+                CreatureBehaviors.Attach(piece, ph);
+                ph.Reset();
+                _boss.Note($"piece {n - k} segments, life {CreatureHealth.For(piece).LifeMax}");
                 foreach (BodyChunk ch in piece.bodyChunks) ch.vel += Custom.RNV() * 4f;
             }
         }

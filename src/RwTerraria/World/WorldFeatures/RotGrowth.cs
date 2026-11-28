@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using RWCustom;
 using RwTerraria.Core;
 using RwTerraria.Progression;
@@ -9,18 +8,13 @@ using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    // 腐化：被喷枪喷死后崩解，清掉的记存档，并封堵 SS_D06 的进出管道。
+    // 腐化：菌球被喷死、贴图蓝点喷灰，清掉的记存档；房间清完的下个周期起换成干净的房间设置与关卡图。
     internal static class RotGrowth
     {
-        private const string Key = "rot:", SealKey = "rotSeal:", Arena = "SS_D06";
-        /// <summary>堵口按外侧房间命名：该房间与 SS_D06 之间的管道。</summary>
-        private static readonly string[] Seals = { "SS_A18", "SS_B05" };
-        private const float SealRad = 100f;
+        private const string Key = "rot:", SpeckKey = "rotSpeck:", DoneKey = "rotDone:", GravityRoom = "SS_D05";
         private static readonly Color DeadColor = new Color(0.36f, 0.36f, 0.38f);
         private const float BlackFade = 0.15f;
-        private const int Shades = 12;
         private const int CrumbleTicks = 20;
-        private const int RecoverDelay = 20;
 
         private enum Status { Active, Dead, Gone }
 
@@ -29,24 +23,15 @@ namespace RwTerraria.WorldSys
             internal DaddyCorruption Dc;
             internal readonly HashSet<int> Gone = new HashSet<int>();
             internal readonly Dictionary<int, int> Dead = new Dictionary<int, int>();
-            internal readonly HashSet<int> Shielded = new HashSet<int>();
-            internal readonly Dictionary<int, string> Seal = new Dictionary<int, string>();
             internal readonly List<(DaddyCorruption.CorruptionTube tube, int tile)> Hangers = new List<(DaddyCorruption.CorruptionTube, int)>();
-            internal readonly Dictionary<int, (float seconds, int tick)> Sprayed = new Dictionary<int, (float, int)>();
-            internal readonly Dictionary<int, int> Shade = new Dictionary<int, int>();
             internal readonly HashSet<int> Dirty = new HashSet<int>();
             internal readonly Dictionary<int, List<DaddyCorruption.Bulb>> Bulbs = new Dictionary<int, List<DaddyCorruption.Bulb>>();
         }
 
-        private static readonly ConditionalWeakTable<Room, Growth> Table = new ConditionalWeakTable<Room, Growth>();
+        private static readonly GameTable<Room, Growth> Table = new GameTable<Room, Growth>();
 
         internal static void Enable()
         {
-            On.Room.ShortCutsReady += (orig, self) =>
-            {
-                orig(self);
-                if (self.game?.session is StoryGameSession) PlantSeals(self);
-            };
             On.DaddyCorruption.AIMapReady += (orig, self) =>
             {
                 orig(self);
@@ -82,8 +67,9 @@ namespace RwTerraria.WorldSys
             };
             On.DaddyCorruption.Bulb.DrawSprites += (orig, self, sLeaser, rCam, timeStacker, camPos) =>
             {
-                if (self.hasEye) Dim(self.owner, Fac(self), () => orig(self, sLeaser, rCam, timeStacker, camPos));
-                else orig(self, sLeaser, rCam, timeStacker, camPos);
+                float f = self.hasEye ? Fac(self) : 0f;
+                if (f <= 0f) orig(self, sLeaser, rCam, timeStacker, camPos);
+                else DrawDimmed(orig, self, f, sLeaser, rCam, timeStacker, camPos);
             };
             On.DaddyCorruption.CorruptionTube.TubeGraphic.ApplyPalette += (orig, self, sLeaser, rCam, palette) =>
             {
@@ -91,24 +77,36 @@ namespace RwTerraria.WorldSys
                 float f = Fac(t.owner, TubeIndex(t.owner.climbTubes.IndexOf(t)));
                 Dim(t.owner, f, () => orig(self, sLeaser, rCam, Faded(palette, f)));
             };
-            // 不在屏幕上的生物换房间也不穿过堵着的管道（监视者穿墙走，不算）
-            On.AbstractCreature.Move += (orig, self, to) =>
-            {
-                if (self.realizedCreature == null && to.room != self.pos.room && self.creatureTemplate.type != CreatureTemplate.Type.Overseer
-                    && self.world?.game?.session is StoryGameSession && Sealed(self.world.game, self.world.GetAbstractRoom(self.pos)?.name, self.world.GetAbstractRoom(to)?.name)) return;
-                orig(self, to);
-            };
+            LevelPainter.Uncolored = Greyed;
             Conditions.Extra["rotLeft"] = (v, game) => InRange(Remaining(game).Count, v);
-            Conditions.Extra["rotAreas"] = (v, game) => InRange(Areas(game).Count, v);
             DialogueScript.Vars["rotLeft"] = game => Remaining(game).Count.ToString(CultureInfo.InvariantCulture);
-            DialogueScript.Vars["rotArea"] = game => Areas(game).Count > 0 ? Areas(game)[0] : "";
-            DialogueScript.Vars["rotArea2"] = game => Areas(game).Count > 1 ? Areas(game)[1] : "";
             On.WorldLoader.HowManyOfThisCritterShouldRespawn += (orig, self, spawner, max) => DenStopped(self, spawner) ? 0 : orig(self, spawner, max);
             On.WorldLoader.ShouldThisCritterRespawn += (orig, self, spawner) => !DenStopped(self, spawner) && orig(self, spawner);
-            On.Creature.Update += (orig, self, eu) =>
+            On.AntiGravity.BrokenAntiGravity.Update += (orig, self) =>
             {
-                if (self.enteringShortCut is IntVector2 e && self.room != null && self.room.lockedShortcuts.Contains(e)) self.enteringShortCut = null;
+                if (!GravityFixed(self.game)) { orig(self); return; }
+                self.on = true;
+                self.from = self.to = self.progress = self.lights = self.lightsGetTo = 1f;
+                self.counter = 400;
+            };
+            On.Redlight.Update += (orig, self, eu) =>
+            {
+                if (GravityFixed(self.room?.game)) { self.gravityDependent = true; self.powered = false; }
                 orig(self, eu);
+            };
+            // SBCameraScroll 按房间名跳过重载关卡图，每局开始清掉它的记录，否则旧图挡住干净版
+            On.RainWorldGame.ctor += (orig, self, manager) =>
+            {
+                Latest.SetTarget(self);
+                foreach (List<string> names in SBCameraScroll.RoomCameraMod.level_texture_room_name_lists) names?.Clear();
+                orig(self, manager);
+            };
+            On.WorldLoader.FindRoomFile += (orig, roomName, root, append, warn) =>
+                (CleanImage(roomName, append) is string clean ? orig(roomName, root, clean, false) : null) ?? orig(roomName, root, append, warn);
+            On.RoomSettings.Load_Timeline += (orig, self, timeline) =>
+            {
+                if (self.room?.game?.session is StoryGameSession && CleanFile(self.room) is string file) self.filePath = file;
+                return orig(self, timeline);
             };
         }
 
@@ -122,25 +120,58 @@ namespace RwTerraria.WorldSys
 
         internal static void Spray(Room room, Vector2 at)
         {
-            if (room == null || !Table.TryGetValue(room, out Growth g)) return;
+            if (room == null) return;
+            SpraySpecks(room, at);
+            if (!Table.TryGetValue(room, out Growth g)) return;
             IntVector2 c = room.GetTilePosition(at);
             var hit = new HashSet<int>();
+            // 不用 Occupied：它漏掉四周对称的格（如一格宽竖井）
             for (int dx = -1; dx <= 1; dx++)
                 for (int dy = -1; dy <= 1; dy++)
-                    if (g.Dc.Occupied(c + new IntVector2(dx, dy))) hit.Add(Index(room, c + new IntVector2(dx, dy)));
+                {
+                    IntVector2 t = c + new IntVector2(dx, dy);
+                    if (t.x >= 0 && t.x < room.TileWidth && g.Bulbs.ContainsKey(Index(room, t))) hit.Add(Index(room, t));
+                }
             foreach (var h in g.Hangers) if (Near(h.tube, at)) hit.Add(h.tile);
             for (int k = 0; k < g.Dc.climbTubes.Count; k++) if (Near(g.Dc.climbTubes[k], at)) hit.Add(TubeIndex(k));
             bool changed = false;
-            foreach (int i in hit)
-            {
-                if (g.Dead.ContainsKey(i) || g.Gone.Contains(i) || g.Shielded.Contains(i)) continue;
-                g.Sprayed.TryGetValue(i, out (float seconds, int tick) e);
-                if (e.tick == room.game.clock) continue;
-                g.Sprayed[i] = e = (e.seconds + 1f / 40f, room.game.clock);
-                if (e.seconds < Tuning("growthSeconds")) Touch(g, i);
-                else changed = Kill(g, i) || changed;
-            }
+            foreach (int i in hit) changed = Kill(g, i) || changed;
             if (changed) Save(room, g);
+        }
+
+        private static readonly Dictionary<string, HashSet<int>> SpeckFiles = new Dictionary<string, HashSet<int>>();
+        private static readonly GameTable<Room, HashSet<int>> Greys = new GameTable<Room, HashSet<int>>();
+
+        private static HashSet<int> SpeckTiles(string room)
+        {
+            if (SpeckFiles.TryGetValue(room, out HashSet<int> t)) return t;
+            string file = AssetManager.ResolveFilePath("world" + System.IO.Path.DirectorySeparatorChar + "ss-rooms" + System.IO.Path.DirectorySeparatorChar
+                + room.ToLowerInvariant() + "_rotspecks.txt");
+            return SpeckFiles[room] = System.IO.File.Exists(file) ? new HashSet<int>(Cells(System.IO.File.ReadAllText(file).Trim())) : null;
+        }
+
+        private static ICollection<int> Greyed(Room room) =>
+            room.game?.session is StoryGameSession && SpeckTiles(room.abstractRoom.name) != null
+                ? Greys.GetValue(room, r => new HashSet<int>(Cells(SaveFlags.Value(r.game, SpeckKey + r.abstractRoom.name) ?? ""))) : null;
+
+        private static void SpraySpecks(Room room, Vector2 at)
+        {
+            IntVector2 c = room.GetTilePosition(at);
+            var near = new List<int>();
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++) near.Add(Index(room, c + new IntVector2(dx, dy)));
+            GreySpecks(room, near);
+        }
+
+        private static void GreySpecks(Room room, IEnumerable<int> cells)
+        {
+            HashSet<int> tiles = SpeckTiles(room.abstractRoom.name);
+            if (tiles == null || !(Greyed(room) is HashSet<int> grey)) return;
+            List<int> hit = cells.Where(i => tiles.Contains(i) && grey.Add(i)).ToList();
+            if (hit.Count == 0) return;
+            LevelPainter.Repaint(room, hit);
+            SaveFlags.SetValue(room.game, SpeckKey + room.abstractRoom.name, string.Join(".", grey.Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray()));
+            MarkDone(room);
         }
 
         internal static bool Mine(Room room, Vector2 at)
@@ -156,29 +187,9 @@ namespace RwTerraria.WorldSys
             for (int k = 0; k < g.Dc.climbTubes.Count; k++)
                 if (g.Dead.ContainsKey(TubeIndex(k)) && Near(g.Dc.climbTubes[k], at)) { i = TubeIndex(k); break; }
             if (i == int.MinValue) return false;
-            if (g.Seal.TryGetValue(i, out string seal))
-                foreach (int k in g.Seal.Where(kv => kv.Value == seal).Select(kv => kv.Key).ToList()) Crumble(g, k);
-            else Crumble(g, i);
-            AutoTest.Runner.Trace($"rot mined {i} in {room.abstractRoom.name}");
+            Crumble(g, i);
             return true;
         }
-
-        internal static void Shield(Room room, IntVector2 tile, bool on)
-        {
-            if (!Table.TryGetValue(room, out Growth g)) return;
-            if (on) g.Shielded.Add(Index(room, tile));
-            else g.Shielded.Remove(Index(room, tile));
-        }
-
-        internal static void Grey(Room room, IEnumerable<IntVector2> tiles)
-        {
-            if (!Table.TryGetValue(room, out Growth g)) return;
-            foreach (IntVector2 t in tiles)
-                if (!g.Seal.ContainsKey(Index(room, t))) Kill(g, Index(room, t));
-            Save(room, g);
-        }
-
-        internal static bool Alive(DaddyCorruption.Bulb b) => Of(b) == Status.Active;
 
         private static Status Of(DaddyCorruption.Bulb b)
         {
@@ -188,20 +199,12 @@ namespace RwTerraria.WorldSys
         }
 
 
-        // 死去：记下开始崩解的 tick（每格错开一点）；堵口一格死去整团死去，并记堵口已开（管口等整团崩解完才开）
         private static bool Kill(Growth g, int i)
         {
             if (g.Dead.ContainsKey(i) || g.Gone.Contains(i)) return false;
             Room room = g.Dc.room;
             g.Dead[i] = room.game.clock + Mathf.RoundToInt(Tuning("crumbleSeconds") * 40f * Random.Range(1f, 1.5f));
-            g.Sprayed.Remove(i);
-            Touch(g, i);
-            AutoTest.Runner.Trace($"rot dead {i} in {room.abstractRoom.name}");
-            if (g.Seal.TryGetValue(i, out string seal) && SealState(room.game, seal) != Status.Gone)
-            {
-                SaveFlags.SetValue(room.game, SealKey + seal, "open");
-                foreach (int k in g.Seal.Where(kv => kv.Value == seal).Select(kv => kv.Key).ToList()) Kill(g, k);
-            }
+            g.Dirty.Add(i);
             return true;
         }
 
@@ -209,29 +212,17 @@ namespace RwTerraria.WorldSys
         {
             if (!g.Dead.Remove(i)) return;
             g.Gone.Add(i);
-            g.Shade.Remove(i);
-            if (g.Seal.TryGetValue(i, out string seal) && g.Seal.All(kv => kv.Value != seal || g.Gone.Contains(kv.Key))) Unlock(g.Dc.room.game, seal);
         }
 
         private static void Tick(DaddyCorruption dc)
         {
-            if (dc.room == null || !Table.TryGetValue(dc.room, out Growth g) || g.Sprayed.Count + g.Dead.Count == 0) return;
+            if (dc.room == null || !Table.TryGetValue(dc.room, out Growth g) || g.Dead.Count == 0) return;
             int clock = dc.room.game.clock;
-            float back = 1f / 40f / Mathf.Max(Tuning("recoverSlowdown"), 0.01f);
-            foreach (int i in g.Sprayed.Keys.ToList())
-            {
-                (float seconds, int tick) e = g.Sprayed[i];
-                if (clock - e.tick <= RecoverDelay) continue;
-                if (e.seconds <= back) g.Sprayed.Remove(i);
-                else g.Sprayed[i] = (e.seconds - back, e.tick);
-                Touch(g, i);
-            }
             foreach (KeyValuePair<int, int> kv in g.Dead.ToList())
             {
                 if (clock == kv.Value) Flakes(g, kv.Key);
                 if (clock < kv.Value + CrumbleTicks) continue;
                 Crumble(g, kv.Key);
-                AutoTest.Runner.Trace($"rot crumbled {kv.Key} in {dc.room.abstractRoom.name}");
             }
         }
 
@@ -248,23 +239,14 @@ namespace RwTerraria.WorldSys
                 for (int n = 0; n < 2; n++) g.Dc.room.AddObject(new Spark(p + Custom.RNV() * Random.value * 6f, Custom.RNV() * Random.Range(0.5f, 2f), DeadColor, null, 10, 25));
         }
 
-        private static void Touch(Growth g, int i)
-        {
-            float f = g.Dead.ContainsKey(i) ? 1f : g.Sprayed.TryGetValue(i, out (float seconds, int tick) e) ? e.seconds / Mathf.Max(Tuning("growthSeconds"), 0.01f) : 0f;
-            int level = Mathf.Clamp(Mathf.RoundToInt(f * Shades), 0, Shades);
-            g.Shade.TryGetValue(i, out int had);
-            if (level == had) return;
-            if (level == 0) g.Shade.Remove(i);
-            else g.Shade[i] = level;
-            g.Dirty.Add(i);
-        }
-
         private static float Fac(DaddyCorruption.Bulb b) => b.owner.room == null ? 0f : Fac(b.owner, Index(b.owner.room, b.tile));
 
         private static float Fac(DaddyCorruption dc, int i) =>
-            dc.room != null && Table.TryGetValue(dc.room, out Growth g) && g.Shade.TryGetValue(i, out int level) ? level / (float)Shades : 0f;
+            dc.room != null && Table.TryGetValue(dc.room, out Growth g) && g.Dead.ContainsKey(i) ? 1f : 0f;
 
-        // 按效果色、眼色与黑色混出各部位的颜色：画的期间把前两者换向死灰
+        private static void DrawDimmed(On.DaddyCorruption.Bulb.orig_DrawSprites orig, DaddyCorruption.Bulb self, float f, RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam, float timeStacker, Vector2 camPos) =>
+            Dim(self.owner, f, () => orig(self, sLeaser, rCam, timeStacker, camPos));
+
         private static void Dim(DaddyCorruption dc, float f, System.Action draw)
         {
             if (f <= 0f) { draw(); return; }
@@ -301,69 +283,7 @@ namespace RwTerraria.WorldSys
         }
 
 
-        private static IEnumerable<string> SealsOf(Room room, bool outerOnly)
-        {
-            string name = room.abstractRoom.name;
-            foreach (string s in Seals)
-                if (name == s || (!outerOnly && name == Arena)) yield return s;
-        }
-
-        private static bool Sealed(RainWorldGame game, string a, string b)
-        {
-            foreach (string s in Seals)
-                if (((a == s && b == Arena) || (a == Arena && b == s)) && SealState(game, s) != Status.Gone) return true;
-            return false;
-        }
-
-        private static IntVector2? Entrance(Room room, string seal)
-        {
-            string other = room.abstractRoom.name == Arena ? seal : Arena;
-            int[] conn = room.abstractRoom.connections;
-            foreach (ShortcutData s in room.shortcuts)
-                if (s.shortCutType == ShortcutData.Type.RoomExit && s.destNode >= 0 && s.destNode < conn.Length && conn[s.destNode] > -1
-                    && room.world.GetAbstractRoom(conn[s.destNode])?.name == other) return s.StartTile;
-            return null;
-        }
-
-        private static Vector2 SealCenter(Room room, IntVector2 entrance)
-        {
-            foreach (PlayerSys.PipeInteract.Zone z in PlayerSys.PipeInteract.For(room))
-                if (z.Entrance == entrance) return room.MiddleOfTile(z.Mouth);
-            return room.MiddleOfTile(entrance);
-        }
-
-        private static Status SealState(RainWorldGame game, string seal)
-        {
-            return SaveFlags.Value(game, SealKey + seal) == null ? Status.Active : Status.Gone;
-        }
-
-        private static void PlantSeals(Room room)
-        {
-            foreach (string seal in SealsOf(room, false))
-            {
-                if (SealState(room.game, seal) == Status.Gone || !(Entrance(room, seal) is IntVector2 m)) continue;
-                room.lockedShortcuts.Add(m);
-                if (room.abstractRoom.name == Arena) continue;
-                DaddyCorruption dc = null;
-                foreach (UpdatableAndDeletable u in room.updateList)
-                    if (u is DaddyCorruption d) dc = d;
-                if (dc == null) room.AddObject(dc = new DaddyCorruption(room));
-                dc.places.Add(new PlacedObject(PlacedObject.Type.Corruption, new PlacedObject.ResizableObjectData(null) { handlePos = new Vector2(SealRad, 0f) })
-                    { pos = SealCenter(room, m) });
-            }
-        }
-
-        private static void Unlock(RainWorldGame game, string seal)
-        {
-            foreach (string name in new[] { seal, Arena })
-            {
-                Room room = game.world?.GetAbstractRoom(name)?.realizedRoom;
-                if (room != null && Entrance(room, seal) is IntVector2 m) room.lockedShortcuts.Remove(m);
-            }
-            AutoTest.Runner.Trace($"rot seal {seal} open");
-        }
-
-        // rot:<房间> = 菌球格数:垂管数:清掉的.号（菌球格号 = x + y × 房间格宽，垂管见 TubeIndex）；rotSeal:<堵口> = open。
+        // rot:<房间> = 菌球格数:垂管数:清掉的.号（菌球格号 = x + y × 房间格宽）。
 
         private static bool Read(RainWorldGame game, string room, out int tiles, out int tubes, out List<int> gone)
         {
@@ -377,25 +297,41 @@ namespace RwTerraria.WorldSys
             return true;
         }
 
+        internal static string MergeElsewhere(RainWorldGame game, string key, string value)
+        {
+            if (value != null && key.StartsWith(SpeckKey)) return MergeSpecks(game, key.Substring(SpeckKey.Length), value);
+            if (value == null || !key.StartsWith(Key)) return value;
+            string room = key.Substring(Key.Length);
+            string[] p = value.Split(':');
+            if (p.Length != 3) return value;
+            var all = new List<int>(Cells(p[2]));
+            if (Read(game, room, out _, out _, out List<int> had))
+                foreach (int i in had) if (!all.Contains(i)) all.Add(i);
+            Room r = game.world?.GetAbstractRoom(room)?.realizedRoom;
+            if (r != null && Table.TryGetValue(r, out Growth g))
+                foreach (int i in all) Kill(g, i);
+            return p[0] + ":" + p[1] + ":" + string.Join(".", all.ConvertAll(i => i.ToString(CultureInfo.InvariantCulture)).ToArray());
+        }
+
+        private static string MergeSpecks(RainWorldGame game, string room, string value)
+        {
+            var all = new HashSet<int>(Cells(value));
+            all.UnionWith(Cells(SaveFlags.Value(game, SpeckKey + room) ?? ""));
+            Room r = game.world?.GetAbstractRoom(room)?.realizedRoom;
+            if (r != null && Greyed(r) is HashSet<int> grey)
+            {
+                var added = all.Where(grey.Add).ToList();
+                if (added.Count > 0) LevelPainter.Repaint(r, added);
+            }
+            return string.Join(".", all.Select(i => i.ToString(CultureInfo.InvariantCulture)).ToArray());
+        }
+
         private static void Load(DaddyCorruption dc)
         {
             Room room = dc.room;
             var g = new Growth { Dc = dc };
             Table.Remove(room);
             Table.Add(room, g);
-            foreach (string seal in SealsOf(room, true))
-            {
-                if (!(Entrance(room, seal) is IntVector2 m)) continue;
-                bool open = SealState(room.game, seal) == Status.Gone;
-                Vector2 center = SealCenter(room, m);
-                foreach (IntVector2 t in dc.tiles)
-                {
-                    if (!Custom.DistLess(room.MiddleOfTile(t), center, SealRad)) continue;
-                    int i = Index(room, t);
-                    g.Seal[i] = seal;
-                    if (open) g.Gone.Add(i);
-                }
-            }
             foreach (DaddyCorruption.Bulb b in dc.allBulbs)
             {
                 int i = Index(room, b.tile);
@@ -405,19 +341,76 @@ namespace RwTerraria.WorldSys
                 if (b.tendril != null) g.Hangers.Add((b.tendril, Index(room, b.tile)));
             }
             if (Read(room.game, room.abstractRoom.name, out _, out _, out List<int> gone))
-                foreach (int i in gone) { if (!g.Seal.ContainsKey(i)) g.Gone.Add(i); }
+            {
+                g.Gone.UnionWith(gone);
+                MarkDone(room);
+            }
             else Save(room, g);
-            AutoTest.Runner.Trace($"rot loaded {room.abstractRoom.name}: {dc.tiles.Count} tiles, {dc.climbTubes.Count} tubes, {g.Hangers.Count} legs, {g.Seal.Count} sealed, {g.Gone.Count} gone");
         }
 
         private static void Save(Room room, Growth g)
         {
             var gone = new List<string>();
-            foreach (int i in g.Gone.Concat(g.Dead.Keys)) if (!g.Seal.ContainsKey(i)) gone.Add(i.ToString(CultureInfo.InvariantCulture));
-            int tiles = 0;
-            foreach (IntVector2 t in g.Dc.tiles) if (!g.Seal.ContainsKey(Index(room, t))) tiles++;
-            SaveFlags.SetValue(room.game, Key + room.abstractRoom.name,
-                tiles + ":" + g.Dc.climbTubes.Count + ":" + string.Join(".", gone.ToArray()));
+            foreach (int i in g.Gone.Concat(g.Dead.Keys)) gone.Add(i.ToString(CultureInfo.InvariantCulture));
+            string name = room.abstractRoom.name;
+            SaveFlags.SetValue(room.game, Key + name, g.Dc.tiles.Count + ":" + g.Dc.climbTubes.Count + ":" + string.Join(".", gone.ToArray()));
+            MarkDone(room);
+        }
+
+        private static void MarkDone(Room room)
+        {
+            string name = room.abstractRoom.name;
+            if (room.world != null && SaveFlags.Value(room.game, DoneKey + name) == null && Cleared(room.world, room.game, name))
+                SaveFlags.SetValue(room.game, DoneKey + name, Stages.Cycle(room.game).ToString(CultureInfo.InvariantCulture));
+        }
+
+        private static string CleanFile(Room room)
+        {
+            string file = AssetManager.ResolveFilePath("world" + System.IO.Path.DirectorySeparatorChar + "ss-rooms" + System.IO.Path.DirectorySeparatorChar
+                + room.abstractRoom.name.ToLowerInvariant() + "_settings-rwclean.txt");
+            return room.world != null && System.IO.File.Exists(file) && Cleaned(room.game, room.world, room.abstractRoom) ? file : null;
+        }
+
+        private static bool Cleaned(RainWorldGame game, World w, AbstractRoom room)
+        {
+            List<string> anchors = NearestRotRooms(w, game, room);
+            return anchors.Count > 0 && anchors.All(a => DoneBefore(game, a));
+        }
+
+        /// <summary>出生房间在淡入期间就载入关卡图，这时新局还不是当前主循环，所以记最近创建的一局。</summary>
+        private static readonly System.WeakReference<RainWorldGame> Latest = new System.WeakReference<RainWorldGame>(null);
+
+        /// <summary>去腐化关卡图；雨世界与 SBCameraScroll 都经 FindRoomFile 找关卡图。</summary>
+        private static string CleanImage(string roomName, string append)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(append ?? "", @"^_\d+\.png$")) return null;
+            Latest.TryGetTarget(out RainWorldGame game);
+            AbstractRoom room = game?.world?.GetAbstractRoom(roomName.ToUpperInvariant());
+            return game?.session is StoryGameSession && game.world.region?.name == "SS" && room != null && Cleaned(game, game.world, room) ? "_rwclean" + append : null;
+        }
+
+        private static bool DoneBefore(RainWorldGame game, string room) =>
+            int.TryParse(SaveFlags.Value(game, DoneKey + room), NumberStyles.Integer, CultureInfo.InvariantCulture, out int c) && c < Stages.Cycle(game);
+
+        private static bool GravityFixed(RainWorldGame game) =>
+            game?.session is StoryGameSession && game.world?.region?.name == "SS" && DoneBefore(game, GravityRoom);
+
+        private static List<string> NearestRotRooms(World w, RainWorldGame game, AbstractRoom start)
+        {
+            var rot = new HashSet<string>(SprayRoomsOf(w, game).Select(r => r.name));
+            var seen = new HashSet<int> { start.index };
+            var layer = new List<AbstractRoom> { start };
+            while (layer.Count > 0)
+            {
+                List<string> hit = layer.Where(r => rot.Contains(r.name)).Select(r => r.name).ToList();
+                if (hit.Count > 0) return hit;
+                var next = new List<AbstractRoom>();
+                foreach (AbstractRoom r in layer)
+                    foreach (int c in r.connections)
+                        if (c > -1 && seen.Add(c) && w.GetAbstractRoom(c) is AbstractRoom n) next.Add(n);
+                layer = next;
+            }
+            return new List<string>();
         }
 
         private static List<int> Cells(string s)
@@ -430,9 +423,7 @@ namespace RwTerraria.WorldSys
         private static int Int(string s) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
 
 
-        private const string OtherDensFlag = "ss_other_longlegs_dens_stopped";
-
-        private static readonly ConditionalWeakTable<World, List<AbstractRoom>> RotRooms = new ConditionalWeakTable<World, List<AbstractRoom>>();
+        private static readonly GameTable<World, List<AbstractRoom>> RotRooms = new GameTable<World, List<AbstractRoom>>();
 
         private static List<AbstractRoom> RotRoomsOf(World w, RainWorldGame game) => RotRooms.GetValue(w, x =>
         {
@@ -442,53 +433,39 @@ namespace RwTerraria.WorldSys
                 var rs = new RoomSettings(WorldLoader.RoomNameManipulator(ar.FileName, game), x.region, false, false, game.TimelinePoint, game);
                 if (rs.placedObjects.Exists(o => o.active && (o.type == PlacedObject.Type.Corruption || o.type == PlacedObject.Type.PassiveCorruption))) l.Add(ar);
             }
-            AutoTest.Runner.Trace($"rot rooms in {x.name}: {string.Join(" ", l.ConvertAll(r => r.name + "/" + (r.subregionName ?? "-")).ToArray())}");
             return l;
         });
 
-        private static bool Cleared(RainWorldGame game, string room) =>
-            Read(game, room, out int tiles, out int tubes, out List<int> gone)
-            && (tiles > 0 ? gone.Count(i => i >= 0) >= tiles : gone.Count >= tubes)
-            && (System.Array.IndexOf(Seals, room) < 0 || SealState(game, room) != Status.Active);
-
-        internal static List<string> Remaining(RainWorldGame game)
+        private static List<AbstractRoom> SprayRoomsOf(World w, RainWorldGame game)
         {
-            var left = new List<string>();
-            World w = game?.world;
-            if (w?.region?.name != "SS") return left;
-            foreach (AbstractRoom ar in RotRoomsOf(w, game))
-                if (!Cleared(game, ar.name)) left.Add(ar.subregionName);
-            return left;
+            List<AbstractRoom> bulbs = RotRoomsOf(w, game);
+            return w.abstractRooms.Where(r => r != null && (bulbs.Contains(r) || SpeckTiles(r.name) != null)).ToList();
         }
 
-        internal static void StopOtherDens(RainWorldGame game) => Story.Set(OtherDensFlag, true, game);
+        private static bool BulbsCleared(RainWorldGame game, string room) =>
+            Read(game, room, out int tiles, out int tubes, out List<int> gone)
+            && (tiles > 0 ? gone.Count(i => i >= 0) : gone.Count) >= (tiles > 0 ? tiles : tubes) * Tuning("bulbShare");
+
+        private static bool Cleared(World w, RainWorldGame game, string room) =>
+            (!RotRoomsOf(w, game).Exists(r => r.name == room) || BulbsCleared(game, room))
+            && (!(SpeckTiles(room) is HashSet<int> tiles) || Cells(SaveFlags.Value(game, SpeckKey + room) ?? "").Count(tiles.Contains) >= tiles.Count * Tuning("speckShare"));
+
+        internal static List<string> Remaining(RainWorldGame game) => Remaining(game?.world, game);
+
+        private static List<string> Remaining(World w, RainWorldGame game) =>
+            w?.region?.name != "SS" ? new List<string>() : SprayRoomsOf(w, game).Where(r => !Cleared(w, game, r.name)).Select(r => r.name).ToList();
 
         private static bool DenStopped(WorldLoader loader, int spawnerId)
         {
             World w = loader.world;
             RainWorldGame game = loader.game;
-            if (w?.region?.name != "SS" || !(game?.session is StoryGameSession)) return false;
+            if (w == null || !(game?.session is StoryGameSession)) return false;
             World.CreatureSpawner s = loader.spawners.Find(x => x.SpawnerID == spawnerId);
             CreatureTemplate.Type type = s is World.SimpleSpawner ss ? ss.creatureType : s is World.Lineage l ? l.CurrentType(game.GetStorySession.saveState) : null;
             if (type == null || StaticWorld.GetCreatureTemplate(type).TopAncestor().type != CreatureTemplate.Type.DaddyLongLegs) return false;
             string room = w.GetAbstractRoom(s.den)?.name;
-            bool stopped = RotRoomsOf(w, game).Exists(r => r.name == room) ? Cleared(game, room) : Story.Get(OtherDensFlag, game);
-            AutoTest.Runner.Trace($"longlegs den {spawnerId} in {room}: {(stopped ? "stopped" : "respawns")}");
+            bool stopped = RotRoomsOf(w, game).Exists(r => r.name == room) ? BulbsCleared(game, room) : w.region?.name == "SS" && Remaining(w, game).Count == 0;
             return stopped;
-        }
-
-        /// <summary>还剩的房间所在的子区域显示名，按房间顺序去重：雨世界译名形如“五块卵石（不幸的发展）”，取括号里的；没有子区域为“我的主结构”。</summary>
-        private static List<string> Areas(RainWorldGame game)
-        {
-            var r = new List<string>();
-            foreach (string sub in Remaining(game))
-            {
-                string name = string.IsNullOrEmpty(sub) ? Lang.Get("dialogue.fp.mainStructure") : Lang.RainWorld(sub) ?? sub;
-                int open = name.IndexOfAny(new[] { '(', '（' }), close = name.LastIndexOfAny(new[] { ')', '）' });
-                if (open >= 0 && close > open) name = name.Substring(open + 1, close - open - 1);
-                if (!r.Contains(name)) r.Add(name);
-            }
-            return r;
         }
 
         private static bool InRange(int n, object v) =>

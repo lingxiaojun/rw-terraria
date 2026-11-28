@@ -1,0 +1,10 @@
+{
+  "body": { "from": "Leech" },
+  "bestiary": {"region": "DS"},
+  "knockbackResist": 1.0,
+  "damage": { "default": 13 },
+  "drops": {
+    "items": []
+  },
+  "regions": { "GW": { "hitBuff": { "buff": 20, "time": 300, "chance": "1/3" } } }
+}

@@ -1,38 +1,41 @@
 using System.Collections.Generic;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace RwTerraria.WorldSys
 {
     internal sealed class RoomRecord
     {
-        internal struct Furniture { internal int Item, X, Y, FrameX, FrameY, Door; }
-        internal struct Drop { internal int Type, Stack, X, Y, Prefix; }
+        internal struct Furniture { internal int Item, X, Y, FrameX, FrameY, Door; internal string Chest,Text; }
+        internal struct Drop { internal int Type, Stack, X, Y, Prefix; internal string Data; }
 
         internal readonly string Name;
         internal int Next;
         internal int Epoch;
+        /// <summary>旧存档为 -1。</summary>
+        internal int WornAt = -1;
         internal readonly HashSet<int> Dug = new HashSet<int>();
         internal readonly Dictionary<int, int> Placed = new Dictionary<int, int>();
         internal readonly HashSet<int> Mined = new HashSet<int>();
-        /// <summary>上次刷新时闭合腔室保留的围墙小格，本纪元不长矿。</summary>
         internal readonly HashSet<int> Keep = new HashSet<int>();
         internal readonly List<Furniture> Furnitures = new List<Furniture>();
         /// <summary>坐标为碰撞盒左上角（泰拉 px，取整）。</summary>
         internal readonly List<Drop> Drops = new List<Drop>();
         internal readonly Dictionary<int, int> Walls = new Dictionary<int, int>();
-        /// <summary>上次检查合格的房屋落脚格（泰拉格 i, j，y 向下）。</summary>
+        /// <summary>上次检查合格的房屋落脚格（泰拉格，y 向下）。</summary>
         internal readonly List<UnityEngine.Vector2Int> Houses = new List<UnityEngine.Vector2Int>();
         internal readonly Dictionary<int, int> Ropes = new Dictionary<int, int>();
-        /// <summary>记录时房间原始地形的指纹（FineGrid.Shape）；对不上说明房间地形变了，按格存的改动收起；为空视为对得上。</summary>
+        internal readonly Dictionary<int, int> Shapes = new Dictionary<int, int>();
+        internal readonly Dictionary<int, int> Beams = new Dictionary<int, int>();
+        internal readonly HashSet<int> RemovedFloors = new HashSet<int>();
+        internal readonly HashSet<int> RemovedWalls = new HashSet<int>();
         internal string Shape = "";
 
         internal const int Unplaced = -1;
 
         internal RoomRecord(string name) => Name = name;
 
-        // 名;下次刷新;纪元;挖空;放置;挖走的矿;保留墙;家具;掉落物;背景墙;房屋;地形指纹;绳子。序号集合按连续段写成 起点+长度，用 . 分隔
+        // 名;下次刷新;纪元;挖空;放置;挖走的矿;保留墙;家具;掉落物;背景墙;房屋;地形指纹;绳子;磨损周期;形状;杆;拆掉的地台;拆掉的中景墙。序号集合按连续段写成 起点+长度，用 . 分隔
         internal string Encode()
         {
             var b = new StringBuilder();
@@ -44,6 +47,8 @@ namespace RwTerraria.WorldSys
                 Furniture f = Furnitures[i];
                 if (i > 0) b.Append('/');
                 b.Append(f.Item).Append(',').Append(f.X).Append(',').Append(f.Y).Append(',').Append(f.FrameX).Append(',').Append(f.FrameY).Append(',').Append(f.Door);
+                if(f.Text!=null)b.Append(',').Append(f.Chest??"").Append(',').Append(System.Convert.ToBase64String(Encoding.UTF8.GetBytes(f.Text)));
+                else if (f.Chest != null) b.Append(',').Append(f.Chest);
             }
             b.Append(';');
             for (int i = 0; i < Drops.Count; i++)
@@ -51,6 +56,7 @@ namespace RwTerraria.WorldSys
                 Drop d = Drops[i];
                 if (i > 0) b.Append('/');
                 b.Append(d.Type).Append(',').Append(d.Stack).Append(',').Append(d.X).Append(',').Append(d.Y).Append(',').Append(d.Prefix);
+                if (d.Data != null) b.Append(',').Append(System.Convert.ToBase64String(Encoding.UTF8.GetBytes(d.Data)).Replace('/', '_'));
             }
             b.Append(';');
             AppendKinds(b, Walls);
@@ -62,6 +68,12 @@ namespace RwTerraria.WorldSys
             }
             b.Append(';').Append(Shape).Append(';');
             AppendKinds(b, Ropes);
+            b.Append(';').Append(WornAt).Append(';');
+            AppendKinds(b, Shapes);
+            b.Append(';');
+            AppendKinds(b, Beams);
+            b.Append(';').Append(Runs(RemovedFloors));
+            b.Append(';').Append(Runs(RemovedWalls));
             return b.ToString();
         }
 
@@ -107,12 +119,12 @@ namespace RwTerraria.WorldSys
             foreach (string f in Parts(p[7], '/'))
             {
                 string[] v = f.Split(',');
-                if (v.Length == 6) r.Furnitures.Add(new Furniture { Item = Int(v[0]), X = Int(v[1]), Y = Int(v[2]), FrameX = Int(v[3]), FrameY = Int(v[4]), Door = Int(v[5]) });
+                if (v.Length >= 6 && v.Length <= 8) r.Furnitures.Add(new Furniture { Item = Int(v[0]), X = Int(v[1]), Y = Int(v[2]), FrameX = Int(v[3]), FrameY = Int(v[4]), Door = Int(v[5]), Chest = v.Length >= 7 ? v[6] : null, Text = v.Length == 8 ? DecodeText(v[7]) : null });
             }
             foreach (string d in Parts(p[8], '/'))
             {
                 string[] v = d.Split(',');
-                if (v.Length >= 4) r.Drops.Add(new Drop { Type = Int(v[0]), Stack = Int(v[1]), X = Int(v[2]), Y = Int(v[3]), Prefix = v.Length > 4 ? Int(v[4]) : 0 });
+                if (v.Length >= 4) r.Drops.Add(new Drop { Type = Int(v[0]), Stack = Int(v[1]), X = Int(v[2]), Y = Int(v[3]), Prefix = v.Length > 4 ? Int(v[4]) : 0, Data = v.Length > 5 ? DecodeText(v[5].Replace('_', '/')) : null });
             }
             if (p.Length > 9) ReadKinds(p[9], r.Walls);
             if (p.Length > 10)
@@ -123,6 +135,11 @@ namespace RwTerraria.WorldSys
                 }
             if (p.Length > 11) r.Shape = p[11];
             if (p.Length > 12) ReadKinds(p[12], r.Ropes);
+            if (p.Length > 13) r.WornAt = Int(p[13]);
+            if (p.Length > 14) ReadKinds(p[14], r.Shapes);
+            if (p.Length > 15) ReadKinds(p[15], r.Beams);
+            if (p.Length > 16) ReadRuns(p[16], r.RemovedFloors);
+            if (p.Length > 17) ReadRuns(p[17], r.RemovedWalls);
             return r;
         }
 
@@ -134,8 +151,17 @@ namespace RwTerraria.WorldSys
             Keep.Clear();
             Walls.Clear();
             Ropes.Clear();
+            Shapes.Clear();
+            Beams.Clear();
+            RemovedFloors.Clear();
+            RemovedWalls.Clear();
             Houses.Clear();
-            foreach (Furniture f in Furnitures) Drops.Add(new Drop { Type = f.Item, Stack = 1 });
+            foreach (Furniture f in Furnitures)
+            {
+                Drops.Add(new Drop { Type = f.Item, Stack = 1 });
+                foreach (Items.ItemStack s in Items.Chests.Decode(f.Chest, out _))
+                    if (s != null) Drops.Add(new Drop { Type = s.Type, Stack = s.Stack, Prefix = s.Prefix, Data = s.Data });
+            }
             Furnitures.Clear();
             for (int i = 0; i < Drops.Count; i++)
             {
@@ -156,15 +182,18 @@ namespace RwTerraria.WorldSys
             return t;
         }
 
-        internal bool HasTerrain => Dug.Count + Placed.Count + Walls.Count + Ropes.Count + Mined.Count + Keep.Count > 0;
+        internal bool HasTerrain => Dug.Count + Placed.Count + Walls.Count + Ropes.Count + Beams.Count + RemovedFloors.Count + RemovedWalls.Count + Mined.Count + Keep.Count > 0;
 
-        /// <summary>换上收起的改动；挖走的矿与保留墙只在同一纪元时有效。</summary>
         internal void TakeTerrain(RoomRecord t)
         {
             Dug.UnionWith(t.Dug);
+            RemovedFloors.UnionWith(t.RemovedFloors);
+            RemovedWalls.UnionWith(t.RemovedWalls);
             foreach (var kv in t.Placed) Placed[kv.Key] = kv.Value;
             foreach (var kv in t.Walls) Walls[kv.Key] = kv.Value;
             foreach (var kv in t.Ropes) Ropes[kv.Key] = kv.Value;
+            foreach (var kv in t.Shapes) Shapes[kv.Key] = kv.Value;
+            foreach (var kv in t.Beams) Beams[kv.Key] = kv.Value;
             if (t.Epoch == Epoch)
             {
                 Mined.UnionWith(t.Mined);
@@ -205,15 +234,24 @@ namespace RwTerraria.WorldSys
             foreach (string x in s.Split(sep)) if (x.Length > 0) yield return x;
         }
 
+        private static string DecodeText(string s)
+        {try{return Encoding.UTF8.GetString(System.Convert.FromBase64String(s));}catch(System.FormatException){return "";}}
         private static int Int(string s) => int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : 0;
     }
 
-    /// <summary>本局的房间记录：开局读存档串，冬眠成功时写回，死亡不写（等于回滚）；地形指纹对不上时按格存的改动收起，变回来时换回。</summary>
+    /// <summary>本局的房间记录：冬眠成功时写回存档，死亡不写。</summary>
     internal sealed class RoomStore
     {
+        internal static RoomRecord Peek(SaveState save, string room)
+        {
+            string prefix = Key + "<svB>" + room + ";";
+            string e = save.unrecognizedSaveStrings.Find(x => x.StartsWith(prefix));
+            return e == null ? null : RoomRecord.Decode(e.Substring(Key.Length + 5));
+        }
+
         internal const string Key = "RWTROOM";
         internal const string ShelfKey = "RWTROOMSHELF";
-        private static readonly ConditionalWeakTable<RainWorldGame, RoomStore> Stores = new ConditionalWeakTable<RainWorldGame, RoomStore>();
+        private static readonly GameTable<RainWorldGame, RoomStore> Stores = new GameTable<RainWorldGame, RoomStore>();
 
         private readonly Dictionary<string, RoomRecord> _rooms = new Dictionary<string, RoomRecord>();
 

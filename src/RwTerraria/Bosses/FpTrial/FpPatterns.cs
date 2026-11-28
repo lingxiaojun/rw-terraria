@@ -13,7 +13,7 @@ namespace RwTerraria.Bosses.FpTrial
         internal FpPatternAttribute(string name) => Name = name;
     }
 
-    // 一个招式 = 茅草裂片的一个阶段，每 tick 以 T 调 Tick；参数取 boss.json 的 patterns[名字]。
+    // 五块卵石的招式基类，一个招式对应茅草裂片的一个阶段。
     internal abstract class FpPattern
     {
         internal string Name;
@@ -40,9 +40,8 @@ namespace RwTerraria.Bosses.FpTrial
         protected StShell St => Boss.St;
         protected Vector2 FpPos => Boss.Oracle.firstChunk.pos;
         protected Vector2 Mid => St.B.midPoint;
-        protected Rect Box => St.B.boxBounds;
 
-        // 同雨世界 Custom.VecToDeg：0 度朝上、顺时针
+        // 0 度朝上、顺时针。
         protected static float Deg(Vector2 v) => Mathf.Atan2(v.x, v.y) * Mathf.Rad2Deg;
 
         protected bool Every(int interval, int from = 0) => T >= from && (T - from) % interval == 0;
@@ -58,7 +57,7 @@ namespace RwTerraria.Bosses.FpTrial
 
         protected void Grid(int life)
         {
-            // 雨世界网格在构造里用 UnityEngine.Random 选交点：临时换上自己的种子
+            // 雨世界网格在构造里用 UnityEngine.Random 选交点，临时换上自己的种子。
             UnityEngine.Random.State keep = UnityEngine.Random.state;
             UnityEngine.Random.InitState(FpTrialBoss.Rng.Next());
             var g = new STOracleBehavior.KarmicGrid(St.B, (int)F("lines", 2f), life);
@@ -82,7 +81,7 @@ namespace RwTerraria.Bosses.FpTrial
     [FpPattern("karmicGrid")]
     internal sealed class KarmicGridPattern : FpPattern
     {
-        // 雨世界网格寿命剩 10 tick 时放炸点，炸点再过 21 tick 炸开
+        // 雨世界网格寿命剩 10 tick 时放炸点，炸点再过 21 tick 炸开。
         private const int Fuse = 11;
 
         private int _next, _life;
@@ -217,40 +216,43 @@ namespace RwTerraria.Bosses.FpTrial
 
         internal override void Start()
         {
-            _ms = Boss.Marbles.TakeSeekers((int)F("count", 8f));
+            _ms = Boss.Marbles.TakeSeekers((int)F("count", 4f));
             _ang = new float[_ms.Count];
             float a0 = Rand * 360f;
             for (int i = 0; i < _ms.Count; i++) _ang[i] = a0 + 360f * i / _ms.Count;
-            Len = Ticks("lift", 0.6f) + Ticks("hunt", 6f) + Ticks("rest", 0.6f);
+            Len = Out(_ms.Count - 1) + Ticks("hunt", 6f) + Ticks("rest", 0.6f);
         }
+
+        private int Out(int i) => Ticks("lift", 0.6f) + i * Ticks("interval", 0.5f);
 
         internal override void Tick(Player p)
         {
-            int lift = Ticks("lift", 0.6f), end = lift + Ticks("hunt", 6f);
-            if (T == end) Boss.Marbles.DropHeld();
-            if (T >= end) return;
+            int hunt = Ticks("hunt", 6f);
             float speed = F("speed", 5f), turn = F("turn", 3f) * Mathf.Deg2Rad, spread = F("spread", 24f);
             for (int i = 0; i < _ms.Count; i++)
             {
                 FpMarbles.M m = _ms[i];
                 if (m.Mode != FpMarbles.Mode.Seek) continue;
                 BodyChunk ch = m.P.firstChunk;
-                if (T < lift)
+                int t = T - Out(i);
+                if (t < 0)
                 {
                     FpMarbles.Drive(m.P, FpPos + RWCustom.Custom.DegToVec(_ang[i]) * F("liftRadius", 70f), 0.15f);
                     ch.vel += RWCustom.Custom.RNV() * 0.8f;
                     continue;
                 }
-                if (T == lift)
+                if (t == hunt) { FpMarbles.ToReturn(m); continue; }
+                if (t == 0)
                 {
                     Boss.Marbles.Release(m);
                     ch.vel = (ch.pos - FpPos).normalized * speed;
                 }
                 Vector2 want = (p.mainBodyChunk.pos - ch.pos).normalized;
-                foreach (FpMarbles.M o in _ms)
+                for (int k = 0; k < _ms.Count; k++)
                 {
+                    FpMarbles.M o = _ms[k];
                     Vector2 d = ch.pos - o.P.firstChunk.pos;
-                    if (o != m && o.Mode == FpMarbles.Mode.Seek && d.sqrMagnitude < spread * spread && d.sqrMagnitude > 0.01f) want += d.normalized * 0.5f;
+                    if (k != i && T > Out(k) && o.Mode == FpMarbles.Mode.Seek && d.sqrMagnitude < spread * spread && d.sqrMagnitude > 0.01f) want += d.normalized * 0.5f;
                 }
                 Vector3 h = ch.vel.sqrMagnitude > 0.01f ? (Vector3)ch.vel.normalized : (Vector3)want.normalized;
                 ch.vel = (Vector2)Vector3.RotateTowards(h, want.normalized, turn, 0f) * speed;

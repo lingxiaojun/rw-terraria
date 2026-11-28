@@ -1,0 +1,8 @@
+{
+  "bestiary": {"region": "SS"},
+  "life": 2000,
+  "defense": 8,
+  "knockbackResist": 0.0,
+  "damage": { "laser": 60, "directedBeam": 35, "fan": 35, "grid": 50, "pearl": 30, "default": 40 },
+  "drops": { "value": 0 }
+}

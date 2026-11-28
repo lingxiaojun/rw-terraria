@@ -11,7 +11,7 @@ namespace RwTerraria.Projectiles
     {
         private const int WebFrames = 60, BossSlowFrames = 120, ImmuneTicks = 160;
 
-        private static readonly ConditionalWeakTable<Creature, StrongBox<int>> ImmuneUntil = new ConditionalWeakTable<Creature, StrongBox<int>>();
+        private static readonly GameTable<Creature, StrongBox<int>> ImmuneUntil = new GameTable<Creature, StrongBox<int>>();
 
         internal override void AI(Proj p) => p.Rotation = Mathf.Atan2(p.Velocity.y, p.Velocity.x);
 
@@ -19,7 +19,7 @@ namespace RwTerraria.Projectiles
         {
             CreatureHealth h = CreatureHealth.For(c);
             Player by = p.Host.Player;
-            if (h.IsBossPart) { h.AddBuff(CreatureBuffs.Slow, BossSlowFrames, by); return; }
+            if (h.Boss) { h.AddBuff(CreatureBuffs.Slow, BossSlowFrames, by); return; }
             StrongBox<int> until = ImmuneUntil.GetValue(c, _ => new StrongBox<int>(int.MinValue));
             if (TerraInput.Ticks < until.Value) return;
             if (h.AddBuff(CreatureBuffs.Webbed, WebFrames, by)) until.Value = TerraInput.Ticks + ImmuneTicks;

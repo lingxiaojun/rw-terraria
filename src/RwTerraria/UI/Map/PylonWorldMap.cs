@@ -6,8 +6,7 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 全屏地图的晶塔视图：各区域按示意位置摆开，房间按雨世界地图位置画方块，业力门连线；可缩放平移，左侧晶塔列表点击定位。
-    // 布局坐标 = 缩放 1 时的泰拉屏幕坐标；点击传送由全屏地图处理。
+    // 全屏地图的晶塔视图：各区域按世界图位置摆开。
     internal sealed class PylonWorldMap
     {
         private const float CellW = 170f, CellH = 118f, IconScale = 0.8f, HoverScale = 1.3f, HitW = 15f, HitH = 19f, MaxZoom = 12f;
@@ -73,12 +72,26 @@ namespace RwTerraria.UI
             _built = true;
             RainWorldGame game = _player.room.game;
             var regions = WorldMapData.Regions(game);
+            Rect world = Rect.zero;
+            bool any = false;
             foreach (MapRegion r in regions)
             {
+                if (!(MapFlat.Of(r.Code) is MapFlat.Region f)) continue;
+                var box = new Rect(f.At - r.Bounds.size / 2f, r.Bounds.size);
+                world = any ? Rect.MinMaxRect(Mathf.Min(world.xMin, box.xMin), Mathf.Min(world.yMin, box.yMin), Mathf.Max(world.xMax, box.xMax), Mathf.Max(world.yMax, box.yMax)) : box;
+                any = true;
+            }
+            float all = any ? Mathf.Min(Ui.W * 0.9f / Mathf.Max(1f, world.width), Ui.H * 0.8f / Mathf.Max(1f, world.height)) : 1f;
+            foreach (MapRegion r in regions)
+            {
+                if (MapFlat.Of(r.Code) is MapFlat.Region f)
+                {
+                    Vector2 top = new Vector2(f.At.x - r.Bounds.width / 2f - world.center.x, world.center.y - (f.At.y + r.Bounds.height / 2f));
+                    _place[r.Code] = (Mid + top * all, all, r);
+                    continue;
+                }
                 float scale = Mathf.Min(CellW / Mathf.Max(1f, r.Bounds.width), CellH / Mathf.Max(1f, r.Bounds.height));
-                Vector2 size = r.Bounds.size * scale;
-                Vector2 origin = new Vector2(r.Anchor.x * Ui.W, r.Anchor.y * Ui.H) - size / 2f;
-                _place[r.Code] = (origin, scale, r);
+                _place[r.Code] = (new Vector2(r.Anchor.x * Ui.W, r.Anchor.y * Ui.H) - r.Bounds.size * scale / 2f, scale, r);
             }
             foreach (var link in WorldMapData.Links(game))
             {
@@ -98,7 +111,7 @@ namespace RwTerraria.UI
             foreach (MapRegion r in regions)
                 foreach (Pylon p in Pylons.Of(r.Code))
                 {
-                    string el = Core.Textures.Element("Images/Extra_182", new RectInt(p.Style * 30, 0, 30, (int)Core.Textures.Size("Images/Extra_182").y));
+                    string el = Core.Textures.Element("Images/Extra_182", new RectInt(0, 0, 30, (int)Core.Textures.Size("Images/Extra_182").y));
                     if (el == null) continue;
                     var s = new FSprite(el);
                     _root.AddChild(s);
@@ -127,10 +140,12 @@ namespace RwTerraria.UI
             return room.Center - room.Size / 2f + (p.Base + new Vector2(0f, 20f)) / 20f;
         }
 
-        internal string RegionName(string code)
+        internal string RegionName(string code) => RegionName(_player.room.game, code);
+
+        internal static string RegionName(RainWorldGame game, string code)
         {
-            string n = Region.GetRegionFullName(code, _player.room.game.StoryCharacter);
-            InGameTranslator t = _player.room.game.rainWorld.inGameTranslator;
+            string n = Region.GetRegionFullName(code, game.StoryCharacter);
+            InGameTranslator t = game.rainWorld.inGameTranslator;
             return t != null ? t.Translate(n) : n;
         }
 
@@ -159,9 +174,9 @@ namespace RwTerraria.UI
             Vector2 mouse = TerraInput.MouseScreen;
             Vector2 m = new Vector2(mouse.x, Ui.H - mouse.y);
 
+            string region = _player.room.world.region?.name, here = _player.room.abstractRoom.name;
             Pylon near = Pylons.Near(_player);
-            bool overSide = _side.Draw(this, game, near, m, press, ref wheel);
-            blocked |= overSide;
+            blocked |= _side.Draw(this, game, near, m, press, ref wheel);
 
             if (wheel != 0f && !blocked)
             {
@@ -190,13 +205,12 @@ namespace RwTerraria.UI
                 s.scaleX = (vb - va).magnitude;
                 s.rotation = Mathf.Atan2(vb.y - va.y, vb.x - va.x) * Mathf.Rad2Deg;
             }
-            string region = _player.room.world.region?.name, here = _player.room.abstractRoom.name;
             foreach (var (sprite, r, room, at, size) in _rooms)
             {
-                Vector2 v = View(at);
+                Vector2 v = View(at), wh = new Vector2(Mathf.Max(1f, size.x * _zoom), Mathf.Max(1f, size.y * _zoom));
                 sprite.SetPosition(new Vector2(v.x, Ui.H - v.y));
-                sprite.scaleX = Mathf.Max(1f, size.x * _zoom);
-                sprite.scaleY = Mathf.Max(1f, size.y * _zoom);
+                sprite.scaleX = wh.x;
+                sprite.scaleY = wh.y;
                 sprite.color = r == region ? (room == here ? HereColor : RoomColor) : RoomColor * 0.8f;
             }
             foreach (var (view, name, at, width) in _labels)
@@ -228,7 +242,9 @@ namespace RwTerraria.UI
                 s.scale = IconScale * (over ? HoverScale : 1f);
             }
             Hovered = hovered;
-            return hovered == null ? null : Lang.Get(hovered == near ? "map.world.tipHere" : "map.world.tip", "region", RegionName(hovered.Region), "room", hovered.Room);
+            if (hovered == null) return null;
+            int karma = Pylons.KarmaShort(game, hovered);
+            return Lang.Get(hovered == near ? "map.world.tipHere" : karma > 0 ? "map.world.tipKarma" : "map.world.tip", "region", RegionName(hovered.Region), "room", hovered.Room, "karma", karma);
         }
 
         internal void Remove()

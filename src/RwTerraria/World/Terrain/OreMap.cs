@@ -1,21 +1,21 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using RwTerraria.Progression;
 using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    // 每小格一字节矿物图（0 = 无，否则为 TileIds 序号），种子 = 房间名 + 重生纪元。
-    // 当前不实心、玩家放置、腔室保留的小格不长矿，但脉心候选不看这些，矿脉布局只随纪元变。
+    // 每小格一字节矿物图，种子 = 房间名 + 重生纪元。
     internal sealed class OreMap
     {
+        internal static int OreTile(string family) => int.TryParse(family, out int id) ? id : -1;
+
         private const int CenterMaxDepth = 10;
         private const float RockyBusy = 0.35f;
 
-        private static readonly ConditionalWeakTable<Room, OreMap> Maps = new ConditionalWeakTable<Room, OreMap>();
+        private static readonly GameTable<Room, OreMap> Maps = new GameTable<Room, OreMap>();
         private static readonly Dictionary<string, bool[]> RockyCache = new Dictionary<string, bool[]>();
         private static readonly List<int> TileIds = new List<int> { 0 };
 
@@ -59,7 +59,7 @@ namespace RwTerraria.WorldSys
             Epoch = rec?.Epoch ?? 0;
             _mined = rec?.Mined ?? new HashSet<int>();
             _keep = rec?.Keep ?? new HashSet<int>();
-            try { if (!Aftermath.Closed(game)) Generate(room, Stages.Tier(game)); }
+            try { if (!Aftermath.Closed(game)) Generate(room); }
             catch (Exception e) { Log.Error($"ores: {room.abstractRoom.name}: {e}"); }
             foreach (int i in _mined)
                 if (i >= 0 && i < _ore.Length && _ore[i] != 0) { _ore[i] = 0; Count--; }
@@ -86,7 +86,6 @@ namespace RwTerraria.WorldSys
             internal byte Index;
             internal float Weight;
             internal int StrengthMin, StrengthMax, StepsMin, StepsMax;
-            internal float Bottom;
         }
 
         internal static int ItemFor(int tile)
@@ -110,17 +109,17 @@ namespace RwTerraria.WorldSys
             return (byte)i;
         }
 
-        private void Generate(Room room, int tier)
+        private void Generate(Room room)
         {
             string region = room.world?.region?.name;
             if (region == null) return;
-            Dictionary<string, object> cfg = Stages.Region(region, tier);
+            Dictionary<string, object> cfg = Stages.Region(region);
             var table = new List<Entry>();
             float total = 0f;
             foreach (object o in ContentDb.List(cfg, "ores"))
             {
                 if (!(o is Dictionary<string, object> d)) continue;
-                int tile = WorldOptions.OreTile(ContentDb.Str(d, "tile", "7"), room.game);
+                int tile = OreTile(ContentDb.Str(d, "tile", "7"));
                 if (tile < 0) { Log.Warn($"ores: {region}: unknown ore '{ContentDb.Str(d, "tile")}'"); continue; }
                 int[] st = ContentDb.Ints(d, "strength"), sp = ContentDb.Ints(d, "steps");
                 var e = new Entry
@@ -129,7 +128,6 @@ namespace RwTerraria.WorldSys
                     Weight = ContentDb.Float(d, "weight", 1f),
                     StrengthMin = st.Length == 2 ? st[0] : 3, StrengthMax = st.Length == 2 ? st[1] : 7,
                     StepsMin = sp.Length == 2 ? sp[0] : 2, StepsMax = sp.Length == 2 ? sp[1] : 7,
-                    Bottom = ContentDb.Float(d, "bottom", 1f),
                 };
                 if (e.Weight <= 0f) continue;
                 table.Add(e);
@@ -143,7 +141,6 @@ namespace RwTerraria.WorldSys
             bool[] rocky = Rocky(room);
             var ok = new bool[w * h];
             var centers = new List<int>();
-            var low = new List<int>();
             for (int sy = 0; sy < h; sy++)
                 for (int sx = 0; sx < w; sx++)
                 {
@@ -156,22 +153,13 @@ namespace RwTerraria.WorldSys
 
             var rng = new System.Random(WorldGen.Hash(WorldGen.Seed(room.game), room.abstractRoom.name + ":ore:" + Epoch));
             int veins = Math.Max(1, centers.Count / Math.Max(1, ContentDb.Int(cfg, "oreVeinSpacing", 220)));
-            float chance = ContentDb.Float(cfg, "oreVeinChance", 1f);
             for (int v = 0; v < veins; v++)
             {
-                if (chance < 1f && rng.NextDouble() >= chance) continue;
                 int c = centers[rng.Next(centers.Count)];
                 double r = rng.NextDouble() * total;
                 Entry e = table[table.Count - 1];
                 foreach (Entry t in table)
                     if ((r -= t.Weight) <= 0) { e = t; break; }
-                if (e.Bottom < 1f && c / w >= e.Bottom * h)
-                {
-                    low.Clear();
-                    foreach (int k in centers) if (k / w < e.Bottom * h) low.Add(k);
-                    if (low.Count == 0) continue;
-                    c = low[rng.Next(low.Count)];
-                }
                 TileRunner(rng, ok, c % w, c / w, rng.Next(e.StrengthMin, e.StrengthMax + 1), rng.Next(e.StepsMin, e.StepsMax + 1), e.Index);
             }
             Count = 0;
@@ -253,10 +241,6 @@ namespace RwTerraria.WorldSys
 
         private static readonly List<int>[] Buckets = new List<int>[16];
 
-        /// <summary>
-        /// [x0,x1)×[y0,y1) 内重算到最近空气小格的 4 邻步数，封顶 cap。
-        /// 框外的值视为正确并作边界源，故只需在改动处外扩 cap 的框内重算。
-        /// </summary>
         internal static void AirDistance(FineGrid g, bool orig, byte[] d, int cap, int x0, int y0, int x1, int y1)
         {
             int w = g.Width, h = g.Height;

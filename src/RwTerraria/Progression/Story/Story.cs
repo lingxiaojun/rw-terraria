@@ -5,8 +5,7 @@ using UnityEngine;
 
 namespace RwTerraria.Progression
 {
-    // 剧情状态：命名标记、计数、各条线的状态与时间戳，存在 SaveFlags 的回滚类（随冬眠存档，死亡回到上次冬眠）。
-    // 标记与计数的键都是 "story:<name>"，名字不能含 '<' 与 '='。
+    // 剧情状态，存在 SaveFlags 的回滚类；键为 "story:<name>"。
     internal static class Story
     {
         private const string Prefix = "story:";
@@ -43,15 +42,11 @@ namespace RwTerraria.Progression
             return v;
         }
 
-        /// <summary>别人发来的计数增量（key 带前缀）。</summary>
         internal static void ApplyAdd(RainWorldGame game, string key, string delta)
         {
             if (key.StartsWith(Prefix) && int.TryParse(delta, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n))
                 Add(key.Substring(Prefix.Length), n, game);
         }
-
-        // 一条线一个状态，按对话文件 states 里声明的顺序推进；进入某状态时记下周期（时间戳 "<线>.<状态>"）。
-        // 里程碑写的一份可能比主存处的新，取走得更远的；往回改（测试器）两份一起改。
 
         private static Dictionary<string, string[]> _orders;
 
@@ -60,7 +55,7 @@ namespace RwTerraria.Progression
             if (_orders == null)
             {
                 _orders = new Dictionary<string, string[]>();
-                foreach (Dictionary<string, object> f in ContentDb.ReadAll("base/dialogue").Values)
+                foreach (Dictionary<string, object> f in ContentDb.ReadAll("dialogue").Values)
                 {
                     Dictionary<string, object> states = ContentDb.Obj(f, "states");
                     if (states != null)

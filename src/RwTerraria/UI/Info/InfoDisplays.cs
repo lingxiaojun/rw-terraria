@@ -2,13 +2,11 @@ using System.Collections.Generic;
 using RwTerraria.Combat;
 using RwTerraria.Core;
 using RwTerraria.Items;
-using RwTerraria.Progression;
 using RwTerraria.VanillaDataSys;
 using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    /// <summary>Icon 为 InfoIcon 编号；Element 非空时画该雨世界元素。</summary>
     internal struct InfoLine
     {
         internal int Icon;
@@ -17,43 +15,90 @@ namespace RwTerraria.UI
         internal bool Toggle;
     }
 
-    // 信息饰品在背包或饰品栏里即生效。雨世界对应：手表 = 时钟、雨落在 7:30 PM。业力一行常驻。
+    // 信息饰品读数；手表按雨循环折算时钟。
     internal static class InfoDisplays
     {
-        internal const int Watch = 0, Radar = 5, Tally = 6;
-        private static readonly int[] Order = { Watch, Radar, Tally };
+        internal const int Watch = 0, Radar = 5, Affinity = 6, Stopwatch = 9, Lifeform = 11, Dps = 12;
+        private static readonly int[] Order = { Watch, Lifeform, Radar, Affinity, Dps, Stopwatch };
         private static readonly Dictionary<string, int> Names = new Dictionary<string, int>
         {
-            ["watch1"] = Watch, ["watch2"] = Watch, ["watch3"] = Watch, ["radar"] = Radar, ["tally"] = Tally,
+            ["watch1"] = Watch, ["watch2"] = Watch, ["watch3"] = Watch, ["radar"] = Radar, ["affinity"] = Affinity, ["stopwatch"] = Stopwatch, ["dps"] = Dps, ["lifeform"] = Lifeform,
         };
         private const float RadarRange = 2000f * TerraScale.Px;
         internal static readonly Color Grey = new Color(100 / 255f, 100 / 255f, 100 / 255f);
 
         private static Dictionary<int, List<string>> _items;
+        private static HashSet<string> _rare;
+        private static Creature _rareCreature;
+        private const float LifeformRange = 1300f * TerraScale.Px;
 
         private static int _counter, _enemies;
-        private static string _lastHit;
+        private static readonly float[] SpeedSlice = new float[60];
+        private static float _speed;
+        private static bool _dpsStarted;
+        private static float _dpsStart, _dpsEnd, _dpsLastHit;
+        private static int _dpsDamage;
 
-        internal static void Enable()
+        internal static void Enable() => CreatureHealth.OnPlayerStrike += (p, c, dealt) =>
         {
-            CreatureHealth.OnStruck += (c, dmg, crit) => _lastHit = Creatures.Monsters.Of(c);
+            if (!PlayerSys.TerraPlayers.IsLocal(p) || dealt <= 0 || !Gather(p, out _).Contains(Dps)) return;
+            float now = Time.realtimeSinceStartup;
+            if (!_dpsStarted) { _dpsStarted = true; _dpsStart = now; _dpsDamage = 0; }
+            _dpsDamage += dealt;
+            _dpsEnd = _dpsLastHit = now;
+        };
+
+        private static int GetDps()
+        {
+            if (_dpsStarted && Time.realtimeSinceStartup - _dpsLastHit >= 3f) _dpsStarted = false;
+            if (!_dpsStarted) return 0;
+            float t = _dpsEnd - _dpsStart;
+            if (t >= 3f)
+            {
+                _dpsStart = Time.realtimeSinceStartup - 1f;
+                _dpsDamage = (int)(_dpsDamage / t);
+                t = _dpsEnd - _dpsStart;
+            }
+            return (int)(_dpsDamage / Mathf.Max(1f, t));
+        }
+
+        private static void SampleSpeed(Player p)
+        {
+            float v = PlayerSys.PlayerBody.For(p).Velocity.magnitude;
+            int n = Mathf.Min((int)(1f + v * 6f), SpeedSlice.Length);
+            float sum = 0f;
+            for (int i = n - 1; i > 0; i--) SpeedSlice[i] = SpeedSlice[i - 1];
+            SpeedSlice[0] = v;
+            for (int i = 0; i < SpeedSlice.Length; i++)
+            {
+                if (i < n) sum += SpeedSlice[i];
+                else SpeedSlice[i] = sum / n;
+            }
+            _speed = sum / n * 216000f / 42240f;
+            if (PlayerSys.TerraBody.Of(p)?.WetSlowed ?? false) _speed /= 2f;
         }
 
         private static void Load()
         {
             if (_items != null) return;
             _items = new Dictionary<int, List<string>>();
-            Dictionary<string, object> items = ContentDb.Obj(ContentDb.Read("base/items/info.json"), "items");
+            Dictionary<string, object> info = ContentDb.Read("items/info.json");
+            _rare = new HashSet<string>(ContentDb.Strs(info, "rare"));
+            Dictionary<string, object> items = ContentDb.Obj(info, "items");
             if (items != null)
                 foreach (var kv in items)
                     if (int.TryParse(kv.Key, out int id)) _items[id] = new List<string>(ContentDb.Strs(items, kv.Key));
         }
 
+        // 每帧多处要查，复用同一个集合；调用方只在当场读
+        private static readonly HashSet<int> Gathered = new HashSet<int>();
+
         private static HashSet<int> Gather(Player p, out int watch)
         {
             Load();
             int w = 0;
-            var on = new HashSet<int>();
+            HashSet<int> on = Gathered;
+            on.Clear();
             PlayerInventory inv = PlayerInventory.For(p);
             void Add(ItemStack s)
             {
@@ -72,15 +117,28 @@ namespace RwTerraria.UI
             return on;
         }
 
+        internal static bool Shows(Player p, int display) => Gather(p, out _).Contains(display) && !TerraSettings.HiddenInfo.Contains(display);
+
         internal static void Tick(Player p)
         {
             if (p.room == null) return;
             HashSet<int> on = Gather(p, out _);
+            if (!on.Contains(Dps)) _dpsStarted = false;
             if (on.Count == 0) return;
             if (--_counter > 0) return;
             _counter = 10;
             if (on.Contains(Radar)) _enemies = CountEnemies(p, p.mainBodyChunk.pos);
+            if (on.Contains(Lifeform)) _rareCreature = FirstRare(p);
         }
+
+        private static Creature FirstRare(Player p)
+        {
+            foreach (AbstractCreature ac in p.room.abstractRoom.creatures)
+                if (ac.realizedCreature is Creature c && Rare(p, c) && (c.mainBodyChunk.pos - p.mainBodyChunk.pos).magnitude < LifeformRange) return c;
+            return null;
+        }
+
+        private static bool Rare(Player p, Creature c) => c != null && !c.dead && c.room == p.room && _rare.Contains(Creatures.Monsters.Of(c));
 
         private static int CountEnemies(Player p, Vector2 at)
         {
@@ -108,15 +166,25 @@ namespace RwTerraria.UI
             {
                 case Watch: return TerraLang.Interface(95);
                 case Radar: return TerraLang.Interface(100);
-                case Tally: return TerraLang.Interface(101);
+                case Affinity: return Lang.Get("info.affinity.tip");
+                case Stopwatch: return TerraLang.Interface(103);
+                case Lifeform: return TerraLang.Interface(105);
+                case Dps: return TerraLang.Interface(106);
                 default: return null;
             }
         }
 
+        private static InfoLine _karma;
+        private static (int, int, bool, string) _karmaKey;
+
+        // 每帧都画，业力或语言不变就沿用上次的行
         internal static InfoLine KarmaLine(Player p)
         {
             int cap = p.KarmaCap, k = Mathf.Min(p.Karma, cap);
-            return new InfoLine
+            var key = (k, cap, p.KarmaIsReinforced, Lang.Current);
+            if (key.Equals(_karmaKey) && _karma.Text != null) return _karma;
+            _karmaKey = key;
+            return _karma = new InfoLine
             {
                 Icon = -1, Element = HUD.KarmaMeter.KarmaSymbolSprite(true, new RWCustom.IntVector2(k, cap)), Tip = Lang.Get("info.karma.tip"), Color = Color.white,
                 Text = Lang.Get(p.KarmaIsReinforced ? "info.karma.lineReinforced" : "info.karma.line", "karma", k + 1, "cap", cap + 1),
@@ -135,30 +203,42 @@ namespace RwTerraria.UI
                 l.Text = Text(p, d, watch, ref l.Color);
                 lines.Add(l);
             }
+            if (PlayerSys.PlayerStats.Of(p).Flag("lizardAntennae") && PlayerSys.PlayerStats.Of(p).Flag("lizardSet"))
+            {
+                int n = PlayerSys.TerraPlayerState.For(p).Hunters;
+                lines.Add(new InfoLine { Icon = -1, Element = "Kill_Yellow_Lizard", Tip = Lang.Get("info.hunters.tip"), Color = n == 0 ? Grey : Color.white,
+                    Text = Lang.Get("info.hunters.line", "n", n) });
+            }
             return lines;
         }
 
         private static string Text(Player p, int d, int watch, ref Color color)
         {
-            RainWorldGame game = p.room.game;
             switch (d)
             {
                 case Watch: return Clock(p.abstractCreature.world.rainCycle, watch);
                 case Radar:
                     if (_enemies == 0) { color = Grey; return G("NoEnemiesNearby"); }
                     return _enemies == 1 ? G("OneEnemyNearby") : G("EnemiesNearby", _enemies);
-                case Tally:
-                    if (_lastHit == null) { color = Grey; return G("NoKillCount"); }
-                    return CreatureNames.Get(_lastHit) + ": " + Story.Count("kills:" + _lastHit, game);
+                case Affinity: return Lang.Get("info.affinity.line");
+                case Stopwatch:
+                    SampleSpeed(p);
+                    return G("Speed", Mathf.Round(_speed));
+                case Lifeform:
+                    if (!Rare(p, _rareCreature)) { color = Grey; return G("NoRareCreatures"); }
+                    return CreatureNames.Of(_rareCreature);
+                case Dps:
+                    int dps = GetDps();
+                    if (dps == 0) { color = Grey; return G("NoDPS"); }
+                    return G("DPS", dps);
                 default: return null;
             }
         }
 
-        // 钟速：1 小时 = 现实 1 分钟 = 雨循环 2400 帧；雨落固定在 7:30 PM，循环越短开局越晚；前置雨期间雨循环还没开始计时，按剩余前置时间往前推
         private static string Clock(RainCycle rc, int watch)
         {
             int left = rc.TimeUntilRain + (ModManager.PrecycleModule ? Mathf.Max(0, rc.preTimer) : 0);
-            double h = 19.5 - left / 2400.0;
+            double h = System.Math.Min(19.5 - left / 2400.0, 28.0 + 29.0 / 60.0);
             h = (h % 24.0 + 24.0) % 24.0;
             string ampm = h >= 12.0 ? G("TimePastMorning") : G("TimeAtMorning");
             int hour = (int)h, min = (int)((h - hour) * 60.0);

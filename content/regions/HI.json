@@ -1,0 +1,17 @@
+{
+  "pylons": [{"room": "HI_B04"}, {"room": "HI_C04"}, {"room": "HI_A16"}, {"room": "HI_B03", "tile": [46, 10]}],
+  "lifeCrystals": 6,
+  "ores": [
+    {"tile": 7, "weight": 8, "strength": [3, 6], "steps": [3, 6]},
+    {"tile": 6, "weight": 8, "strength": [3, 5], "steps": [3, 5]},
+    {"tile": 9, "weight": 2.6, "strength": [3, 5], "steps": [3, 5]},
+    {"tile": 8, "weight": 1.2, "strength": [4, 7], "steps": [4, 7]},
+    {"tile": 67, "weight": 1.8, "strength": [2, 5], "steps": [3, 6]},
+    {"tile": 66, "weight": 1.62, "strength": [2, 5], "steps": [3, 6]},
+    {"tile": 63, "weight": 1.08, "strength": [2, 5], "steps": [3, 6]},
+    {"tile": 65, "weight": 0.9, "strength": [2, 5], "steps": [3, 6]},
+    {"tile": 64, "weight": 0.36, "strength": [2, 5], "steps": [3, 6]},
+    {"tile": 68, "weight": 0.18, "strength": [2, 5], "steps": [3, 6]}
+  ],
+  "oreVeinSpacing": 330
+}

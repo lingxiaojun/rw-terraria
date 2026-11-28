@@ -1,0 +1,4 @@
+{
+  "_doc": "已发布的物品改号，或物块、墙、NPC、怪物、Boss、房间、存档键删除或改名时，只往 next 末尾追加、不改已有条目；发布脚本把 next 定名为版本号。每条一种类型：item（to 为新物品号；拿不到的物品读档时自动折钱，不用写）、tile / wall（to 为新号或 null）、npc / monster / boss / room（to 为新名或 null）、key（末尾 * 为前缀，to 同样写前缀；null 删除）。删除的 id 永不复用。",
+  "next": []
+}

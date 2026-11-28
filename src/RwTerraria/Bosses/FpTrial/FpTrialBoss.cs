@@ -8,9 +8,6 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.FpTrial
 {
-    // 五块卵石的试炼：本体像茅草裂片一样飞，随时可打；打败后不死，说完台词才开门。
-    // 开战先蓄力（房里的弹珠被吸过来排成环），之后按血量分段出招（各段的招式见 boss.json 的 phases），切段时清场、回中点停一下。
-    // 弹珠环全程绕身，玩家贴近久了内圈扫开（见 FpMarbles）。
     [BossBehavior("fp_trial")]
     internal sealed class FpTrialBoss : Boss
     {
@@ -27,7 +24,7 @@ namespace RwTerraria.Bosses.FpTrial
         private int _timer, _phaseSeen, _cycle;
         private string _last;
 
-        /// <summary>招式用的随机数：雨世界代码常重设 UnityEngine.Random 的种子，选招与落点不能用它。</summary>
+        /// <summary>雨世界代码常重设 UnityEngine.Random 的种子，选招与落点不能用它。</summary>
         internal static readonly System.Random Rng = new System.Random();
         private bool _fresh;
         private LightningMachine _bolt;
@@ -60,7 +57,8 @@ namespace RwTerraria.Bosses.FpTrial
             _phaseSeen = 0;
             _cycle = 0;
             _fresh = true;
-            _stage = Stage.Activate;
+            _stage = _quick ? Stage.Transition : Stage.Activate;
+            _quick = false;
             _timer = 0;
             MoveTo(St.B.midPoint);
             room.PlaySound(SoundID.SS_AI_Give_The_Mark_Telekenisis, 0f, 1f, 0.8f);
@@ -137,11 +135,51 @@ namespace RwTerraria.Bosses.FpTrial
             Note($"phase {Phase} ({ContentDb.Str(PhaseData, "name", "")}), life {Health?.Life}/{Health?.LifeMax}");
         }
 
+        private bool _soulLoss, _quick;
+
+        internal override void BeginRetreat()
+        {
+            _soulLoss = true;
+            RetreatTicks = 0;
+            EndPattern(false);
+            ClearShots();
+            RemoveBolt();
+            Marbles?.RecallAll();
+            FpTalk.SetHand(_fp, false);
+            if (St != null) MoveTo(St.B.midPoint);
+        }
+
+        // 收招、召回弹珠、飘回中央；这期间玩家复活就接着打
+        internal override bool Retreat()
+        {
+            if (Body == null || _fp == null) return true;
+            BossProxy.Place(Body, _fp.oracle.bodyChunks[0].pos, _fp.oracle.bodyChunks[1].pos);
+            FpTalk.FightGravity = false;
+            Marbles?.Update(null, _gather);
+            return ++RetreatTicks >= Ticks(ContentDb.Float(Def.Raw, "retreatSeconds", 3f));
+        }
+
+        internal override void Rejoin()
+        {
+            _soulLoss = false;
+            _stage = Stage.Gap;
+            _timer = Ticks(1f);
+        }
+
+        internal override void IdleUpdate(Player player)
+        {
+            if (!_soulLoss) return;
+            SSOracleBehavior fp = FpTalk.Find(player.room);
+            if (fp == null || fp.action == FpTalk.Fight || FpTalk.TrialDone(player.room.game)) return;
+            _soulLoss = false;
+            _quick = true;
+            FpTalk.Say(fp, Story.Add("fp_soul", 1, player.room.game) == 1 ? "soul_first" : "soul_again", true);
+        }
+
         internal override void Despawn()
         {
             Stop();
             Room room = _fp?.oracle.room;
-            // 玩家还在房里（测试器重开）时马上重新对话
             FpTalk.EndFight(_fp, PlayerSys.TerraPlayers.Any(room?.game, p => !p.dead && p.room == room));
             base.Despawn();
         }
@@ -185,7 +223,6 @@ namespace RwTerraria.Bosses.FpTrial
 
         internal void MoveTo(Vector2 at) => _fp?.SetNewDestination(at);
 
-
         internal void Force(string name)
         {
             EndPattern(false);
@@ -193,7 +230,6 @@ namespace RwTerraria.Bosses.FpTrial
             StartPattern();
         }
 
-        // 测试器：当作已开打过、未打败，马上说"继续战斗"那段（说完开战）
         internal override void TesterRestart(RainWorldGame game)
         {
             Story.SetState(FpTalk.Line, "fought", game);

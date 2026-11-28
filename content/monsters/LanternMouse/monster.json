@@ -1,0 +1,10 @@
+{
+  "body": { "from": "LanternMouse" },
+  "bestiary": {"region": "SH"},
+  "lethality": "none",
+  "passive": true,
+  "knockbackResist": 0.9,
+  "drops": {
+    "items": []
+  }
+}

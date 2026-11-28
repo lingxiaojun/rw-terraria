@@ -1,0 +1,12 @@
+{
+  "body": { "from": "SpitterSpider" },
+  "bestiary": {"region": "SH"},
+  "lethality": "mid",
+  "damageRatio": { "dart": 0.68 },
+  "knockbackResist": 0.6,
+  "drops": {
+    "items": [
+      {"item": "rw:PoisonNeedle", "min": 2, "max": 5}
+    ]
+  }
+}

@@ -7,7 +7,6 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 晶塔世界图左侧的晶塔列表：按区域分组（可折叠），列出已解锁晶塔的房间与格坐标，点击让地图定位；整栏可收成边缘把手。
     internal sealed class PylonSidebar
     {
         private const float X = 10f, Y = 50f, W = 236f, HeadH = 34f, RegionH = 26f, RowH = 24f, Arrow = 10f, Scroll = 30f;

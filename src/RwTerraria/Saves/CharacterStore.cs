@@ -5,8 +5,7 @@ using RwTerraria.Core;
 
 namespace RwTerraria.Saves
 {
-    // 角色只在世界存档成功写盘（冬眠）时写盘；死亡、中途退出后的新局从磁盘重读，等于回到上次冬眠。
-    // 饿着冬眠时雨世界不写盘、下一周期接着内存里的世界，角色也接着内存里的。
+    // 角色只在世界存档写盘（冬眠）时写盘，死亡或中途退出后的新局从磁盘重读，等于回到上次冬眠。
     internal static class CharacterStore
     {
         internal static string Dir => Path.Combine(TerraSession.Root, "players");
@@ -51,7 +50,6 @@ namespace RwTerraria.Saves
             _keepMemory = false;
         }
 
-        // 进入世界时先存一次角色：之后不论这局怎么结束，角色文件都是进入时（或之后冬眠时）的样子
         private static void OnSessionStart()
         {
             bool keep = _keepMemory;
@@ -73,6 +71,8 @@ namespace RwTerraria.Saves
             Write(Current);
         }
 
+        internal static void Resume(CharacterData c) => Current = c;
+
         internal static void Capture(RainWorldGame game)
         {
             if (game == null) return;
@@ -87,19 +87,18 @@ namespace RwTerraria.Saves
         private static void Commit(RainWorldGame game)
         {
             if (!_saved) return;
+            Current.Saves++;
             Write(Current);
             if (TerraSession.Active && game != null)
             {
                 WorldInfo w = TerraSession.World;
                 w.LastPlayed = DateTime.Now;
                 w.Cycle = Progression.Stages.Cycle(game);
-                w.Tier = Progression.Stages.ActualTier(game);
                 WorldStore.Write(w);
             }
-            AutoTest.Runner.Trace($"character '{Current.Name}' saved");
         }
 
-        /// <summary>只解析，不迁移（菜单列表等；此时原版数据未必就绪）。</summary>
+        /// <summary>只解析不迁移：菜单里雨世界数据未必就绪。</summary>
         internal static CharacterData Read(string path) => CharacterData.FromJson(File.ReadAllText(path));
 
         private static CharacterData Load(string path)

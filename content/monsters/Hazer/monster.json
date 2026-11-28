@@ -1,0 +1,10 @@
+{
+  "body": { "from": "Hazer" },
+  "bestiary": {"region": "DS"},
+  "lethality": "none",
+  "passive": true,
+  "knockbackResist": 1.0,
+  "drops": {
+    "items": [{ "item": "rw:InkSac" }]
+  }
+}

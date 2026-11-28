@@ -4,11 +4,12 @@ namespace RwTerraria.Creatures
     {
         internal static void Enable()
         {
-            MonsterSprites.Enable();
             CreatureBehaviors.Enable();
             TerraTemplate.Enable();
             Phenomena.Enable();
             PlacedBreak.Enable();
+            Moves.PlacedSmash.Enable();
+            ScavengerThrows.Enable();
         }
     }
 }

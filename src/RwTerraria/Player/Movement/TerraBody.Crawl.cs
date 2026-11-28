@@ -4,16 +4,19 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 匍匐：站着钻不进的矮通道自动趴下钻，放得下人物就自动站起。借用老鼠坐骑的 14×14 碰撞箱与坐骑限制，跑速、加速、跳跃不超过无饰品时的基础值。
+    // 匍匐：站着钻不进的矮通道自动趴下钻，放得下人物就自动站起。
     internal sealed partial class TerraBody
     {
-        private const int CrawlSize = MountDef.CrawlSize;
+        internal const int CrawlSize = 14;
+        /// <summary>匍匐时身体框比碰撞箱底边高出的泰拉 px，使框中心落在躺着的身体中线上。</summary>
+        internal const int CrawlBodyOffset = -11;
         private static readonly Vector2[] StandOffsets = BuildStandOffsets();
         private float[] _chunkRad;
 
-        private bool Crawling => _applied != null && _applied.Type == MountDef.Rat;
+        internal bool Crawling { get; private set; }
 
         private int W => Crawling ? CrawlSize : TerraScale.PlayerW;
+        private int H => Crawling ? CrawlSize : TerraScale.PlayerH;
 
         private void Crawl(in Controls c)
         {
@@ -28,12 +31,12 @@ namespace RwTerraria.PlayerSys
         private bool CrawlSpot(int d, out Vector2 at)
         {
             at = default;
-            if (Ridden != null || _gravDir != 1 || _pulley || Projectiles.Grapples.Latched(_p, out _, out _)) return false;
+            if (_gravDir != 1 || _pulley || Projectiles.Grapples.Latched(_p, out _, out _)) return false;
             float x = _pos.x + (W - CrawlSize) / 2f, bottom = _pos.y + H;
-            for (float b = bottom; b >= bottom - (H - CrawlSize); b = Mathf.Ceil(b / 16f) * 16f - 16f)
+            for (int k = CrawlSize; k >= CrawlSize - H; k--)
             {
-                at = new Vector2(x, b - CrawlSize);
-                if (!LowAhead(at, d)) continue;
+                at = new Vector2(x, bottom + k - CrawlSize);
+                if (!LowAhead(at, d) || TerraCollision.SolidCollision(_t, at, CrawlSize, CrawlSize)) continue;
                 if (!TerraCollision.SolidCollision(_t, at + new Vector2(0f, 1f), CrawlSize, CrawlSize)) at.x += d * CrawlSize;
                 return true;
             }
@@ -44,7 +47,7 @@ namespace RwTerraria.PlayerSys
         {
             Vector2 a = at + new Vector2(d * CrawlSize, 0f);
             if (TerraCollision.SolidCollision(_t, a, CrawlSize, CrawlSize) || !TerraCollision.SolidCollision(_t, a + new Vector2(0f, 1f), CrawlSize, CrawlSize)) return false;
-            return TerraCollision.SolidCollision(_t, a + new Vector2((CrawlSize - TerraScale.PlayerW) / 2f, CrawlSize - TerraScale.PlayerH), TerraScale.PlayerW, TerraScale.PlayerH);
+            return TerraCollision.SolidCollision(_t, a + new Vector2(0f, CrawlSize - TerraScale.PlayerH), CrawlSize, TerraScale.PlayerH - CrawlSize);
         }
 
         private bool StandSpot(out Vector2 at)
@@ -65,8 +68,6 @@ namespace RwTerraria.PlayerSys
             if (on)
             {
                 Projectiles.Grapples.ReleaseAll(_p);
-                if (_dashDelay < 0) _dashDelay = 0;
-                _eocDash = 0;
                 _vel = new Vector2(Mathf.Clamp(_vel.x, -PlayerStats.BaseMaxRunSpeed, PlayerStats.BaseMaxRunSpeed), 0f);
                 _jump = 0;
             }
@@ -77,10 +78,7 @@ namespace RwTerraria.PlayerSys
 
         private void ApplyCrawl(bool on)
         {
-            if (on) _mount.EnterCrawl();
-            else _mount.LeaveCrawl();
-            _applied = Ridden;
-            _boost = 0;
+            Crawling = on;
         }
 
         private void ScaleChunks() => ScaleChunks((float)W / TerraScale.PlayerW);

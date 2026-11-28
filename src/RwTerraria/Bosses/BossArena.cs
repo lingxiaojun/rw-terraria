@@ -1,26 +1,32 @@
+using System;
 using System.Collections.Generic;
 using RwTerraria.Core;
 using RwTerraria.WorldSys;
 
 namespace RwTerraria.Bosses
 {
-    // 共用战斗场地规则：清场、巢穴占用、出入限制与挖放限制；战斗状态和进度由 BossDirector 提供。
+    // Boss 战斗场地规则：清场、封场与挖放限制。
     internal static class BossArena
     {
         internal static void Enable()
         {
-            // 先于 Creature.Update 撤销进出房间的管道（出口、巢穴等），把本体与随从关在房间里；房内两头都在本房的管道照常走
+            // 须先于 Creature.Update 撤掉进出房间的管道，才关得住本体与随从。
             On.Creature.Update += (orig, self, eu) =>
             {
-                if (self.enteringShortCut.HasValue && (BossDirector.IsBody(self) || BossDirector.IsMinion(self.abstractCreature)) && !InRoomPipe(self.room, self.enteringShortCut.Value)) self.enteringShortCut = null;
+                if (self.enteringShortCut.HasValue && (BossDirector.Fighting(self) || BossDirector.IsMinion(self.abstractCreature)) && !InRoomPipe(self.room, self.enteringShortCut.Value)) self.enteringShortCut = null;
                 orig(self, eu);
             };
-            // 战斗中别的生物进不了 Boss 房
-            On.ShortcutHandler.CreatureAllowedInRoom += (orig, self, crit, room) => !Barred(crit, room.abstractRoom) && orig(self, crit, room);
-            // 本体与随从在 Boss 房是 Stay：雨世界按类型的那条也会把它们判成禁止，AI 就一直想迁出房间而不追玩家
+            On.ShortcutHandler.CreatureAllowedInRoom += (orig, self, crit, room) =>
+                !Barred(crit, room.abstractRoom) && !(crit.creatureTemplate.type == CreatureTemplate.Type.Slugcat && BossDirector.Holding(room.abstractRoom)) && orig(self, crit, room);
+            // 雨世界按类型会把本体与随从判成禁止，AI 就一直想迁出房间而不追玩家。
             On.AbstractRoom.AttractionForCreature_AbstractCreature += (orig, self, crit) =>
-                BossDirector.Arena(self)?.Body?.abstractCreature == crit || (BossDirector.Arena(self) != null && BossDirector.IsMinion(crit)) ? AbstractRoom.CreatureRoomAttraction.Stay
-                : Barred(crit, self) ? AbstractRoom.CreatureRoomAttraction.Forbidden : orig(self, crit);
+            {
+                Boss arena = BossDirector.Arena(self);
+                if (arena == null) return crit == null || BossDirector.StaysHome(crit, self) ? AbstractRoom.CreatureRoomAttraction.Stay : orig(self, crit);
+                if (arena.Body?.abstractCreature == crit || BossDirector.IsMinion(crit)) return AbstractRoom.CreatureRoomAttraction.Stay;
+                if (crit == null || Allowed(crit)) return orig(self, crit);
+                return Allowed(crit, arena) ? AbstractRoom.CreatureRoomAttraction.Stay : AbstractRoom.CreatureRoomAttraction.Forbidden;
+            };
             On.AbstractRoom.AttractionForCreature_Type += (orig, self, tp) =>
                 tp != CreatureTemplate.Type.Slugcat && tp != CreatureTemplate.Type.Overseer && tp != CreatureTemplate.Type.Fly && BossDirector.Arena(self) != null ? AbstractRoom.CreatureRoomAttraction.Forbidden : orig(self, tp);
         }
@@ -28,7 +34,9 @@ namespace RwTerraria.Bosses
         private static bool InRoomPipe(Room room, RWCustom.IntVector2 entrance) =>
             room != null && room.GetTile(entrance).Terrain == Room.Tile.TerrainType.ShortcutEntrance && room.shortcutData(entrance).shortCutType == ShortcutData.Type.Normal;
 
-        private static bool Barred(AbstractCreature c, AbstractRoom r) => c != null && BossDirector.Arena(r) != null && !Allowed(c);
+        private static bool Barred(AbstractCreature c, AbstractRoom r) => c != null && BossDirector.Arena(r) is Boss b && !Allowed(c, b);
+
+        private static bool Allowed(AbstractCreature ac, Boss b) => Allowed(ac) || !b.Def.Solo && PlayerSys.Riding.FriendOfAnyPlayer(ac);
 
         private static bool Allowed(AbstractCreature ac)
         {
@@ -42,10 +50,11 @@ namespace RwTerraria.Bosses
             AbstractRoom ar = b.Room.abstractRoom;
             List<AbstractCreature> found = null;
             foreach (AbstractCreature ac in ar.creatures)
-                if (!Allowed(ac) && !(ac.realizedCreature?.inShortcut ?? false)) (found ?? (found = new List<AbstractCreature>())).Add(ac);
+                if (!Allowed(ac, b) && !(ac.realizedCreature?.inShortcut ?? false)) (found ?? (found = new List<AbstractCreature>())).Add(ac);
             if (found == null) return;
             foreach (AbstractCreature ac in found)
             {
+                if (KickOut(ac, b)) continue;
                 if (ac.realizedCreature != null)
                 {
                     ac.realizedCreature.LoseAllGrasps();
@@ -91,11 +100,14 @@ namespace RwTerraria.Bosses
             foreach (AbstractCreature ac in ar.creatures) victims.Add(ac);
             foreach (AbstractWorldEntity e in ar.entitiesInDens)
                 if (e is AbstractCreature ac) victims.Add(ac);
-            int n = 0;
+            int n = 0, walking = 0;
             foreach (AbstractCreature ac in victims)
             {
                 Creature c = ac.realizedCreature;
-                if (ac.creatureTemplate.type == CreatureTemplate.Type.Slugcat || ac.creatureTemplate.type == CreatureTemplate.Type.Overseer || (c != null && (BossDirector.IsBody(c) || HeldByPlayer(c)))) continue;
+                if (ac.creatureTemplate.type == CreatureTemplate.Type.Slugcat || ac.creatureTemplate.type == CreatureTemplate.Type.Overseer || BossDirector.IsMinion(ac) || (c != null && (BossDirector.IsBody(c) || HeldByPlayer(c))) || Allowed(ac, b)) continue;
+                if (KickOut(ac, b)) continue;
+                n++;
+                if (c?.room != null && Boss.InView(c)) { BossDirector.Dismiss(ac); walking++; continue; }
                 if (c != null)
                 {
                     c.LoseAllGrasps();
@@ -103,15 +115,27 @@ namespace RwTerraria.Bosses
                 }
                 ar.RemoveEntity(ac);
                 ac.Destroy();
-                n++;
             }
-            b.Note($"cleared {n} creatures from {ar.name}");
+            b.Note($"cleared {n} creatures from {ar.name}{(walking > 0 ? $", {walking} walking out" : "")}");
+        }
+
+        private static bool KickOut(AbstractCreature ac, Boss b)
+        {
+            Creature c = ac.realizedCreature;
+            if (!b.Def.Solo || c?.room == null || c.inShortcut || !PlayerSys.Riding.FriendOfAnyPlayer(c)) return false;
+            int exit = Array.FindIndex(ac.Room.connections, r => r >= 0);
+            if (exit < 0 || !c.room.shortCutsReady) return false;
+            if (PlayerSys.Riding.RiderOf(c) is Player p) PlayerSys.Riding.Dismount(p);
+            c.LoseAllGrasps();
+            c.room.game.shortcuts.SuckInCreature(c, c.room, c.room.ShortcutLeadingToNode(exit));
+            b.Note($"sent {ac.creatureTemplate.type} out of {ac.Room.name}");
+            return true;
         }
 
         private static bool HeldByPlayer(Creature c)
         {
             foreach (Creature.Grasp g in c.grabbedBy)
-                if (g?.grabber is Player) return true;
+                if (PlayerSys.TerraPlayers.IsTerra(g?.grabber)) return true;
             return false;
         }
 

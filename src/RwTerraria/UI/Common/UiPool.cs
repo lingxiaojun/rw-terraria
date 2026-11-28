@@ -1,13 +1,11 @@
 using System.Collections.Generic;
+using RwTerraria.Core;
 using RwTerraria.VanillaDataSys;
 using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    /// <summary>
-    /// 即时模式菜单的按 id 复用的控件池：每帧 Begin → 绘制时按 id 取文字/九宫格/贴图并登记命中矩形 → End 隐藏本帧未用到的。
-    /// 层级按本帧取用顺序（后取的在上，与泰拉按绘制顺序叠放一致），不按首次创建顺序；Hover 为本帧第一个包含鼠标的 Hit；坐标同 Ui（泰拉屏幕坐标）。
-    /// </summary>
+    /// <summary>即时模式菜单的控件池：每帧按 id 复用控件，本帧没用到的隐藏。</summary>
     internal sealed class UiPool
     {
         private readonly FContainer _c, _textLayer;
@@ -65,7 +63,6 @@ namespace RwTerraria.UI
             if (Hover == null && r.Contains(m)) Hover = id;
         }
 
-        /// <summary>(ax, ay) 为锚点，返回所占矩形。同一 id 的字体以首次创建为准。</summary>
         internal Rect Text(string id, string text, TerraFontId font, float x, float y, float ax, float ay, float scale, Color color, float maxWidth = float.PositiveInfinity)
         {
             if (!_texts.TryGetValue(id, out TextView v)) _texts[id] = v = new TextView(_textLayer, font, _outline);
@@ -107,6 +104,15 @@ namespace RwTerraria.UI
             else mesh.element = Futile.atlasManager.GetElementWithName(element);
             _used.Add(id); _order.Add(mesh); mesh.isVisible = true;
             return mesh;
+        }
+
+        internal void Bar(string id, string tex, Rect r, Color c)
+        {
+            Vector2 size = Textures.Size(tex);
+            int w = (int)size.x, h = (int)size.y;
+            Ui.Stretch(Sprite(id + "0"), Textures.Part(tex, 0, 0, w, 6), r.x, r.y - 6f, r.width, 6f, c);
+            Ui.Stretch(Sprite(id + "1"), Textures.Part(tex, 0, 6, w, 4), r.x, r.y, r.width, r.height, c);
+            Ui.Stretch(Sprite(id + "2"), Textures.Part(tex, 0, h - 6, w, 6), r.x, r.yMax, r.width, 6f, c);
         }
 
         internal FSprite Sprite(string id)

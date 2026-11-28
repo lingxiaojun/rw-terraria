@@ -1,0 +1,10 @@
+{
+  "body": { "from": "VultureGrub" },
+  "bestiary": {"region": "HI"},
+  "lethality": "none",
+  "passive": true,
+  "knockbackResist": 1.0,
+  "drops": {
+    "items": []
+  }
+}

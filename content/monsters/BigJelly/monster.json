@@ -1,0 +1,8 @@
+{
+  "body": {"from": "BigJelly"},
+  "lethality": "mid",
+  "knockbackResist": 0.9,
+  "drops": {
+    "items": []
+  }
+}

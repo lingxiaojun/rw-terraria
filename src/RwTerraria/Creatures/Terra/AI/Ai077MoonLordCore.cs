@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Bosses.MoonLord;
 using RwTerraria.Combat;
 using RwTerraria.Items;
@@ -8,11 +7,11 @@ using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
-    // 月亮领主心脏：出场闪光、护心 / 露心、死亡演出，并生成与带动手、头、真眼。
+    // 月亮领主心脏：出场、护心 / 露心、消散演出，并生成与带动手、头、真眼。
     [NpcAiStyle(77)]
     internal sealed class Ai077MoonLordCore : NpcAi
     {
-        internal const float Dying = 2f;
+        internal const float Dying = 2f, FadeTicks = 240f;
 
         internal override void OnSpawn(TerraCreature n) => MoonLordParts.Setup(n);
 
@@ -26,7 +25,7 @@ namespace RwTerraria.Creatures
                 local[3] = 1f;
                 ai[0] = -1f;
             }
-            h.LifeFloor = ai[0] == Dying && ai[1] >= 600f ? 0 : 1;
+            h.LifeFloor = ai[0] == Dying && ai[1] >= FadeTicks ? 0 : 1;
             if ((ai[0] == 0f || ai[0] == 1f) && h.Life <= 1)
             {
                 ai[0] = Dying;
@@ -48,7 +47,6 @@ namespace RwTerraria.Creatures
                     {
                         ai[0] = 1f;
                         h.DontTakeDamage = false;
-                        AutoTest.Runner.Trace("moon lord: core exposed");
                     }
                 }
             }
@@ -79,7 +77,6 @@ namespace RwTerraria.Creatures
                 if (hand != null) hand.AiState[2] = side;
             }
             MoonLordParts.Spawn(n, Core.ContentDb.Str(data, "head", ""), new Vector2(c.x, c.y - 400f), n);
-            AutoTest.Runner.Trace($"moon lord: parts spawned around {c}");
         }
 
         private static List<TerraCreature> Parts(TerraCreature n)
@@ -122,55 +119,25 @@ namespace RwTerraria.Creatures
             n.Velocity = Vector2.Lerp(n.Velocity, old, 0.5f);
         }
 
+        // 一开始清掉弹幕与真眼，之后由 MoonLordView 按进度画错位与消散，散尽才真正死亡
         private static void Die(TerraCreature n)
         {
             float[] ai = n.AiState;
             CreatureHealth h = CreatureHealth.For(n);
             h.DontTakeDamage = true;
-            n.Velocity = Vector2.Lerp(n.Velocity, new Vector2(0f, -0.5f), 0.02f);
+            n.Velocity *= 0.9f;
             ai[1]++;
-            if (ai[1] == 1f) n.PlaySound(Audio.TerraSoundID.NPCDeathN(61));
-            if (ai[1] < 60f) MoonLordView.RequestLight(n.room, ai[1] / 60f);
-            if (ai[1] == 60f)
+            if (ai[1] == 1f)
             {
+                n.PlaySound(Audio.TerraSoundID.NPCDeathN(61));
                 MoonLordParts.KillShots(n.room);
                 foreach (TerraCreature e in MoonLordParts.Of(n, MoonLordParts.FreeEye)) e.Die();
-                AutoTest.Runner.Trace("moon lord: death drama cleared shots and true eyes");
             }
-            if (ai[1] % 3f == 0f && ai[1] < 580f && ai[1] > 60f) Burst(n);
-            if (ai[1] >= 480f) MoonLordView.RequestLight(n.room, (ai[1] - 480f) / 120f);
-            if (ai[1] < 600f) return;
+            MoonLordView.RequestGlitch(n.room, ai[1] / FadeTicks);
+            if (ai[1] < FadeTicks) return;
             h.DontTakeDamage = false;
             h.LifeFloor = 0;
-            AutoTest.Runner.Trace("moon lord: core died after death drama");
             h.Kill();
-        }
-
-        private static void Burst(TerraCreature n)
-        {
-            TileFeedback fx = TileFeedback.For(n.room);
-            Vector2 at = n.Center + Random.insideUnitCircle.normalized * (20f + Random.value * 400f);
-            float count = Random.Range(6, 19), step = Mathf.PI * 2f / count, start = Mathf.PI * 2f * Random.value;
-            float speed = 1f + Random.value * 2f, scale = 1f + Random.value, fade = 0.4f + Random.value;
-            int column = Random.Range(0, 2) == 0 ? 31 : 229;
-            if (!n.Tiles.Solid(Mathf.FloorToInt(at.x / 16f), Mathf.FloorToInt(at.y / 16f)))
-            {
-                MoonLordView.AddExplosion(n.room, at);
-                for (float i = 0f; i < count * 2f; i++)
-                {
-                    TerraDust d = fx.NewDustPerfect(at, 229, Geom.Rotate(Vector2.down, start + step * i) * speed * (Random.value * 1.6f + 1.6f), 0, default, scale);
-                    d.NoGravity = true;
-                    d.FadeIn = fade;
-                }
-            }
-            for (float i = 0f; i < n.AiState[1] / 60f; i++)
-            {
-                Vector2 p = n.Center + Random.insideUnitCircle.normalized * (20f + Random.value * 800f);
-                if (n.Tiles.Solid(Mathf.FloorToInt(p.x / 16f), Mathf.FloorToInt(p.y / 16f))) continue;
-                TerraDust d = fx.NewDustPerfect(p, column, Vector2.up * speed * (Random.value * 0.9f + 1.6f), 0, default, scale);
-                d.NoGravity = true;
-                d.FadeIn = fade;
-            }
         }
 
         internal override void FindFrame(TerraCreature n)
@@ -188,10 +155,10 @@ namespace RwTerraria.Creatures
         internal override bool FellOut(TerraCreature n) => true;
     }
 
-    /// <summary>月亮领主的部件（手 78、头 79、真眼 81、月蛭凝块 82）共用：归属的心脏、攻击表、弹幕的发射者、活动范围与泰拉的运动工具。</summary>
+    /// <summary>月亮领主各部件共用：归属的心脏、攻击表、活动范围与运动工具。</summary>
     internal static class MoonLordParts
     {
-        internal const int Core = 77, Hand = 78, Head = 79, FreeEye = 81, Clot = 82;
+        internal const int Core = 77, Hand = 78, Head = 79, FreeEye = 81;
         internal const int EyeShot = 452, Sphere = 454, Deathray = 455, Leech = 456, Bolt = 462;
         internal const int MoonBite = 145;
 
@@ -203,21 +170,27 @@ namespace RwTerraria.Creatures
         private sealed class Link { internal TerraCreature Core; }
         private sealed class Area { internal Rect Box; }
 
-        private static readonly ConditionalWeakTable<TerraCreature, Link> Cores = new ConditionalWeakTable<TerraCreature, Link>();
-        private static readonly ConditionalWeakTable<TerraCreature, Area> Areas = new ConditionalWeakTable<TerraCreature, Area>();
-        private static readonly ConditionalWeakTable<Proj, TerraCreature> Shooters = new ConditionalWeakTable<Proj, TerraCreature>();
+        private static readonly GameTable<TerraCreature, Link> Cores = new GameTable<TerraCreature, Link>();
+        private static readonly GameTable<TerraCreature, Area> Areas = new GameTable<TerraCreature, Area>();
+        private static readonly GameTable<Proj, TerraCreature> Shooters = new GameTable<Proj, TerraCreature>();
         private static readonly HashSet<int> ShotTypes = new HashSet<int> { EyeShot, Sphere, Deathray, Leech, Bolt };
 
         internal static bool Alive(TerraCreature t) => t != null && !t.dead && !t.slatedForDeletetion && t.room != null;
 
-        /// <summary>部件不绘制（由 MoonLordView 统一画）、算作 Boss（不画小血条）。</summary>
         internal static void Setup(TerraCreature n)
         {
             n.Hidden = true;
             CreatureHealth.For(n).Boss = true;
         }
 
-        internal static TerraCreature CoreOf(TerraCreature n) => Cores.TryGetValue(n, out Link l) && Alive(l.Core) ? l.Core : null;
+        // 部件与心脏的对应只记在生成它们的那台机器上；联机的其他人按“房里唯一的心脏”认
+        internal static TerraCreature CoreOf(TerraCreature n)
+        {
+            if (Cores.TryGetValue(n, out Link l)) return Alive(l.Core) ? l.Core : null;
+            if (Online.OnlineModule.IsMine(n.abstractPhysicalObject)) return null;
+            List<TerraCreature> cores = CoresIn(n.room);
+            return cores.Count == 1 ? cores[0] : null;
+        }
 
         internal static TerraCreature Spawn(TerraCreature from, string monster, Vector2 bottom, TerraCreature core)
         {
@@ -272,7 +245,6 @@ namespace RwTerraria.Creatures
             if (to.y != c.y) core.Velocity.y = 0f;
         }
 
-        /// <summary>攻击表查表：ai[1] 累计帧落在第几段，t 为段内帧、len 为段长；走完一轮 ai[1] 归零。</summary>
         internal static int Schedule(int[] moves, int[] lengths, ref float timer, out float t, out float len)
         {
             int i = 0, sum = 0;
@@ -301,10 +273,17 @@ namespace RwTerraria.Creatures
             return p;
         }
 
-        // 心脏的 ai.damageScale：弹幕与无眼接触伤害的统一倍率（残影数值档）
         private static float DamageScale(TerraCreature n) => RwTerraria.Core.ContentDb.Float((CoreOf(n) ?? n).AiData, "damageScale", 1f);
 
         internal static TerraCreature ShooterOf(Proj p) => Shooters.TryGetValue(p, out TerraCreature n) ? n : null;
+
+        internal static TerraCreature HeadIn(Room room)
+        {
+            if (room != null)
+                foreach (AbstractCreature ac in room.abstractRoom.creatures)
+                    if (ac.realizedCreature is TerraCreature t && t.Spec.AiStyle == Head && Alive(t)) return t;
+            return null;
+        }
 
         internal static IEnumerable<Proj> Shots(Room room, int type)
         {
@@ -355,12 +334,12 @@ namespace RwTerraria.Creatures
             return u.Center + u.Velocity * 20f;
         }
 
-        /// <summary>眼睛毁掉后的接触伤害（泰拉直接 damage = 80，不随难度变；乘 damageScale）：按怪的难度伤害倍率反推伤害键 eyeless。</summary>
+        /// <summary>眼毁后接触伤害固定 80 不随难度：按怪的难度倍率反推伤害键 eyeless。</summary>
         internal static void SetEyelessDamage(TerraCreature n)
         {
             CreatureHealth h = CreatureHealth.For(n);
             if (h.Damage == null) return;
-            float scale = MonsterDefs.DifficultyScale(MonsterDefs.Of(n), "damage", h.Boss, n.room?.game) * MonsterDefs.DamageGrowth(n);
+            float scale = Progression.WorldOptions.Scale("damage", 1f, n.room?.game);
             h.Damage["eyeless"] = Mathf.Max(1, Mathf.RoundToInt(80f * DamageScale(n) / Mathf.Max(0.01f, scale)));
         }
 

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Combat;
 using RwTerraria.Core;
 using RwTerraria.Items;
@@ -13,7 +12,7 @@ namespace RwTerraria.Projectiles
     /// <summary>一个玩家的全部弹幕：每泰拉帧在物品逻辑之后推进。</summary>
     internal sealed class ProjectileHost
     {
-        private static readonly ConditionalWeakTable<Player, ProjectileHost> Table = new ConditionalWeakTable<Player, ProjectileHost>();
+        private static readonly GameTable<Player, ProjectileHost> Table = new GameTable<Player, ProjectileHost>();
 
         internal static ProjectileHost For(Player p) => Table.GetValue(p, x => new ProjectileHost(x));
 
@@ -21,6 +20,7 @@ namespace RwTerraria.Projectiles
 
         internal readonly Player Player;
         internal readonly List<Proj> All = new List<Proj>();
+        internal readonly HashSet<(int, int)> NoLatch = new HashSet<(int, int)>();
 
         internal void DiscardHostile(AbstractCreature source)
         {
@@ -45,7 +45,7 @@ namespace RwTerraria.Projectiles
         internal Vector2 ToRoom(Vector2 t) => TerraScale.ToRoom(t, RoomH);
         internal Vector2 ToTerra(Vector2 r) => TerraScale.ToTerra(r, RoomH);
 
-        internal Proj Spawn(int type, Vector2 center, Vector2 velocity, int damage, float knockBack, int bonusCrit, ItemDef source, float ai0 = 0f, float ai1 = 0f, float ai2 = 0f)
+        internal Proj Spawn(int type, Vector2 center, Vector2 velocity, int damage, float knockBack, ItemDef source, float ai0 = 0f, float ai1 = 0f, float ai2 = 0f)
         {
             ProjDef def = ProjDef.Get(type);
             if (def == null || Player.room == null || _suspending) return null;
@@ -57,7 +57,7 @@ namespace RwTerraria.Projectiles
                 Damage = damage,
                 OriginalDamage = damage,
                 KnockBack = knockBack,
-                BonusCrit = bonusCrit,
+                Aimed = Targeting.AimedFriends(Player),
             };
             p.Center = center;
             p.Ai[0] = ai0;
@@ -68,9 +68,6 @@ namespace RwTerraria.Projectiles
             All.Add(p);
             Owner.TrackChannel(p);
             p.Behavior.OnSpawn(p);
-            p.Rule?.OnSpawn(p);
-            if (def.Sentry) Minions.LimitSentries(this);
-            AutoTest.Runner.Trace($"spawn proj {type} ai {def.AiStyle} at ({center.x:0},{center.y:0}) vel ({velocity.x:0.00},{velocity.y:0.00}) dmg {damage}");
             return p;
         }
 
@@ -79,8 +76,6 @@ namespace RwTerraria.Projectiles
             foreach (Proj p in All) if (p.Serial == serial) return p;
             return null;
         }
-
-        internal static uint FrameCount => _frames;
 
         internal int Count(int type)
         {
@@ -102,20 +97,18 @@ namespace RwTerraria.Projectiles
             if (room == null) return;
             if (room != _room) EnterRoom(room);
             _frames++;
-            if (MinionTarget != null && (!Targeting.CanBeChasedBy(MinionTarget, room) || Vector2.Distance(CreatureCenter(MinionTarget), OwnerBody.Center) > 3000f)) MinionTarget = null;
+            if (MinionTarget != null && (!Targeting.CanBeChasedBy(MinionTarget, room, true) || Vector2.Distance(CreatureCenter(MinionTarget), OwnerBody.Center) > 3000f)) MinionTarget = null;
             WhipTags.For(Player).Tick();
             MinionRespawner.TryRestore(this);
-            Pets.Upkeep(this);
             Minions.Upkeep(this);
             for (int i = 0; i < All.Count; i++)
             {
                 Proj p = All[i];
                 if (!p.Active) continue;
-                if (Minions.StaysBehind(this, p, room)) continue;
                 if (p.Room != room)
                 {
-                    if (Minions.Survives(p, Minions.Transition.Room)) Minions.Relocate(this, p, room);
-                    else { p.Kill(); continue; }
+                    if (p.Def.Minion) Minions.Relocate(this, p, room);
+                    else { p.Vanish(); continue; }
                 }
                 p.Update();
             }
@@ -124,21 +117,40 @@ namespace RwTerraria.Projectiles
 
         internal bool SilentKills { get; private set; }
 
-        internal void Suspend(bool dead)
+        internal void OwnerDied()
         {
-            if (dead) MinionRespawner.Collect(this);
-            Minions.Transition t = dead ? Minions.Transition.Death : Minions.Transition.Pipe;
+            MinionRespawner.Collect(this);
             _suspending = true;
             SilentKills = true;
-            foreach (Proj p in All.ToArray())
-            {
-                if (!Minions.Survives(p, t)) p.Kill();
-                else Minions.Pause(this, p);
-            }
+            foreach (Proj p in All.ToArray()) p.Kill();
             _suspending = false;
             SilentKills = false;
             All.RemoveAll(p => !p.Active);
             if (_view != null) { _view.Destroy(); _view = null; }
+        }
+
+        private float _awayAcc;
+
+        /// <summary>主人钻管、被抓住时每 tick 调：拴在手上的收走，其余在原房间照常推进，免得靠钻管攒弹幕。</summary>
+        internal void TickAway()
+        {
+            foreach (Proj p in All)
+                if (!p.Def.Minion && !p.Behavior.Independent) p.Vanish();
+            All.RemoveAll(p => !p.Active);
+            Room real = Player.room;
+            if (_room == null || real != null && real != _room || _room.abstractRoom.realizedRoom != _room)
+            {
+                if (_view != null && All.Count == 0) { _view.Destroy(); _view = null; }
+                return;
+            }
+            // 管道里的玩家没有房间；结算链上到处读玩家房间，推进期间借用弹幕所在的房间
+            Player.room = _room;
+            try
+            {
+                for (_awayAcc += TerraScale.FramesPerTick; _awayAcc >= 1f; _awayAcc -= 1f) Frame();
+                Capture();
+            }
+            finally { Player.room = real; }
         }
 
         private void EnterRoom(Room room)
@@ -149,7 +161,7 @@ namespace RwTerraria.Projectiles
             MinionTarget = null;
             FineGrid g = FineGrid.For(room);
             const float margin = 200f;
-            RoomBounds = new Rect(-margin, -margin, g.Width * 16f + margin * 2f, g.Height * 16f + margin * 2f);
+            RoomBounds = new Rect(-margin, -margin, g.Width * TerraTiles.Tile + margin * 2f, g.Height * TerraTiles.Tile + margin * 2f);
         }
 
         private readonly HashSet<int> _mirrored = new HashSet<int>();
@@ -201,8 +213,7 @@ namespace RwTerraria.Projectiles
                 _draw.Begin(p);
                 try
                 {
-                    using (Creatures.MonsterSprites.Use(p.HostileOwner))
-                        if (p.Rule == null || !p.Rule.Draw(p, _draw)) p.Behavior.Draw(p, _draw);
+                    if (p.Rule == null || !p.Rule.Draw(p, _draw)) p.Behavior.Draw(p, _draw);
                 }
                 catch (System.Exception e) when (p.RemoteSerial != 0)
                 {
@@ -237,15 +248,15 @@ namespace RwTerraria.Projectiles
             d[c] = _frames + (uint)Mathf.Max(0, cooldown);
         }
 
-        internal bool Overlaps(Creature c, Rect box) => ItemUser.Overlaps(c, box, RoomH);
+        internal bool Overlaps(Creature c, Rect box, Vector2 sweep = default) => ItemUser.Overlaps(c, box, RoomH, sweep);
 
         internal Rect CreatureRect(Creature c)
         {
             float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
-            foreach (BodyChunk ch in c.bodyChunks)
+            foreach (var (pos, rad) in Creatures.MonsterBody.HitCircles(c))
             {
-                Vector2 t = ToTerra(ch.pos);
-                float r = Creatures.MonsterBody.HitRadius(ch) / TerraScale.Px;
+                Vector2 t = ToTerra(pos);
+                float r = rad / TerraScale.Px;
                 x0 = Mathf.Min(x0, t.x - r); x1 = Mathf.Max(x1, t.x + r);
                 y0 = Mathf.Min(y0, t.y - r); y1 = Mathf.Max(y1, t.y + r);
             }
@@ -254,7 +265,7 @@ namespace RwTerraria.Projectiles
 
         internal Vector2 CreatureCenter(Creature c) => ToTerra(c.mainBodyChunk.pos);
 
-        internal bool Chaseable(Creature c) => Targeting.CanBeChasedBy(c, Player.room);
+        internal bool Chaseable(Creature c) => Targeting.CanBeChasedBy(c, Player.room, c == MinionTarget);
 
         internal bool CanHitWithMelee(Creature c) => Player.room.VisualContact(Player.mainBodyChunk.pos, c.mainBodyChunk.pos);
 
@@ -267,15 +278,13 @@ namespace RwTerraria.Projectiles
             return true;
         }
 
+        private Room _gridRoom;
+        private FineGrid _grid;
+
         internal bool SolidAt(Vector2 t)
         {
-            return new TerraTiles(FineGrid.For(Player.room)).Solid(Mathf.FloorToInt(t.x / 16f), Mathf.FloorToInt(t.y / 16f));
-        }
-
-        internal bool SolidTile(int tx, int ty)
-        {
-            var t = new TerraTiles(FineGrid.For(Player.room));
-            return t.Solid(tx, ty) || t.Platform(tx, ty);
+            if (Player.room != _gridRoom) _grid = FineGrid.For(_gridRoom = Player.room);
+            return new TerraTiles(_grid).Solid(Mathf.FloorToInt(t.x / TerraTiles.Tile), Mathf.FloorToInt(t.y / TerraTiles.Tile));
         }
 
         internal bool SolidCollision(Vector2 topLeft, int w, int h) => TerraCollision.SolidCollision(new TerraTiles(FineGrid.For(Player.room)), topLeft, w, h);

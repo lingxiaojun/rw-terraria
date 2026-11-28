@@ -1,11 +1,12 @@
 using System;
+using System.Text.RegularExpressions;
 using MonoMod.RuntimeDetour;
+using RWCustom;
 using RwTerraria.Core;
 
 namespace RwTerraria.Progression
 {
-    // 每个方向的业力要求 = 门另一侧区域的进入阶段（可按门覆盖）。
-    // karmaRequirements[0] 为从左往右，[1] 为从右往左。
+    // 通往本 mod 不含的区域的门方向改成永久锁（karmaRequirements[0] 为从左往右，[1] 为从右往左）。
     internal static class Gates
     {
         internal static void Enable()
@@ -27,7 +28,6 @@ namespace RwTerraria.Progression
             Core.GameplayHooks.Track(_meetHook);
         }
 
-        /// <summary>房间里的门正在开关或换世界。</summary>
         internal static bool Cycling(Room room)
         {
             RegionGate g = room?.regionGate;
@@ -35,7 +35,7 @@ namespace RwTerraria.Progression
         }
 
         private static Hook _meetHook;
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<RegionGate, object> Applied = new System.Runtime.CompilerServices.ConditionalWeakTable<RegionGate, object>();
+        private static readonly GameTable<RegionGate, object> Applied = new GameTable<RegionGate, object>();
         private static string _lastCheck;
 
         private static bool MeetRequirement(Func<RegionGate, bool> orig, RegionGate self)
@@ -51,21 +51,57 @@ namespace RwTerraria.Progression
             return r;
         }
 
+        private static readonly System.Collections.Generic.Dictionary<string, string> VanillaOf = new System.Collections.Generic.Dictionary<string, string>();
+        private static object _vanillaMods;
+
+        // 原版的换算每次都查模组文件，地图每帧画门图标都要用，按启用的模组列表缓存
+        internal static string Vanilla(string region)
+        {
+            lock (VanillaOf)
+            {
+                if (!ReferenceEquals(_vanillaMods, ModManager.ActiveMods)) { VanillaOf.Clear(); _vanillaMods = ModManager.ActiveMods; }
+                if (!VanillaOf.TryGetValue(region, out string v)) VanillaOf[region] = v = Region.GetVanillaEquivalentRegionAcronym(region);
+                return v;
+            }
+        }
+
         internal static string OtherRegion(string gate, string from)
         {
             string[] p = gate.Split('_');
             if (p.Length < 3) return null;
-            from = Region.GetVanillaEquivalentRegionAcronym(from);
-            if (Region.GetVanillaEquivalentRegionAcronym(p[1]) == from) return p[2];
-            if (Region.GetVanillaEquivalentRegionAcronym(p[2]) == from) return p[1];
+            from = Vanilla(from);
+            if (Vanilla(p[1]) == from) return p[2];
+            if (Vanilla(p[2]) == from) return p[1];
             return null;
         }
 
-        internal static int Requirement(string gate, string from)
+        /// <summary>从 from 过门的业力要求；对面区域本 mod 不含时为永久锁。</summary>
+        internal static string Lock(string gate, string from)
         {
             string to = OtherRegion(gate, from);
-            return to == null ? 1 : Stages.EntryTier(to, gate);
+            if (to == null) return RegionGate.GateRequirement.OneKarma.value;
+            if (!ContentDb.Layers.RegionCodes().Contains(to)) return RegionGate.GateRequirement.DemoLock.value;
+            int side = Vanilla(gate.Split('_')[1]) == Vanilla(from) ? 1 : 2;
+            foreach (string[] f in LockLines())
+            {
+                if (f[0] != gate || f.Length <= side) continue;
+                string v = f[side].Trim();
+                return ModManager.MMF && MoreSlugcats.MMF.cfgDisableGateKarma.Value && int.TryParse(v, out _) ? RegionGate.GateRequirement.OneKarma.value : v;
+            }
+            return RegionGate.GateRequirement.OneKarma.value;
         }
+
+        private static string[] _lockSrc;
+        private static string[][] _lockLines;
+
+        private static string[][] LockLines()
+        {
+            string[] src = Custom.rainWorld.progression.karmaLocks;
+            if (src != _lockSrc) _lockLines = Array.ConvertAll(_lockSrc = src, l => Regex.Split(l, " : "));
+            return _lockLines;
+        }
+
+        internal static int Requirement(string gate, string from) => int.TryParse(Lock(gate, from), out int n) ? n : 0;
 
         internal static string NavigationRequirement(RainWorldGame game, string gate, string from, bool fake = false)
         {
@@ -78,7 +114,7 @@ namespace RwTerraria.Progression
                 bool? left = HereOnLeft(room);
                 if (left.HasValue) return g.karmaRequirements[left.Value ? 0 : 1]?.value ?? "?";
             }
-            return fake ? "1" : Requirement(gate, from).ToString();
+            return fake ? RegionGate.GateRequirement.OneKarma.value : Lock(gate, from);
         }
 
         private static void Apply(RegionGate g)
@@ -87,19 +123,16 @@ namespace RwTerraria.Progression
             if (room.roomSettings.GetEffectAmount(RoomSettings.RoomEffect.Type.FakeGate) > 0f) return;
             string gate = room.abstractRoom.name, here = room.world.region.name;
             string there = OtherRegion(gate, here);
-            if (there == null) return;
-            bool? side = HereOnLeft(room);
-            if (!side.HasValue) { Log.Warn($"gates: {gate}: no exit into {here}, keeping vanilla requirements"); return; }
-            bool hereOnLeft = side.Value;
-            int toRight = Stages.EntryTier(hereOnLeft ? there : here, gate);
-            int toLeft = Stages.EntryTier(hereOnLeft ? here : there, gate);
-            string vanilla = g.karmaRequirements[0]?.value + "/" + g.karmaRequirements[1]?.value;
-            Set(g, 0, toRight);
-            Set(g, 1, toLeft);
-            Log.Info($"gates: {gate} in {here}: left->right {toRight}, right->left {toLeft} ({(hereOnLeft ? here : there)} on the left, vanilla {vanilla})");
+            if (there == null || ContentDb.Layers.RegionCodes().Contains(there)) return;
+            bool? hereOnLeft = HereOnLeft(room);
+            if (!hereOnLeft.HasValue) { Log.Warn($"gates: {gate}: no exit into {here}, keeping vanilla requirements"); return; }
+            int side = hereOnLeft.Value ? 0 : 1;
+            g.karmaRequirements[side] = RegionGate.GateRequirement.DemoLock;
+            GateKarmaGlyph glyph = g.karmaGlyphs?[side];
+            if (glyph != null) { glyph.requirement = RegionGate.GateRequirement.DemoLock; glyph.symbolDirty = true; }
+            Log.Info($"gates: {gate} in {here}: {there} is not in the mod, {(hereOnLeft.Value ? "left->right" : "right->left")} locked");
         }
 
-        // 连着本区域房间（连接序号不为 -1）的出口在门的左半边则本区域在左
         private static bool? HereOnLeft(Room room)
         {
             int[] con = room.abstractRoom.connections;
@@ -107,18 +140,6 @@ namespace RwTerraria.Progression
                 if (s.shortCutType == ShortcutData.Type.RoomExit && s.destNode >= 0 && s.destNode < con.Length && con[s.destNode] >= 0)
                     return s.StartTile.x < room.TileWidth / 2;
             return null;
-        }
-
-        private static void Set(RegionGate g, int side, int tier)
-        {
-            tier = Math.Max(1, tier);
-            var req = new RegionGate.GateRequirement(tier.ToString());
-            g.karmaRequirements[side] = req;
-            // 门符号贴图只有 1-5，更高要求显示为 5
-            GateKarmaGlyph glyph = g.karmaGlyphs?[side];
-            if (glyph == null) return;
-            glyph.requirement = Futile.atlasManager.DoesContainElementWithName("gateSymbol" + tier) ? req : RegionGate.GateRequirement.FiveKarma;
-            glyph.symbolDirty = true;
         }
     }
 }

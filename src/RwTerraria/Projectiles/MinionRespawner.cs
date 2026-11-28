@@ -1,11 +1,11 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using RwTerraria.Items;
 using RwTerraria.PlayerSys;
 using RwTerraria.VanillaDataSys;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>死亡时记下每只由物品召出的随从（物品类型与前缀），死亡重生后在背包前 50 格找同样的物品。</summary>
+    /// <summary>死亡重生后按记下的物品与前缀，在背包前 50 格找物品重新召出随从。</summary>
     internal static class MinionRespawner
     {
         private struct Info
@@ -29,10 +29,16 @@ namespace RwTerraria.Projectiles
             Pending.AddRange(list);
             _diedIn = host.Player.room?.game;
             _armed = false;
-            AutoTest.Runner.Trace($"minion respawner: collected {list.Count}");
         }
 
         internal static void Arm() => _armed = Pending.Count > 0;
+
+        internal static void Reset()
+        {
+            Pending.Clear();
+            _armed = false;
+            _diedIn = null;
+        }
 
         internal static void TryRestore(ProjectileHost host)
         {
@@ -54,7 +60,6 @@ namespace RwTerraria.Projectiles
                 n++;
             }
             Pending.Clear();
-            AutoTest.Runner.Trace($"minion respawner: restored {n}");
         }
 
         private static ItemStack Find(PlayerInventory inv, Info m)

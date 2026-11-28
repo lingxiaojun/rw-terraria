@@ -7,13 +7,12 @@ using UnityEngine;
 
 namespace RwTerraria.Audio
 {
-    /// <summary>从本机泰拉 Content/Sounds 按需读出 AudioClip 并缓存（读不出的也记下，不再重试）。</summary>
+    /// <summary>从本机泰拉 Content/Sounds 或 mod 内容目录的 wav 读出 AudioClip 并缓存。</summary>
     internal static class SoundBank
     {
         private static readonly Dictionary<string, AudioClip> Clips = new Dictionary<string, AudioClip>();
         private static readonly Dictionary<int, AudioClip> TrackableClips = new Dictionary<int, AudioClip>();
 
-        /// <summary>asset 为泰拉资源名，如 "Sounds/Item_1"；取不到返回 null。</summary>
         internal static AudioClip Get(string asset)
         {
             if (Clips.TryGetValue(asset, out AudioClip c)) return c;
@@ -25,6 +24,33 @@ namespace RwTerraria.Audio
             if (TrackableClips.TryGetValue(id, out AudioClip c)) return c;
             if (id < 0 || id >= TerraSoundID.TrackableLegacySoundCount) return null;
             return TrackableClips[id] = Get("Sounds/Custom/" + TerraSoundID.GetTrackableLegacySoundPath(id));
+        }
+
+        internal static AudioClip File(string path)
+        {
+            if (Clips.TryGetValue(path, out AudioClip c)) return c;
+            return Clips[path] = LoadWav(path);
+        }
+
+        private static AudioClip LoadWav(string path)
+        {
+            try
+            {
+                byte[] b = System.IO.File.ReadAllBytes(Path.Combine(ContentDb.Dir, path));
+                int channels = BitConverter.ToInt16(b, 22), rate = BitConverter.ToInt32(b, 24), at = 12;
+                while (at + 8 <= b.Length && !(b[at] == 'd' && b[at + 1] == 'a' && b[at + 2] == 't' && b[at + 3] == 'a')) at += 8 + BitConverter.ToInt32(b, at + 4);
+                int bytes = BitConverter.ToInt32(b, at + 4);
+                var samples = new float[bytes / 2];
+                for (int i = 0; i < samples.Length; i++) samples[i] = BitConverter.ToInt16(b, at + 8 + i * 2) / 32768f;
+                AudioClip clip = AudioClip.Create(path, samples.Length / channels, channels, rate, false);
+                clip.SetData(samples, 0);
+                return clip;
+            }
+            catch (Exception e)
+            {
+                Log.Warn($"mod sound: {path}: {e.GetType().Name} {e.Message}");
+                return null;
+            }
         }
 
         private static AudioClip Load(string asset)

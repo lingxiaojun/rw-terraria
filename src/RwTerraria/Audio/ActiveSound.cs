@@ -4,10 +4,9 @@ using UnityEngine;
 
 namespace RwTerraria.Audio
 {
-    /// <summary>可追踪声音，每帧按位置与设置重算音量和声像；Position 为房间坐标，可由调用方更新。</summary>
+    /// <summary>可追踪声音；Position 为房间坐标。</summary>
     internal sealed class ActiveSound
     {
-        internal readonly bool IsGlobal;
         internal readonly TerraSoundStyle Style;
         internal readonly Room Room;
         internal Vector2 Position;
@@ -17,13 +16,11 @@ namespace RwTerraria.Audio
 
         internal bool IsPlaying => Sound != null && Sound.State == SoundState.Playing;
 
-        internal ActiveSound(TerraSoundStyle style, Room room, Vector2 position, float? volume, Func<bool> loopCondition, bool global)
+        internal ActiveSound(TerraSoundStyle style, Room room, Vector2 position, float? volume, Func<bool> loopCondition)
         {
             Style = style;
             Room = room;
             Position = position;
-            Pitch = style.PitchVariance;
-            IsGlobal = global;
             if (volume.HasValue) Volume = volume.Value;
             AudioClip clip = SoundBank.Trackable(style.Style);
             if (clip == null) return;
@@ -56,15 +53,11 @@ namespace RwTerraria.Audio
 
         private float DetermineIntendedVolume()
         {
-            float v = 1f;
-            if (!IsGlobal)
+            float v = 0f;
+            if (TerraSound.Delta(Room, Position, out Vector2 d))
             {
-                if (!TerraSound.Delta(Room, Position, out Vector2 d)) v = 0f;
-                else
-                {
-                    Sound.Pan = Mathf.Clamp(d.x / (LegacySoundPlayer.MaxWorldViewWidth * 0.5f), -1f, 1f);
-                    v = Mathf.Clamp01(1f - d.magnitude / LegacySoundPlayer.SoundAttenuationDistance);
-                }
+                Sound.Pan = Mathf.Clamp(d.x / (LegacySoundPlayer.MaxWorldViewWidth * 0.5f), -1f, 1f);
+                v = Mathf.Clamp01(1f - d.magnitude / LegacySoundPlayer.SoundAttenuationDistance);
             }
             v *= Style.Volume * Volume;
             switch (Style.Type)
@@ -77,17 +70,15 @@ namespace RwTerraria.Audio
         }
     }
 
-    /// <summary>可追踪声音的登记、每帧更新与计数。</summary>
     internal static class TrackedSoundPlayer
     {
         private static readonly List<ActiveSound> Tracked = new List<ActiveSound>();
 
-        /// <summary>距屏幕中心超过 10000 px（平方 1e8）不播。</summary>
         internal static ActiveSound Play(TerraSoundStyle style, Room room, Vector2 position, float? volume, Func<bool> loopCondition)
         {
             if (style == null || !style.IsTrackable) return null;
             if (!TerraSound.Delta(room, position, out Vector2 d) || d.sqrMagnitude > 100000000f) return null;
-            return Add(new ActiveSound(style, room, position, volume, loopCondition, false));
+            return Add(new ActiveSound(style, room, position, volume, loopCondition));
         }
 
         private static ActiveSound Add(ActiveSound s)
@@ -105,10 +96,16 @@ namespace RwTerraria.Audio
                 try
                 {
                     s.Update();
-                    if (!s.IsPlaying && s.Sound.State != SoundState.Paused) Tracked.RemoveAt(i);
+                    if (!s.IsPlaying) Tracked.RemoveAt(i);
                 }
                 catch (Exception) { Tracked.RemoveAt(i); }
             }
+        }
+
+        internal static void Shift(Room room, float dx)
+        {
+            foreach (ActiveSound s in Tracked)
+                if (s.Room == room) s.Position.x += dx;
         }
 
         internal static void StopAll()

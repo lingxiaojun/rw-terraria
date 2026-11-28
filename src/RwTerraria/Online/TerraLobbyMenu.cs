@@ -3,7 +3,7 @@ using RainMeadow;
 
 namespace RwTerraria.Online
 {
-    // 联机房间里的菜单进程：挂上泰拉的选角色 / 选世界界面；离开它（进游戏除外）即退出房间。
+    // 联机房间里的菜单进程；离开它（进游戏除外）即退出房间。
     internal sealed class TerraLobbyMenu : Menu.Menu
     {
         internal TerraLobbyMenu(ProcessManager manager) : base(manager, TerraGameMode.MenuId)
@@ -11,6 +11,8 @@ namespace RwTerraria.Online
             pages.Add(new Page(this, null, "main", 0));
             TerraGameMode mode = Meadow.Mode;
             mode.Sanitize();
+            // 大厅状态里的战役、化身用哪只猫不能空着（Meadow 自己的剧情菜单一进来就设），否则房主每帧同步失败，客户端收不到大厅
+            Meadow.PrepareLaunch(manager);
             if (OnlineManager.lobby.isOwner)
             {
                 mode.saveToDisk = true;

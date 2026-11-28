@@ -1,9 +1,0 @@
-{
-  "name": "监视者",
-  "body": {"from": "Overseer"},
-  "stage": 1,
-  "life": 5,
-  "defense": 0,
-  "damage": {"default": 0},
-  "critter": true
-}

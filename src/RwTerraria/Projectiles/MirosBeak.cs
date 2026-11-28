@@ -4,10 +4,10 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    [AiType(RwItems.MirosShears, RwItems.GreaterMirosShears)]
+    [AiType(RwItems.MirosShears)]
     internal sealed class MirosBeak : ProjAi
     {
-        internal static float Size(Proj p) => (p.Type == RwItems.GreaterMirosShears ? 1.2f : 1f) * p.Owner.Stats.ItemScale(p.Item);
+        internal static float Size(Proj p) => p.Owner.Stats.ItemScale(p.Item);
         internal static float Progress(Proj p) => Mathf.Clamp01(p.Ai[0] / Mathf.Max(1f, p.Ai[1]));
         internal static float Open(float t) => t < 0.25f ? Mathf.Lerp(0f, 0.42f, t / 0.25f)
             : t < 0.5f ? 0.42f : Mathf.Lerp(0.42f, 0f, Mathf.InverseLerp(0.5f, 0.625f, t));
@@ -19,7 +19,7 @@ namespace RwTerraria.Projectiles
             p.Room.AddObject(new MirosBeakView(p));
         }
 
-        internal override bool AutoDirection => false;
+        internal override bool? AutoDirection => false;
         internal override bool Anchored(Proj p) => true;
         internal override bool CanDamage(Proj p) => p.Ai[2] == 1f;
 
@@ -34,9 +34,8 @@ namespace RwTerraria.Projectiles
             {
                 bool hit = p.LocalAi[2] > 0f;
                 p.Room.PlaySound(hit ? SoundID.Miros_Beak_Snap_Hit_Slugcat : SoundID.Miros_Beak_Snap_Miss,
-                    p.Host.ToRoom(p.Center), p.Type == RwItems.GreaterMirosShears ? 1f : 0.8f, p.Type == RwItems.GreaterMirosShears ? 0.95f : 1.1f);
+                    p.Host.ToRoom(p.Center), 0.8f, 1.1f);
                 p.Room.InGameNoise(new global::Noise.InGameNoise(p.Host.ToRoom(p.Center), 350f, p.Host.Player, 1f));
-                AutoTest.Runner.Trace($"miros snap {p.Type} hits {p.LocalAi[2]:0}");
                 p.Ai[2] = 2f;
             }
             float before = Progress(p);
@@ -48,8 +47,7 @@ namespace RwTerraria.Projectiles
             p.Direction = dir.x < 0f ? -1 : 1;
             p.Owner.ChangeDir(p.Direction);
             p.Owner.ItemRotation = Mathf.Atan2(dir.y * p.Direction, dir.x * p.Direction);
-            float thrust = t < 0.625f ? Mathf.InverseLerp(0.25f, 0.625f, t) : 1f - Mathf.InverseLerp(0.7f, 1f, t);
-            p.Center = p.Owner.Center + dir * ((18f + 10f * thrust) * Size(p));
+            p.Center = p.Owner.Center + dir * (18f * Size(p));
             if (before < 0.625f && t >= 0.625f) p.Ai[2] = 1f;
             if (t >= 1f) p.Kill();
         }
@@ -65,7 +63,7 @@ namespace RwTerraria.Projectiles
                 Vector2 point = p.Host.ToTerra(chunk.pos);
                 float along = Mathf.Clamp01(Vector2.Dot(point - start, line) / line.sqrMagnitude);
                 Vector2 nearest = start + line * along;
-                float radius = Creatures.MonsterBody.HitRadius(chunk) / TerraScale.Px + 5f * size;
+                float radius = Creatures.MonsterBody.HitRadius(chunk) / TerraScale.Px + 12f * size;
                 if ((nearest - point).sqrMagnitude <= radius * radius && p.Host.CanHitLine(p.Owner.Center, nearest)
                     && p.Host.CanHitLine(nearest, point)) return true;
             }
@@ -76,11 +74,9 @@ namespace RwTerraria.Projectiles
         internal override Rect DamageHitbox(Proj p) => Geom.Centered(p.Center + MirosBeakArt.Dir(p.Rotation) * (MirosBeakArt.Length * Size(p) * 0.5f),
             Vector2.one * ((MirosBeakArt.Length + 16f) * Size(p)));
 
-        internal override void ModifyHit(Proj p, Creature c, ref int damage, ref float knockBack, ref int hitDirection)
-        {
-            if (Touches(p, c, true)) damage = Mathf.RoundToInt(damage * 1.4f);
-            hitDirection = p.Direction;
-        }
+        internal override void ModifyHit(Proj p, Creature c, ref int damage, ref float knockBack, ref int hitDirection) => hitDirection = p.Direction;
+
+        internal override bool ForceCrit(Proj p, Creature c) => Touches(p, c, true);
 
         internal override void OnHit(Proj p, Creature c)
         {
@@ -97,6 +93,8 @@ namespace RwTerraria.Projectiles
     {
         private readonly Proj _p;
         private Vector2 _lastRoot;
+
+        internal void Shift(float dx) => _lastRoot.x += dx / Core.TerraScale.Px;
         private float _lastRotation, _lastOpen;
         private const int PerJaw = 1 + MirosBeakArt.Teeth;
 
@@ -168,7 +166,7 @@ namespace RwTerraria.Projectiles
             grip.scaleX = 4f * size * TerraScale.Px;
             grip.scaleY = 16f * size * TerraScale.Px;
             collar.SetPosition(Point(Vector2.zero));
-            collar.scaleX = (_p.Type == RwItems.GreaterMirosShears ? 0.9f : 0.6f) * size * TerraScale.Px;
+            collar.scaleX = 0.6f * size * TerraScale.Px;
             collar.scaleY = 0.75f * size * TerraScale.Px;
             collar.rotation = angle * Mathf.Rad2Deg;
             foreach (FSprite sprite in sLeaser.sprites) sprite.color = rCam.currentPalette.blackColor;

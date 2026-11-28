@@ -2,7 +2,7 @@ using RwTerraria.Core;
 
 namespace RwTerraria.PlayerSys
 {
-    // 泰拉接管的玩家不用雨世界的手：雨世界抓取（SlugcatGrab / Grab）一律拦下，每 tick 再松开残留的东西兜底。拾取只走右键（拾取时那一下抓取与手持实物放行，见 RwPickup、HeldRwObject）。
+    // 泰拉接管的玩家不用雨世界的手：抓取一律拦下，拾取只走右键。
     internal static class RwGrasps
     {
         internal static void Enable()

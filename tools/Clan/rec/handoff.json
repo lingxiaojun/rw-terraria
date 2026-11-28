@@ -1,0 +1,12 @@
+{"name": "rec-handoff", "room": "OE_RUIN13", "spawn": [14, 26], "vanilla": false, "expectMsc": true, "timeoutSec": 1800, "speed": 1,
+ "steps": [
+  {"type": "wake"}, {"type": "invulnerable"}, {"type": "clanFind"}, {"type": "hideHud"},
+  {"type": "clanRec", "ticks": 40000, "eyes": true, "background": true},
+  {"type": "clanVisit"}, {"type": "wait", "ticks": 400},
+  {"type": "warp", "room": "OE_RUIN13"}, {"type": "wait", "ticks": 200},
+  {"type": "clanVisit"}, {"type": "wait", "ticks": 80},
+  {"type": "warp", "room": "OE_RUIN13"}, {"type": "wait", "ticks": 40},
+  {"type": "clanVisit"}, {"type": "wait", "ticks": 300},
+  {"type": "warp", "room": "OE_RUIN13"}, {"type": "wait", "ticks": 200},
+  {"type": "clanVisit", "pipe": true}, {"type": "wait", "ticks": 400},
+  {"type": "quit"}]}

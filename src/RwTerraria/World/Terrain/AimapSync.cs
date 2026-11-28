@@ -1,14 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using System.Threading;
 using RWCustom;
 
 namespace RwTerraria.WorldSys
 {
-    // 让雨世界寻路数据跟随挖放与竖杆改动：AImap 局部重算，寻路改动静止后重泛洪，热图后台重算。
+    // 让雨世界寻路数据（AImap、热图）跟随地形改动。
     internal static class AimapSync
     {
         private const int Settle = 10, HeatSettle = 120;
@@ -19,8 +19,11 @@ namespace RwTerraria.WorldSys
             internal int X0, Y0, X1, Y1;
             internal int[] Known;
             internal int PathIn, HeatIn, Version;
-            internal AImap Scratch, Probe;
-            // 不计放置格的地形接近度及其对应的版本
+            internal bool Restored;
+            internal readonly List<IntRect[]> Edits = new List<IntRect[]>();
+            internal readonly List<long> At = new List<long>();
+            internal readonly List<IntVector2> Hits = new List<IntVector2>();
+            internal AImap Scratch;
             internal int[] Bare;
             internal int BareVersion = -1;
             internal AItile[,] Pool;
@@ -36,9 +39,43 @@ namespace RwTerraria.WorldSys
             internal bool Failed;
         }
 
-        private static readonly ConditionalWeakTable<Room, State> States = new ConditionalWeakTable<Room, State>();
-        // 有改动的房间加载时待解压的可见性（房间文件第 11 行）
-        private static readonly ConditionalWeakTable<Room, string> PendingVisibility = new ConditionalWeakTable<Room, string>();
+        private static readonly GameTable<Room, State> States = new GameTable<Room, State>();
+
+        // 存档里的地形改动在 Room.Loaded 里写回。写回前的原始地形（即离线导航图建图时的地形）记下来，房间状态建好时把差别记成第一批改动，导航读原始地形的图再按它补丁
+        internal struct Orig { internal Room.Tile.TerrainType Terrain; internal bool V, H, Worm; internal int Shortcut; }
+        private static readonly GameTable<Room, Orig[,]> Originals = new GameTable<Room, Orig[,]>();
+
+        internal static void KeepOriginal(Room room)
+        {
+            var o = new Orig[room.TileWidth, room.TileHeight];
+            for (int x = 0; x < room.TileWidth; x++)
+                for (int y = 0; y < room.TileHeight; y++) o[x, y] = Of(room.Tiles[x, y]);
+            Originals.Remove(room);
+            Originals.Add(room, o);
+        }
+
+        private static Orig Of(Room.Tile t) => new Orig { Terrain = t.Terrain, V = t.verticalBeam, H = t.horizontalBeam, Worm = t.wormGrass, Shortcut = t.shortCut };
+
+        internal static Orig[,] Original(Room room) => Originals.TryGetValue(room, out var o) ? o : null;
+
+        internal static bool Restored(Room room) => States.TryGetValue(room, out State s) && s.Restored;
+
+        private static IntRect[] Restorations(Room room)
+        {
+            if (!(Original(room) is Orig[,] o) || o.GetLength(0) != room.TileWidth || o.GetLength(1) != room.TileHeight) return new IntRect[0];
+            var r = new List<IntRect>();
+            for (int y = 0; y < room.TileHeight; y++)
+                for (int x = 0; x < room.TileWidth; x++)
+                {
+                    if (o[x, y].Equals(Of(room.Tiles[x, y]))) continue;
+                    int x1 = x;
+                    while (x1 + 1 < room.TileWidth && !o[x1 + 1, y].Equals(Of(room.Tiles[x1 + 1, y]))) x1++;
+                    r.Add(new IntRect(x, y, x1, y));
+                    x = x1;
+                }
+            return r.ToArray();
+        }
+        private static readonly GameTable<Room, string> PendingVisibility = new GameTable<Room, string>();
 
         internal static void Enable()
         {
@@ -49,17 +86,25 @@ namespace RwTerraria.WorldSys
                 orig(self);
                 if (States.TryGetValue(self, out State s)) Tick(self, s);
             };
-            // 预烘焙热图按当前可达格逐个对应，地形改过会错位越界：有改动的房间改为现场全算
+            // 预烘焙热图按可达格逐个对应，地形改过会错位越界，所以有改动的房间现场全算
             On.RoomPreparer.ctor += (orig, self, room, loadAiHeatMaps, falseBake, shortcutsOnly) =>
             {
                 orig(self, room, loadAiHeatMaps, falseBake, shortcutsOnly);
+                // 构造里的改动已算进 AImap 和热图，从这时的地形起记
+                States.Remove(room);
+                if (self.failed) return;
+                var state = new State { Known = Sigs(room) };
+                States.Add(room, state);
+                foreach (var block in Restorations(room).GroupBy(r => (r.left / 8, r.bottom / 8)))
+                {
+                    state.Edits.Add(block.ToArray()); state.At.Add(long.MinValue); state.Version++; state.Restored = true;
+                }
                 if (!loadAiHeatMaps || room.game == null || FineGrid.For(room).EditedTiles.Count == 0) return;
                 self.loadAiHeatMaps = false;
                 self.falseBake = false;
                 PendingVisibility.Remove(room);
                 if (self.aiHeatMapsData != null) PendingVisibility.Add(room, self.aiHeatMapsData);
             };
-            // RoomPreparer 线程里构造；有改动房间的可见性改为解压烘焙值，跳过整房射线计数
             On.AIdataPreprocessor.ctor += (orig, self, aiMap, falseBake) =>
             {
                 orig(self, aiMap, falseBake);
@@ -81,8 +126,17 @@ namespace RwTerraria.WorldSys
                 if (s.Known[i] == sig) return;
                 s.Known[i] = sig;
             }
+            s.Hits.Add(new IntVector2(x, y));
             if (!s.Dirty) { s.Dirty = true; s.X0 = s.X1 = x; s.Y0 = s.Y1 = y; }
             else { s.X0 = Math.Min(s.X0, x); s.X1 = Math.Max(s.X1, x); s.Y0 = Math.Min(s.Y0, y); s.Y1 = Math.Max(s.Y1, y); }
+        }
+
+        private static int[] Sigs(Room room)
+        {
+            var k = new int[room.TileWidth * room.TileHeight];
+            for (int x = 0; x < room.TileWidth; x++)
+                for (int y = 0; y < room.TileHeight; y++) k[x + y * room.TileWidth] = Sig(room.Tiles[x, y]);
+            return k;
         }
 
         private static int Sig(Room.Tile t) => (int)t.Terrain | (t.verticalBeam ? 0x100 : 0) | (t.horizontalBeam ? 0x200 : 0);
@@ -105,16 +159,12 @@ namespace RwTerraria.WorldSys
         internal static double Flush(Room room)
         {
             if (!States.TryGetValue(room, out State s) || !room.readyForAI || room.aimap == null) return -1;
-            if (s.Known == null)
-            {
-                s.Known = new int[room.TileWidth * room.TileHeight];
-                for (int x = 0; x < room.TileWidth; x++)
-                    for (int y = 0; y < room.TileHeight; y++) s.Known[x + y * room.TileWidth] = Sig(room.Tiles[x, y]);
-            }
+            if (s.Known == null) s.Known = Sigs(room);
             if (!s.Dirty) return -1;
             s.Dirty = false;
             var sw = Stopwatch.StartNew();
             LocalUpdate(room, s, s.X0, s.Y0, s.X1, s.Y1);
+            s.Edits.Add(Clusters(s.Hits)); s.Hits.Clear(); s.At.Add(room.game?.clock ?? 0);
             s.Version++;
             s.PathIn = Settle;
             s.HeatIn = HeatSettle;
@@ -123,32 +173,75 @@ namespace RwTerraria.WorldSys
 
         internal static bool Settled(Room room) => !States.TryGetValue(room, out State s) || !s.Dirty && s.PathIn == 0;
 
-        /// <summary>后台正在算热图（它读实况房间，期间不要临时改地形）。</summary>
+        /// <summary>后台正在算热图；它读实况房间，期间不要临时改地形。</summary>
         internal static bool HeatBusy(Room room) => States.TryGetValue(room, out State s) && s.Job != null;
 
         internal static int Version(Room room) => States.TryGetValue(room, out State s) ? s.Version : 0;
 
-        /// <summary>(x, y) 回到原始地形（打碎其中放置的小格）时的 acc，其余格照当前地形；在草稿图上算，不动实况 AImap。</summary>
-        internal static AItile.Accessibility AccIfRestored(Room room, int x, int y)
+        // 第几版之前的改动都已过去 quiet 拍：持续改动时只补停了手的那些
+        internal static int Settled(Room room, int quiet)
         {
-            State s = States.GetValue(room, r => new State());
-            if (s.Probe == null || s.Probe.width != room.TileWidth || s.Probe.height != room.TileHeight) s.Probe = new AImap(room, room.TileWidth, room.TileHeight);
-            Room.Tile t = room.Tiles[x, y];
-            Room.Tile.TerrainType was = t.Terrain;
-            t.Terrain = FineGrid.For(room).OrigTerrain(x, y);
-            try
-            {
-                AImapper m = Mapper(room, s.Probe);
-                m.x = x;
-                m.y = y;
-                m.FindAccessibilityOfCurrentTile();
-                return s.Probe.map[x, y].acc;
-            }
-            finally { t.Terrain = was; }
+            if (!States.TryGetValue(room, out State s)) return 0;
+            long cut = (room.game?.clock ?? 0) - quiet;
+            int lo = 0, hi = s.At.Count;
+            while (lo < hi) { int mid = (lo + hi) / 2; if (s.At[mid] <= cut) lo = mid + 1; else hi = mid; }
+            return lo;
         }
 
-        /// <summary>离 tile 最近的、对模板可达的格的格距（radius 内没有为 radius + 1）；ignorePlaced 时地形接近度不计放置格，其余照实况。
-        /// 用来判断大型生物够不着玩家是不是放置方块造成的。</summary>
+        // [from, to) 里改完了的版：自己已过 quiet 拍，周围 margin 格内也没有 quiet 拍内的改动。正在改的那片不算，也不挡别处
+        internal static List<int> Quiet(Room room, int from, int to, int quiet, int margin)
+        {
+            var r = new List<int>();
+            if (!States.TryGetValue(room, out State s)) return r;
+            long cut = (room.game?.clock ?? 0) - quiet;
+            var hot = new HashSet<int>();
+            for (int v = s.At.Count - 1; v >= 0 && s.At[v] > cut; v--)
+                foreach (IntRect b in s.Edits[v]) foreach (int k in Blocks(b, margin)) hot.Add(k);
+            for (int v = from; v < to && v < s.At.Count && s.At[v] <= cut; v++)
+                if (!s.Edits[v].Any(b => Blocks(b, 0).Any(hot.Contains))) r.Add(v);
+            return r;
+        }
+
+        private static IEnumerable<int> Blocks(IntRect b, int margin)
+        {
+            for (int x = (b.left - margin) >> 2; x <= (b.right + margin) >> 2; x++)
+                for (int y = (b.bottom - margin) >> 2; y <= (b.top + margin) >> 2; y++) yield return x << 16 | y & 0xffff;
+        }
+
+        internal static IntRect[] Edit(Room room, int v) => States.TryGetValue(room, out State s) && v < s.Edits.Count ? s.Edits[v] : new IntRect[0];
+
+        internal static List<IntRect> Edits(Room room, int from, int to) => States.TryGetValue(room, out State s) ? s.Edits.GetRange(from, to - from).SelectMany(r => r).ToList() : new List<IntRect>();
+
+        private static IntRect[] Clusters(List<IntVector2> hits)
+        {
+            var l = new List<IntRect>();
+            foreach (IntVector2 h in hits)
+            {
+                int i = l.FindIndex(r => h.x >= r.left - 2 && h.x <= r.right + 2 && h.y >= r.bottom - 2 && h.y <= r.top + 2);
+                if (i < 0) { l.Add(new IntRect(h.x, h.y, h.x, h.y)); continue; }
+                IntRect r0 = l[i]; l[i] = new IntRect(Math.Min(r0.left, h.x), Math.Min(r0.bottom, h.y), Math.Max(r0.right, h.x), Math.Max(r0.top, h.y));
+            }
+            return l.ToArray();
+        }
+
+        /// <summary>(x, y) 回到原始地形时的 acc；不改实况 room.Tiles，后台建图在读。</summary>
+        internal static AItile.Accessibility AccIfRestored(Room room, int x, int y)
+        {
+            var Solid = Room.Tile.TerrainType.Solid;
+            Room.Tile.TerrainType orig = FineGrid.For(room).OrigTerrain(x, y);
+            Room.Tile.TerrainType T(int i, int j) => i == x && j == y ? orig : room.GetTile(i, j).Terrain;
+            TerrainManager tr = room.terrain;
+            if (tr != null && tr.ObstructsTile(x, y)) return tr.TileAccessibility(x, y);
+            if (orig == Solid) return AItile.Accessibility.Solid;
+            if (tr != null && tr.ObstructsTile(x, y - 1)) return tr.TileAccessibility(x, y);
+            if (T(x, y - 1) == Solid || T(x, y - 1) == Room.Tile.TerrainType.Floor || T(x - 1, y - 1) == Solid && T(x - 1, y) != Solid || T(x + 1, y - 1) == Solid && T(x + 1, y) != Solid) return AItile.Accessibility.Floor;
+            if (T(x - 1, y) == Solid && T(x + 1, y) == Solid) return AItile.Accessibility.Corridor;
+            Room.Tile t = room.GetTile(x, y);
+            if (t.verticalBeam || t.horizontalBeam) return AItile.Accessibility.Climb;
+            if (t.wallbehind || T(x - 1, y) == Solid || T(x + 1, y) == Solid || T(x - 1, y + 1) == Solid && T(x, y + 1) != Solid || T(x + 1, y + 1) == Solid && T(x, y + 1) != Solid) return AItile.Accessibility.Wall;
+            return T(x, y + 1) == Solid ? AItile.Accessibility.Ceiling : AItile.Accessibility.Air;
+        }
+
         internal static int NearestAccessible(Room room, IntVector2 tile, CreatureTemplate t, int radius, bool ignorePlaced)
         {
             AImap map = room.aimap;
@@ -217,7 +310,7 @@ namespace RwTerraria.WorldSys
             }
             AImap s = st.Scratch;
             AItile sink = st.Sink;
-            // 连接与跌落的读写横跨不超过 ±3 列、平滑读 ±4 列，所以重放 ±10 列、搬回 ±7 列
+            // 连接与跌落读写不超过 ±3 列、平滑读 ±4 列，所以重放 ±10 列、搬回 ±7 列
             int sL = Math.Max(0, x0 - 10), sR = Math.Min(w - 1, x1 + 10);
             var fresh = new List<int>();
             void Fresh(int fx0, int fx1)
@@ -233,8 +326,8 @@ namespace RwTerraria.WorldSys
                             t.acc = l.acc;
                             t.walkable = t.acc != AItile.Accessibility.Air && t.acc != AItile.Accessibility.Solid;
                             t.SetWater(l.waterInt);
-                            t.outgoingPaths.Clear();
-                            t.incomingPaths.Clear();
+                            t.outgoingPaths = new List<MovementConnection>();
+                            t.incomingPaths = new List<MovementConnection>();
                             t.narrowSpace = false;
                             t.floorAltitude = t.smoothedFloorAltitude = 100000;
                         }
@@ -244,7 +337,7 @@ namespace RwTerraria.WorldSys
                     }
             }
             Fresh(x0 - 13, x1 + 13);
-            // 列带外的管口不受改动影响，但其捷径连接通到带内的管口：在扫描序里它的位置上，把它的出边推进目的格的入边
+            // 带外管口的捷径连接通到带内：在它的扫描位置上把出边推进目的格的入边
             var entRows = new Dictionary<int, List<int>>();
             foreach (ShortcutData sc in room.shortcuts)
             {
@@ -277,23 +370,19 @@ namespace RwTerraria.WorldSys
                 }
                 if (row != null) while (k < row.Count) Push(row[k++]);
             }
-            // 搬回时连接列表互换，实况的旧列表留给草稿格下次复用
+            // 搬回新列表而不改旧的，热图后台才能共用
             for (int x = Math.Max(0, x0 - 7); x <= Math.Min(w - 1, x1 + 7); x++)
                 for (int y = 0; y < h; y++)
                 {
                     AItile l = live.map[x, y], n = s.map[x, y];
-                    List<MovementConnection> o = l.outgoingPaths, i = l.incomingPaths;
                     l.outgoingPaths = n.outgoingPaths;
                     l.incomingPaths = n.incomingPaths;
-                    n.outgoingPaths = o;
-                    n.incomingPaths = i;
                     l.narrowSpace = n.narrowSpace;
                     l.floorAltitude = n.floorAltitude;
                     l.fallRiskTile = n.fallRiskTile;
                     if (x >= x0 - 6 && x <= x1 + 6) l.smoothedFloorAltitude = n.smoothedFloorAltitude;
                 }
             foreach (int i in fresh) s.map[i / h, i % h] = sink;
-            // 重放时写到哑格上的（通往带外的捷径、跌落风险等）清掉，哑格只当实心读
             sink.outgoingPaths.Clear();
             sink.incomingPaths.Clear();
             Proximity(room, live);
@@ -372,7 +461,6 @@ namespace RwTerraria.WorldSys
             FillVisibility(room, 0, 0, room.TileWidth - 1, room.TileHeight - 1);
         }
 
-        // 换掉开头的可见性子程序：基类不写回可见性
         private static void SkipVisibility(AIdataPreprocessor p) =>
             p.currentSubRoutine = new AIdataPreprocessor.SubRoutine(p.aiMap, null) { done = true };
 
@@ -399,7 +487,6 @@ namespace RwTerraria.WorldSys
             t.Start();
         }
 
-        // 后台只读的副本：连接列表复制一份，主线程之后的局部更新不影响它
         private static AImap Snapshot(AImap live)
         {
             var m = new AImap(live.room, live.width, live.height);
@@ -415,15 +502,14 @@ namespace RwTerraria.WorldSys
                         smoothedFloorAltitude = l.smoothedFloorAltitude,
                         visibility = l.visibility,
                         fallRiskTile = l.fallRiskTile,
-                        outgoingPaths = new List<MovementConnection>(l.outgoingPaths),
-                        incomingPaths = new List<MovementConnection>(l.incomingPaths),
+                        outgoingPaths = l.outgoingPaths,
+                        incomingPaths = l.incomingPaths,
                     };
                 }
             Array.Copy(live.terrainProximity, m.terrainProximity, live.terrainProximity.Length);
             return m;
         }
 
-        // 每个寻路组先由一只从自身位置重新泛洪，同组位置在其可达且能回的交接拷表，其余各自泛洪
         private static void RefreshPathing(Room room)
         {
             var list = new List<PathFinder>();
@@ -460,7 +546,6 @@ namespace RwTerraria.WorldSys
                 for (int n = 0; pf.accessibilityMapper != null && n < 4000000; n++) pf.accessibilityMapper.UpdateAccessibilityMapping();
                 if (!leaders.ContainsKey(k)) leaders[k] = pf;
             }
-            AutoTest.Runner.Trace($"aimapSync {room.abstractRoom.name}: pathing of {list.Count} creatures ({leaders.Count} groups, {resets} reset) remapped in {sw.Elapsed.TotalMilliseconds:0.00} ms");
         }
 
         private static bool Handover(PathFinder from, PathFinder to)

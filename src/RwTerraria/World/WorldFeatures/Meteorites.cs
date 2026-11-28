@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using RwTerraria.PlayerSys;
 using RwTerraria.Progression;
@@ -9,7 +8,7 @@ using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    // 陨石（game.json 的 meteorite）：冬眠成功时选落点，房间加载时堆成放置的陨石块，醒来播报。
+    // 陨石：冬眠成功时选落点，房间加载时堆成陨石块，醒来播报。
     internal static class Meteorites
     {
         internal const int Tile = 37, ZoneTiles = 75, BurnBuff = 67;
@@ -17,7 +16,7 @@ namespace RwTerraria.WorldSys
         private const string SpotKey = "meteor:spot", LandedFlag = "meteor:landed", NewsFlag = "meteor:news";
 
         private sealed class Counter { internal int N; internal bool Dirty = true; }
-        private static readonly ConditionalWeakTable<Room, Counter> Counts = new ConditionalWeakTable<Room, Counter>();
+        private static readonly GameTable<Room, Counter> Counts = new GameTable<Room, Counter>();
 
         private static Dictionary<string, object> Cfg => ContentDb.Obj(ContentDb.Game, "meteorite");
 
@@ -88,7 +87,7 @@ namespace RwTerraria.WorldSys
         internal static string CycleCheck(RainWorldGame game, string[] regions = null)
         {
             Dictionary<string, object> c = Cfg;
-            if (c == null || RoomStore.For(game) == null || Stages.Tier(game) < ContentDb.Int(c, "stage", 3) || Remaining(game)) return null;
+            if (c == null || RoomStore.For(game) == null || Stages.Cycle(game) < ContentDb.Int(c, "fromCycle", 0) || Remaining(game)) return null;
             bool first = Current(game) == null;
             if (!first && UnityEngine.Random.value >= ContentDb.Float(c, "chance", 1f / 3f)) return null;
             return Drop(game, regions, new System.Random(UnityEngine.Random.Range(1, int.MaxValue)));
@@ -112,10 +111,8 @@ namespace RwTerraria.WorldSys
                 if (ac.Room?.name != null) exclude.Add(ac.Room.name);
 
             var cand = new List<Spot>();
-            int tier = Stages.Tier(game);
             foreach (string region in regions)
             {
-                if (Stages.RegionTier(region) > tier) continue;
                 foreach (Pylon p in Pylons.Of(region)) exclude.Add(p.Room);
                 foreach (string name in WorldRooms(region))
                 {
@@ -162,8 +159,6 @@ namespace RwTerraria.WorldSys
             return r;
         }
 
-        // 一段 SpanTiles 宽的地面：每列从房间顶往下全是空气（不封闭）、碰到的第一格是实心或斜坡（平台不算），相邻列高差 ≤1、总高差 ≤3，
-        // 上方留 9 格放得下陨石堆，不在水里，左右 2 格、上下 2~8 格内没有管道与管口。返回段中点列与其地面格
         private static List<Vector2Int> FindSpots(RoomGeo g)
         {
             var r = new List<Vector2Int>();
@@ -235,11 +230,15 @@ namespace RwTerraria.WorldSys
                 int sx = cx + i - r, sy = g.Height - 1;
                 while (sy >= 0 && !g.Solid(sx, sy)) sy--;
                 for (int k = 1; k <= h[i]; k++)
+                {
+                    var rods = Items.BeamBuilding.Drops(g, sx >> 1, (sy + k) >> 1);
                     if (g.Place(sx, sy + k) == EditResult.Changed)
                     {
+                        foreach (var d in rods) Items.WorldItem.Spawn(g.Room, new Vector2(sx * TerraTiles.Tile + 8f, (g.Height - 1 - sy - k) * TerraTiles.Tile + 8f), d.Key, d.Value);
                         g.Placed[g.SubIndex(sx, sy + k)] = Tile;
                         placed++;
                     }
+                }
             }
             return placed;
         }
@@ -258,14 +257,14 @@ namespace RwTerraria.WorldSys
             if (!meteor && (ores == null || ores.Count == 0)) return;
             FineGrid g = FineGrid.For(p.room);
             Rect b = PlayerSys.PlayerBody.For(p).Hitbox;
-            for (int i = Mathf.FloorToInt(b.xMin / 16f) - 1; i <= Mathf.FloorToInt(b.xMax / 16f) + 1; i++)
-                for (int j = Mathf.FloorToInt(b.yMin / 16f) - 1; j <= Mathf.FloorToInt(b.yMax / 16f) + 1; j++)
+            for (int i = Mathf.FloorToInt(b.xMin / TerraTiles.Tile) - 1; i <= Mathf.FloorToInt(b.xMax / TerraTiles.Tile) + 1; i++)
+                for (int j = Mathf.FloorToInt(b.yMin / TerraTiles.Tile) - 1; j <= Mathf.FloorToInt(b.yMax / TerraTiles.Tile) + 1; j++)
                 {
                     int sy = g.Height - 1 - j;
                     if (!g.Solid(i, sy)) continue;
                     bool hot = meteor && g.Placed.TryGetValue(g.SubIndex(i, sy), out int k) && k == Tile || ores != null && ores.TileAt(i, sy) == Hellstone;
                     if (!hot) continue;
-                    if (b.xMax < i * 16f || b.xMin > i * 16f + 16f || b.yMax < j * 16f - 0.5f || b.yMin > j * 16f + 16.5f) continue;
+                    if (b.xMax < i * TerraTiles.Tile || b.xMin > i * TerraTiles.Tile + TerraTiles.Tile || b.yMax < j * TerraTiles.Tile - 0.5f || b.yMin > j * TerraTiles.Tile + 16.5f) continue;
                     PlayerBuffs.For(p).Add(BurnBuff, 20);
                     return;
                 }

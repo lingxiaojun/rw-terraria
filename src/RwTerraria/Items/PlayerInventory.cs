@@ -1,4 +1,5 @@
-using System.Runtime.CompilerServices;
+using System.Collections.Generic;
+using System.Linq;
 using RwTerraria.VanillaDataSys;
 
 namespace RwTerraria.Items
@@ -16,8 +17,10 @@ namespace RwTerraria.Items
         internal ItemStack(int type, int stack = 1, int prefix = 0) { Type = type; Stack = stack; Prefix = (byte)prefix; }
 
         internal bool Favorited;
+        /// <summary>刚从地上捡进空格，光标扫过前底框闪烁，不存档。</summary>
+        internal bool New;
 
-        /// <summary>雨世界实物的存档串（AbstractPhysicalObject.ToString），带状态的实物（珍珠等）才有；同串才算同一种。</summary>
+        /// <summary>雨世界实物的存档串，同串才算同一种。</summary>
         internal string Data;
 
         internal ItemStack Copy(int stack) => new ItemStack(Type, stack, Prefix) { Data = Data };
@@ -51,7 +54,6 @@ namespace RwTerraria.Items
             int prefix = 0;
             if (p > x) int.TryParse(s.Substring(p + 1), out prefix);
             var r = new ItemStack(type, stack);
-            // 认不出的物品前缀原样保留
             if (r.Base == null ? prefix > 0 && prefix < 256 : Prefixes.Valid(r.Base, prefix)) r.Prefix = (byte)prefix;
             r.Favorited = fav;
             r.Data = data;
@@ -59,17 +61,17 @@ namespace RwTerraria.Items
         }
     }
 
-    // 泰拉布局：0-49（0-9 快捷栏），钱币 50-53，弹药 54-57；盔甲、饰品、杂项装备另存。空槽为 null。
+    // 背包布局：0-49（0-9 快捷栏），钱币 50-53，弹药 54-57。
     internal sealed class PlayerInventory
     {
         internal const int MainSlots = 50, TotalSlots = 58, HotbarSlots = 10;
-        internal const int AccessorySlots = 7, ArmorSlots = 3;
-        internal const int MiscPet = 0, MiscLight = 1, MiscCart = 2, MiscMount = 3, MiscHook = 4, MiscSlots = 5;
+        /// <summary>最后一格为大师栏。</summary>
+        internal const int AccessorySlots = 6, ArmorSlots = 3;
+        internal const int MiscPet = 0, MiscLight = 1, MiscHook = 4, MiscSlots = 5;
 
         // 按 AbstractCreature 存：玩家重新实体化也不丢
-        private static readonly ConditionalWeakTable<AbstractCreature, PlayerInventory> Table = new ConditionalWeakTable<AbstractCreature, PlayerInventory>();
+        private static readonly GameTable<AbstractCreature, PlayerInventory> Table = new GameTable<AbstractCreature, PlayerInventory>();
 
-        // 联机时别人化身的背包只装着同步来的装备
         internal static PlayerInventory For(Player p) => Table.GetValue(p.abstractCreature, x => Online.OnlineModule.IsMine(x) ? FromCharacter() : Empty());
 
         internal static bool TryGet(AbstractCreature ac, out PlayerInventory inv) => Table.TryGetValue(ac, out inv);
@@ -78,7 +80,6 @@ namespace RwTerraria.Items
         {
             Saves.CharacterData c = Saves.CharacterStore.Current;
             PlayerInventory inv = c.Inventory != null ? InventorySave.Decode(c.Inventory) : new PlayerInventory();
-            // 迁移时没放下的退款，有空位就补上（随下次角色写盘落地）
             if (c.PendingCoins > 0 && Npcs.Coins.Earn(inv, c.PendingCoins)) c.PendingCoins = 0;
             return inv;
         }
@@ -86,15 +87,57 @@ namespace RwTerraria.Items
         internal readonly ItemStack[] Slots = new ItemStack[TotalSlots];
         internal readonly ItemStack[] Accessories = new ItemStack[AccessorySlots];
         internal readonly ItemStack[] Armor = new ItemStack[ArmorSlots];
+        internal readonly ItemStack[] VanityArmor = new ItemStack[ArmorSlots];
+        internal readonly ItemStack[] VanityAccessories = new ItemStack[AccessorySlots];
         internal readonly ItemStack[] Misc = new ItemStack[MiscSlots];
+        internal readonly ItemStack[] Bank = new ItemStack[Chests.Slots], Safe = new ItemStack[Chests.Slots];
         internal ItemStack Hook { get => Misc[MiscHook]; set => Misc[MiscHook] = value; }
-        internal ItemStack MountItem => Misc[MiscMount];
         internal ItemStack Mouse;
         internal ItemStack Trash;
         internal int Selected;
         internal bool Open;
+        internal bool HotbarLocked;
+        internal bool BlockReplaceOff;
+        internal bool RulerOn;
+        internal readonly bool[] HideMisc = new bool[2];
+        internal readonly bool[] HideAccessory = new bool[AccessorySlots];
+
+        internal const int Loadouts = 3;
+        internal int Loadout;
+        /// <summary>各套配装；当前那套的东西在上面的装备栏里，这里那格空着。</summary>
+        internal readonly Outfit[] Outfits = { new Outfit(), new Outfit(), new Outfit() };
+
+        internal sealed class Outfit
+        {
+            internal readonly ItemStack[] Armor = new ItemStack[ArmorSlots], Accessories = new ItemStack[AccessorySlots];
+            internal readonly ItemStack[] VanityArmor = new ItemStack[ArmorSlots], VanityAccessories = new ItemStack[AccessorySlots];
+            internal readonly bool[] HideAccessory = new bool[AccessorySlots];
+
+            internal IEnumerable<ItemStack> All => Armor.Concat(Accessories).Concat(VanityArmor).Concat(VanityAccessories);
+
+            internal bool Empty => All.All(s => s == null) && !HideAccessory.Any(h => h);
+
+            internal void Swap(PlayerInventory inv)
+            {
+                void Each<T>(T[] a, T[] b) { for (int i = 0; i < a.Length; i++) { T t = a[i]; a[i] = b[i]; b[i] = t; } }
+                Each(Armor, inv.Armor);
+                Each(Accessories, inv.Accessories);
+                Each(VanityArmor, inv.VanityArmor);
+                Each(VanityAccessories, inv.VanityAccessories);
+                Each(HideAccessory, inv.HideAccessory);
+            }
+        }
+
+        internal void SwitchLoadout(int k)
+        {
+            Outfits[Loadout].Swap(this);
+            Outfits[k].Swap(this);
+            Loadout = k;
+        }
 
         internal ItemStack Held => Mouse ?? Slots[Selected];
+
+        internal ItemStack LookArmor(int k) => VanityArmor[k] ?? Armor[k];
 
         internal static void Forget(Player p) => Table.Remove(p.abstractCreature);
 
@@ -103,19 +146,12 @@ namespace RwTerraria.Items
         private PlayerInventory(bool kit = true)
         {
             if (!kit) return;
-            Slots[0] = new ItemStack(Kit[0]);
-            Slots[1] = new ItemStack(Kit[1]);
-            Slots[2] = new ItemStack(Kit[2]);
-            Slots[3] = new ItemStack(Kit[3]);
-            Slots[54] = new ItemStack(Kit[4], 100);
-            Accessories[0] = new ItemStack(Kit[5]);
-            Accessories[1] = new ItemStack(Kit[6]);
-            Slots[4] = new ItemStack(Kit[7], 100);
-            Hook = new ItemStack(Kit[8]);
-            for (int i = 0; i < ArmorSlots; i++) Armor[i] = new ItemStack(Kit[9 + i]);
+            for (int i = 0; i < 3; i++) Slots[i] = new ItemStack(Kit[i]);
+            for (int k = 0; k < ArmorSlots; k++) Armor[k] = new ItemStack(Kit[3 + k]);
+            Hook = new ItemStack(Kit[6]);
         }
 
-        internal static readonly int[] Kit = { 3507, 3509, 3506, 39, 40, 187, 953, 9, 84, 90, 81, 77 };
+        internal static readonly int[] Kit = { 4, 1, 7, 90, 81, 77, 84 };
 
         internal int Add(int type, int stack) => Add(new ItemStack(type, stack));
 
@@ -131,6 +167,7 @@ namespace RwTerraria.Items
             ItemSources.Check(item.Type, "inventory add");
             ItemStack r = item.Copy(item.Stack);
             r.Favorited = item.Favorited;
+            r.New = item.New;
             bool coin = IsCoin(r.Type);
             ItemDef def = r.Base;
             int emptyEnd = coin ? 54 : MainSlots;
@@ -151,25 +188,34 @@ namespace RwTerraria.Items
             return r.Stack;
         }
 
+        internal bool HasRoom(ItemStack s)
+        {
+            int end = IsCoin(s.Type) ? 54 : MainSlots;
+            bool ammo = FitsAmmoSlot(s.Base) && CanFillEmptyAmmoSlot(s.Base);
+            for (int i = 0; i < TotalSlots; i++)
+            {
+                ItemStack o = Slots[i];
+                if (o == null ? i < end || i >= 54 && ammo : o.SameKind(s) && o.Stack < MaxStack(o)) return true;
+            }
+            return false;
+        }
+
         internal static bool IsCoin(int type) => type >= 71 && type <= 74;
 
-        internal static int MaxStack(ItemStack s) => s.Base?.MaxStack ?? 9999;
+        internal static int MaxStack(ItemStack s) => s.Type == RwItems.DataPearl && s.Data != null ? 1 : s.Base?.MaxStack ?? 9999;
 
-        internal static bool FitsAmmoSlot(ItemDef d) => d != null && (d.Ammo > 0 || d.Bait > 0) && !d.NotAmmo;
+        internal static bool FitsAmmoSlot(ItemDef d) =>
+            d != null && (d.Ammo > 0 || d.Bait > 0) && !d.NotAmmo;
 
         internal static bool CanFillEmptyAmmoSlot(ItemDef d)
         {
             if (d == null || d.Bait > 0) return false;
             switch (d.Type)
             {
-                case 75: case 23: return false;
+                case 353: case 849: case 169: case 75: case 23: case 408: case 370: case 1246: return false;
             }
             return !d.NotAmmo;
         }
-
-        internal static bool IsMountItem(ItemDef d) => d != null && d.MountType >= 0 && !IsCartItem(d);
-
-        internal static bool IsCartItem(ItemDef d) => d != null && d.MountType >= 0 && (PlayerSys.MountDef.Get(d.MountType)?.Cart ?? false);
 
         internal static bool MiscFits(int k, ItemDef d)
         {
@@ -179,8 +225,6 @@ namespace RwTerraria.Items
             {
                 case MiscPet: return b != null && b.VanityPet && !b.LightPet;
                 case MiscLight: return b != null && b.LightPet;
-                case MiscCart: return IsCartItem(d);
-                case MiscMount: return IsMountItem(d);
                 case MiscHook: return Projectiles.GrappleSpec.IsHook(d);
             }
             return false;
@@ -190,7 +234,6 @@ namespace RwTerraria.Items
         {
             if (d == null) return -1;
             if (Projectiles.GrappleSpec.IsHook(d)) return MiscHook;
-            if (d.MountType >= 0) return IsCartItem(d) ? MiscCart : MiscMount;
             EquipData.BuffDef b = d.BuffType > 0 ? EquipData.Buff(d.BuffType) : null;
             if (b != null && b.LightPet) return MiscLight;
             if (b != null && b.VanityPet) return MiscPet;
@@ -225,13 +268,13 @@ namespace RwTerraria.Items
             return r.Stack <= 0;
         }
 
-        // 超过上限的整组拆开放（泰拉假定拾取物不超上限）
         private bool FillEmpty(ItemStack r, int i)
         {
             if (Slots[i] != null) return false;
             int n = System.Math.Min(r.Stack, MaxStack(r));
             Slots[i] = r.Copy(n);
             Slots[i].Favorited = r.Favorited;
+            Slots[i].New = r.New;
             r.Stack -= n;
             DoCoins(i);
             return r.Stack <= 0;

@@ -1,0 +1,17 @@
+{
+  "body": { "from": "terra", "npc": 1, "aiStyle": 1, "width": 24, "height": 18, "scale": 1.2, "frames": 2, "alpha": 175, "color": [200, 0, 255, 150] },
+  "appear": [{ "regions": ["SU"], "time": "any", "weight": 2 }],
+  "bestiary": {"region": "SU"},
+  "life": 40,
+  "defense": 6,
+  "knockbackResist": 0.9,
+  "damage": { "default": 12 },
+  "blood": 4,
+  "drops": {
+    "value": 10,
+    "items": [
+      { "item": "Gel", "min": 2, "max": 5 },
+      { "item": "SlimeStaff", "chance": "1/10000", "expertChance": "1/7000" }
+    ]
+  }
+}

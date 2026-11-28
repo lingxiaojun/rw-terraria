@@ -1,46 +1,50 @@
-using RwTerraria.Core;
+﻿using RwTerraria.Core;
 using RwTerraria.PlayerSys;
 using RwTerraria.VanillaDataSys;
 using UnityEngine;
 
 namespace RwTerraria.Items
 {
-    /// <summary>
-    /// 泰拉药水与增益类消耗品：使用时回血回魔、加增益；治疗药水带耐药性冷却；快捷治疗 / 魔力 / 增益键。
-    /// </summary>
+    // 药水与增益类消耗品；回忆药水换成归巢：回到上次冬眠的避难所或过夜的床边。
     internal static class Consumables
     {
-        internal const int DemonHeart = 3335;
+        internal const int RecallPotion = 2350;
 
         internal static bool Handles(ItemDef d) =>
-            d != null && (d.Rw == null || d.Reskin > 0) && (d.HealLife > 0 || d.HealMana > 0 || (d.BuffType > 0 && !d.Summon && d.Shoot <= 0 && d.Mana <= 0) || d.EquipType == DemonHeart);
+            d != null && (d.Rw == null || d.Reskin > 0 || d.BuffType >= RwItems.FirstId) && (d.Type == RecallPotion || d.HealLife > 0 || d.HealMana > 0 || (d.BuffType > 0 && !d.Summon && d.Shoot <= 0 && d.Mana <= 0));
 
-        internal static bool CanUse(Player p, ItemDef d)
-        {
-            if (d == null) return false;
-            if (d.Potion && PlayerBuffs.For(p).PotionDelay > 0f) return false;
-            if (d.EquipType == DemonHeart) return PlayerStats.Of(p).Expert && !Items.DemonHeart.Used;
-            return true;
-        }
+        internal static bool CanUse(Player p, ItemDef d) => d != null && !(d.Potion && PlayerBuffs.For(p).PotionDelay > 0f);
 
         internal static void OnStart(Player p, ItemDef d)
         {
-            if (d.Potion) ApplyPotionDelay(p, d);
+            if (d.Potion) ApplyPotionDelay(p);
         }
 
         internal static int Apply(Player p, ItemDef d)
         {
+            if (d.Type == RecallPotion) GoHome(p);
             if (d.HealLife > 0 || d.HealMana > 0) ApplyLifeAndOrMana(p, d);
             if (d.BuffType > 0) PlayerBuffs.For(p).Add(d.BuffType, d.BuffTime);
-            if (d.EquipType == DemonHeart) Items.DemonHeart.Use(p);
-            AutoTest.Runner.Trace($"consume {d.NameKey}: life {PlayerHealth.For(p).Life} mana {PlayerMana.For(p).Mana} buff {d.BuffType}");
             return d.UseTime;
         }
 
-        private static void ApplyPotionDelay(Player p, ItemDef d)
+        private static void GoHome(Player p)
         {
-            int delay = EquipData.Constant("potionDelay", 3600);
-            if (PlayerStats.Of(p).Flag("pStone")) delay = (int)(delay * 0.75f);
+            Vector2? bed = null;
+            string room = BedSleep.Spot(p.room.game, out string bedRoom, out Vector2 at) ? bedRoom : p.room.game.GetStorySession?.saveState.denPosition;
+            if (room == bedRoom) bed = at;
+            if (room == null) return;
+            string region = room.Split('_')[0];
+            System.Func<Room, Vector2?> where = r => bed ?? Developer.DeveloperTravel.Landing(r, null);
+            string error = WorldSys.Pylons.Travel(p, region, room, where);
+            if (error != null) UI.TerraChat.Add(UI.FullMap.Refusal(error), new Color32(255, 240, 20, 255));
+        }
+
+        internal static int PotionDelayTime => EquipData.Constant("potionDelay", 3600);
+
+        private static void ApplyPotionDelay(Player p)
+        {
+            int delay = PotionDelayTime;
             PlayerBuffs b = PlayerBuffs.For(p);
             b.PotionDelay = delay;
             b.Add(PlayerBuffs.PotionSickness, delay);
@@ -60,7 +64,7 @@ namespace RwTerraria.Items
             }
         }
 
-        private static bool Busy(Player p) => PlayerHealth.For(p).Dead || p.room == null || PlayerInventory.For(p).Mouse != null || !PlayerStats.Of(p).CanUseItems || PlayerStats.Of(p).CCed;
+        private static bool Busy(Player p) => PlayerHealth.For(p).Dead || p.room == null || !PlayerStats.Of(p).CanUseItems || PlayerStats.Of(p).CCed;
 
         private static void Consume(PlayerInventory inv, int slot)
         {
@@ -89,13 +93,12 @@ namespace RwTerraria.Items
             if (best < 0) return;
             ItemDef use = inv.Slots[best].Def;
             if (!CanUse(p, use)) return;
-            PlayerMount.TryEarlyDismount(p);
+            TerraInput.Consume(TerraAction.QuickHeal);
             Sound(p, use.UseSound);
-            ApplyPotionDelay(p, use);
+            ApplyPotionDelay(p);
             ApplyLifeAndOrMana(p, use);
             if (use.BuffType > 0) PlayerBuffs.For(p).Add(use.BuffType, use.BuffTime == 0 ? 3600 : use.BuffTime);
             Consume(inv, best);
-            AutoTest.Runner.Trace($"quick heal {use.NameKey}: life {h.Life}/{h.LifeMax2}");
         }
 
         internal static void QuickMana(Player p)
@@ -109,12 +112,10 @@ namespace RwTerraria.Items
                 ItemDef d = inv.Slots[i]?.Def;
                 if (d == null || inv.Slots[i].Stack <= 0 || d.HealMana <= 0 || (delay > 0f && d.Potion)) continue;
                 if (!CanUse(p, d)) return;
-                PlayerMount.TryEarlyDismount(p);
                 Sound(p, d.UseSound);
-                if (d.Potion) ApplyPotionDelay(p, d);
+                if (d.Potion) ApplyPotionDelay(p);
                 ApplyLifeAndOrMana(p, d);
                 Consume(inv, i);
-                AutoTest.Runner.Trace($"quick mana {d.NameKey}: mana {m.Mana}/{m.ManaMax2}");
                 return;
             }
         }
@@ -130,7 +131,6 @@ namespace RwTerraria.Items
             if (food >= 0)
             {
                 ItemDef d = inv.Slots[food].Def;
-                PlayerMount.TryEarlyDismount(p);
                 buffs.Add(d.BuffType, d.BuffTime == 0 ? 3600 : d.BuffTime);
                 if (d.Consumable) Consume(inv, food);
                 sound = d.UseSound;
@@ -138,18 +138,16 @@ namespace RwTerraria.Items
             for (int i = 0; i < PlayerInventory.TotalSlots && buffs.Active.Count < PlayerBuffs.MaxBuffs; i++)
             {
                 ItemDef d = inv.Slots[i]?.Def;
-                if (d == null || inv.Slots[i].Stack <= 0 || d.BuffType <= 0 || d.Summon || d.Rw != null) continue;
+                if (d == null || inv.Slots[i].Stack <= 0 || d.BuffType <= 0 || d.Summon || !Handles(d)) continue;
                 if (!CanUse(p, d) || !WorthUsing(buffs, d.BuffType)) continue;
                 if (d.Mana > 0)
                 {
                     PlayerMana m = PlayerMana.For(p);
                     if (!m.Spend(PlayerStats.Of(p).ManaUse(d))) continue;
                 }
-                PlayerMount.TryEarlyDismount(p);
                 buffs.Add(d.BuffType, d.BuffTime == 0 ? 3600 : d.BuffTime);
                 if (d.Consumable) Consume(inv, i);
                 sound = d.UseSound;
-                AutoTest.Runner.Trace($"quick buff {d.NameKey} -> buff {d.BuffType}");
             }
             Sound(p, sound);
         }
@@ -198,8 +196,8 @@ namespace RwTerraria.Items
         {
             if (TerraInput.Pressed(TerraAction.QuickHeal)) QuickHeal(p);
             if (TerraInput.Pressed(TerraAction.QuickMana)) QuickMana(p);
-            if (TerraInput.Pressed(TerraAction.QuickBuff)) QuickBuff(p);
-            if (TerraInput.Pressed(TerraAction.QuickMount)) PlayerMount.QuickMount(p);
+            if (TerraInput.IsHeld(TerraAction.QuickBuff)) QuickBuff(p);
+            if (TerraInput.Pressed(TerraAction.QuickMount)) Riding.QuickMount(p);
         }
     }
 }

@@ -1,10 +1,11 @@
+using System.Collections.Generic;
 using RwTerraria.Core;
 using RwTerraria.VanillaDataSys;
 using UnityEngine;
 
 namespace RwTerraria.Items
 {
-    /// <summary>战斗飘字：伤害、治疗等数字，速度单位为泰拉像素/帧（y 向下）。</summary>
+    /// <summary>战斗飘字，速度单位为泰拉像素/帧（y 向下）。</summary>
     internal sealed class DamageNumber : CosmeticSprite
     {
         internal static readonly Color DamagedFriendly = new Color32(255, 80, 90, 255), DamagedHostile = new Color32(255, 160, 80, 255), DamagedCrit = new Color32(255, 100, 30, 255),
@@ -80,28 +81,43 @@ namespace RwTerraria.Items
         public override void InitiateSprites(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam)
         {
             sLeaser.sprites = new FSprite[0];
-            sLeaser.containers = new[] { (FContainer)new FContainer() };
-            FNode n = TerraText.Make(_text, _crit ? TerraFontId.CombatCrit : TerraFontId.CombatText, 1f, _color);
-            Vector2 size = TerraText.Measure(_text, _crit ? TerraFontId.CombatCrit : TerraFontId.CombatText, 1f);
+            TerraFontId font = _crit ? TerraFontId.CombatCrit : TerraFontId.CombatText;
+            Stack<FContainer> pool = Pool[_crit ? 1 : 0];
+            FContainer c;
+            FNode n;
+            if (pool.Count > 0) TerraText.Set(n = (c = pool.Pop()).GetChildAt(0), _text, _color);
+            else (c = new FContainer()).AddChild(n = TerraText.Make(_text, font, 1f, _color));
+            sLeaser.containers = new[] { c };
+            Vector2 size = TerraText.Measure(_text, font, 1f);
             n.x = -size.x * 0.5f;
             n.y = -size.y * 0.5f;
-            sLeaser.containers[0].AddChild(n);
-            rCam.ReturnFContainer("HUD").AddChild(sLeaser.containers[0]);
+            rCam.ReturnFContainer("HUD").AddChild(c);
+        }
+
+        // 每次伤害都新建几十个描边字形精灵太费，消失的飘字把容器连同字形留给下一个复用
+        private static readonly Stack<FContainer>[] Pool = { new Stack<FContainer>(), new Stack<FContainer>() };
+
+        private void Remove(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam, float timeStacker, Vector2 camPos)
+        {
+            bool live = !sLeaser.deleteMeNextFrame;
+            base.DrawSprites(sLeaser, rCam, timeStacker, camPos);
+            if (live && sLeaser.deleteMeNextFrame) Pool[_crit ? 1 : 0].Push(sLeaser.containers[0]);
         }
 
         public override void AddToContainer(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam, FContainer newContatiner) { }
 
         public override void DrawSprites(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam, float timeStacker, Vector2 camPos)
         {
-            if (slatedForDeletetion || room == null) { base.DrawSprites(sLeaser, rCam, timeStacker, camPos); return; }
+            if (slatedForDeletetion || room == null) { Remove(sLeaser, rCam, timeStacker, camPos); return; }
             FContainer c = sLeaser.containers[0];
+            c.isVisible = !UI.TerraHud.HideUI;
             Vector2 p = TerraScale.ToScreen(rCam, Vector2.Lerp(lastPos, pos, timeStacker) - camPos);
             c.x = p.x;
             c.y = p.y;
             c.scale = _scale;
             c.rotation = _rot * Mathf.Rad2Deg;
             c.alpha = _alpha;
-            base.DrawSprites(sLeaser, rCam, timeStacker, camPos);
+            Remove(sLeaser, rCam, timeStacker, camPos);
         }
     }
 }

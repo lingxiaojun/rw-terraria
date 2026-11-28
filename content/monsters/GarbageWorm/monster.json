@@ -1,0 +1,9 @@
+{
+  "body": { "from": "GarbageWorm" },
+  "bestiary": {"region": "HI"},
+  "lethality": "low",
+  "knockbackResist": 0.0,
+  "drops": {
+    "items": []
+  }
+}

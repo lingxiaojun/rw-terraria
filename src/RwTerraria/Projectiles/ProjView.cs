@@ -12,7 +12,7 @@ namespace RwTerraria.Projectiles
         internal Vector2 Pos, Scale, Anchor;
         internal float Rot;
         internal Color Color;
-        internal bool Bright;
+        internal bool Bright, Additive;
     }
 
     internal sealed class ProjDraw
@@ -40,11 +40,10 @@ namespace RwTerraria.Projectiles
 
         private static string Element(Proj p, out Vector2 size)
         {
-            if (p.Skin != null) { size = p.SkinSize; return p.Skin; }
             return FrameElement(p.Def.Texture, p.Frame, p.Def.Frames, out size);
         }
 
-        internal void Sprite(string element, Vector2 pos, Vector2 size, Vector2 origin, float rotation, Vector2 scale, bool flipX, Color color, bool bright = false)
+        internal void Sprite(string element, Vector2 pos, Vector2 size, Vector2 origin, float rotation, Vector2 scale, bool flipX, Color color, bool bright = false, bool additive = false)
         {
             if (element == null) return;
             float ox = flipX ? size.x - origin.x : origin.x;
@@ -58,11 +57,12 @@ namespace RwTerraria.Projectiles
                 Scale = new Vector2(flipX ? -scale.x : scale.x, scale.y),
                 Color = color,
                 Bright = bright,
+                Additive = additive,
             });
         }
 
-        internal void Sprite(string element, Vector2 pos, Vector2 size, Vector2 origin, float rotation, float scale, bool flipX, Color color, bool bright = false) =>
-            Sprite(element, pos, size, origin, rotation, new Vector2(scale, scale), flipX, color, bright);
+        internal void Sprite(string element, Vector2 pos, Vector2 size, Vector2 origin, float rotation, float scale, bool flipX, Color color, bool bright = false, bool additive = false) =>
+            Sprite(element, pos, size, origin, rotation, new Vector2(scale, scale), flipX, color, bright, additive);
 
         internal static Color Opacity(Proj p) => new Color(1f, 1f, 1f, (255 - Mathf.Clamp(p.Alpha, 0, 255)) / 255f);
 
@@ -104,7 +104,6 @@ namespace RwTerraria.Projectiles
         }
     }
 
-    /// <summary>一个玩家在一个房间的弹幕画面：绘制时按 Id 与上一 tick 插值。</summary>
     internal sealed class ProjView : CosmeticSprite
     {
         private const int Pool = 1000;
@@ -170,6 +169,7 @@ namespace RwTerraria.Projectiles
                     col = new Color(col.r * lit.r, col.g * lit.g, col.b * lit.b, col.a);
                 }
                 sp.color = col;
+                sp.shader = c.Additive ? rCam.game.rainWorld.Shaders["BasicAdditive"] : FShader.defaultShader;
                 sp.isVisible = true;
             }
             for (; n < Pool; n++) sLeaser.sprites[n].isVisible = false;

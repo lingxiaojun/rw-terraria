@@ -1,0 +1,32 @@
+{
+  "npc": 368,
+  "order": 22.5,
+  "head": 21,
+  "sprite": "Images/NPC_368",
+  "frames": 26,
+  "extraFrames": 10,
+  "life": 250,
+  "defense": 15,
+  "names": "TravelingMerchantNames",
+  "buttons": ["shop"],
+  "rotate": {
+    "count": [4, 4],
+    "items": [
+      "CloudinaBottle", "BlizzardinaBottle", "SandstorminaBottle", "HermesBoots", "Aglet", "AnkletoftheWind",
+      "ShinyRedBalloon", "ClimbingClaws", "ShoeSpikes", "Flipper", "WaterWalkingBoots", "FloatingTube", "BandofRegeneration",
+      "FeralClaws", "CobaltShield", "CelestialMagnet", "TreasureMagnet", "AncientChisel", "Stopwatch", "DPSMeter", "LifeformAnalyzer",
+      "Radar", "Katana", "ZapinatorGray", "WandofSparking"
+    ]
+  },
+  "lines": [
+    "LegacyDialog.322",
+    "LegacyDialog.323",
+    "LegacyDialog.324",
+    "LegacyDialog.325",
+    "LegacyDialog.326",
+    "LegacyDialog.327",
+    "LegacyDialog.328",
+    "LegacyDialog.329",
+    "LegacyDialog.330"
+  ]
+}

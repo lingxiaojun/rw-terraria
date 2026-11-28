@@ -1,5 +1,0 @@
-{
-  "_doc": "改内容的人只往 next 末尾追加，发布脚本把 next 定名为版本号。每条一种类型：item（to 为新物品号、null 删除、\"coins\" 退钱；自定义物品退钱另写 value 为物品价值）、tile / wall（to 为新号或 null）、npc / monster / boss / room（to 为新名或 null）、key（末尾 * 为前缀，to 同样写前缀；null 删除）。删除的 id 永不复用。",
-  "0.0.1": [],
-  "next": []
-}

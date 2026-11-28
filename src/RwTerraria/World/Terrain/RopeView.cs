@@ -1,15 +1,14 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    // 16px 帧缩到 1 小格。上下方是任意绳或实心即算连；上方不连时左右实心也算连；其余只认同种绳。
+    // 绳子贴图：16px 帧缩到 1 小格，按上下左右的连接取帧。
     internal sealed class RopeView : CosmeticSprite
     {
         private const int Pool = 256;
-        private static readonly ConditionalWeakTable<Room, RopeView> Table = new ConditionalWeakTable<Room, RopeView>();
+        private static readonly GameTable<Room, RopeView> Table = new GameTable<Room, RopeView>();
 
         private struct Cell
         {
@@ -91,12 +90,13 @@ namespace RwTerraria.WorldSys
             if (slatedForDeletetion || room == null) { base.DrawSprites(sLeaser, rCam, timeStacker, camPos); return; }
             if (_dirty) Rebuild();
             Vector2 cam = new Vector2(Mathf.Floor(camPos.x), Mathf.Floor(camPos.y));
+            Rect view = TerraScale.ViewRect(rCam);
             int n = 0;
             foreach (Cell c in _cells)
             {
                 if (n >= Pool) break;
                 float x = c.Sx * 10f, y = c.Sy * 10f;
-                if (x < cam.x - 20f || y < cam.y - 20f || x > cam.x + 1420f || y > cam.y + 820f) continue;
+                if (x < view.xMin - 20f || y < view.yMin - 20f || x > view.xMax + 20f || y > view.yMax + 20f) continue;
                 FSprite sp = sLeaser.sprites[n++];
                 sp.element = Futile.atlasManager.GetElementWithName(c.Element);
                 sp.SetPosition(new Vector2(x, y + 10f) - cam);

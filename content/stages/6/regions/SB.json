@@ -1,8 +1,0 @@
-{
-  "pylons": [{"room": "SB_A14"}, {"room": "SB_E01"}, {"room": "SB_E04"}, {"room": "SB_L01"}],
-  "lifeCrystals": 0,
-  "ores": [],
-  "drops": [
-    {"item": "BrokenHeroSword", "chance": "1/150"}
-  ]
-}

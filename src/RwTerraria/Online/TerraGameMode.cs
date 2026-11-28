@@ -3,7 +3,7 @@ using RainMeadow;
 
 namespace RwTerraria.Online
 {
-    // Terraria 联机模式：存档、避难所、过门、雨周期沿用 Meadow 剧情模式；菜单换成泰拉的选角色 / 选世界，化身另外同步泰拉外观与动作。
+    // Terraria 联机模式：沿用 Meadow 剧情模式，菜单换成泰拉的，化身另外同步泰拉外观与动作。
     internal sealed class TerraGameMode : StoryGameMode
     {
         internal static readonly OnlineGameModeType Type = new OnlineGameModeType("Terraria", true);
@@ -11,7 +11,7 @@ namespace RwTerraria.Online
 
         internal string WorldName, WorldOptions;
 
-        // 偶有一两秒的卡顿（某种怪第一次出现时转换泰拉贴图）：断线判定从默认 3 秒放宽，只改内存不写设置
+        // 首次转换泰拉贴图会卡一两秒，断线判定从默认 3 秒放宽，只改内存不写设置。
         private const int UdpTimeoutMs = 15000;
 
         public TerraGameMode(Lobby lobby) : base(lobby)
@@ -37,7 +37,13 @@ namespace RwTerraria.Online
             onlineCreature.AddData(new TerraProjData());
         }
 
-        // 本机新建的生物带上血量与泰拉身体状态，别人收到时自动带上同一份数据
+        // 泰拉式阵亡只是倒地、角色不算死，这里补上，别人才知道我倒下了
+        public override void LobbyTick(uint tick)
+        {
+            base.LobbyTick(tick);
+            if (PlayerSys.TerraDeath.Downed) storyClientData.isDead = true;
+        }
+
         public override void NewEntity(OnlineEntity oe, OnlineResource inResource)
         {
             base.NewEntity(oe, inResource);

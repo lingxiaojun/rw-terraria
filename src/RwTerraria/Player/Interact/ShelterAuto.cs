@@ -1,58 +1,61 @@
 using System.Runtime.CompilerServices;
-using RwTerraria.Core;
 using RWCustom;
+using RwTerraria.Core;
+using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 避难所按雨世界规则自动关门；"按住下冬眠"雨世界看的是其输入包（已被移动层清零），这里按泰拉的 Down 判断，空闲计数用泰拉输入的。
+    // 泰拉玩家没有饱食度：临雨时避难所里的算吃饱，关门与冬眠交给雨世界。
     internal static class ShelterAuto
     {
-        private sealed class Counter { internal int Value; }
+        private static readonly GameTable<Player, StrongBox<Room>> LastRoom = new GameTable<Player, StrongBox<Room>>();
 
-        private const int StarveTicks = 260, EntranceDistance = 6;
-        private static readonly ConditionalWeakTable<Player, Counter> Counters = new ConditionalWeakTable<Player, Counter>();
+        private const int IdleToSleep = 40;
+
+        internal static float OpenSeconds => ContentDb.Float(ContentDb.Game, "shelterOpenSeconds", 120f);
 
         internal static void Enable()
         {
             On.Player.Update += (orig, self, eu) =>
             {
+                bool terra = TerraPlayerState.For(self).DrivenByTerraMovement;
+                if (terra) Feed(self);
                 orig(self, eu);
-                StarveUpdate(self);
+                if (!terra || !self.readyForWin || self.touchedNoInputCounter <= IdleToSleep || self.room?.shelterDoor == null) return;
+                IntVector2 tile = self.abstractCreature.pos.Tile;
+                if (Custom.ManhattanDistance(tile, self.room.LocalCoordinateOfNode(0).Tile) <= 6 || !ShelterDoor.IsTileInsideShelterRange(self.room.abstractRoom, tile)) return;
+                // Meadow 自己的判定要求全员在同一个避难所，这里改为各自就绪
+                if (Online.OnlineModule.InLobby && TerraPlayers.IsLocal(self)) Online.OnlineModule.MarkReady();
+                // Remix 下雨世界关门要求不在爬行姿态，而泰拉角色的 bodyMode 一直是爬行，所以替它关
+                if (ModManager.MMF)
+                {
+                    if (ModManager.CoopAvailable) self.ReadyForWinJolly = true;
+                    self.room.shelterDoor.Close();
+                }
             };
         }
 
-        private static void StarveUpdate(Player p)
+        internal static bool Open(Room room)
         {
-            if (!TerraPlayerState.For(p).DrivenByTerraMovement) return;
-            Counter c = Counters.GetOrCreateValue(p);
-            Room room = p.room;
-            if (room == null || !room.abstractRoom.shelter || p.AI != null || !room.game.IsStorySession || p.dead || p.Sleeping
-                || room.shelterDoor == null || room.shelterDoor.Broken)
-            {
-                c.Value = 0;
-                return;
-            }
-            SaveState save = room.game.GetStorySession.saveState;
-            int food = p.FoodInRoom(room, false);
             RainCycle rc = room.world.rainCycle;
-            bool ready = (!p.stillInStartShelter && food >= (save.malnourished ? p.slugcatStats.maxFood : p.slugcatStats.foodToHibernate))
-                || (rc.timer > rc.cycleLength && (!ModManager.MSC || p.SlugCatClass != MoreSlugcats.MoreSlugcatsEnums.SlugcatStatsName.Saint));
-            bool down = TerraInput.IsHeld(TerraAction.Down) && !TerraInput.IsHeld(TerraAction.Jump) && !TerraInput.IsHeld(TerraAction.Left)
-                && !TerraInput.IsHeld(TerraAction.Right) && !TerraInput.IsHeld(TerraAction.UseItem) && !TerraInput.IsHeld(TerraAction.Interact)
-                && TerraPlayerState.For(p).Grounded;
-            bool starving = !save.malnourished && food > 0 && food < p.slugcatStats.foodToHibernate;
-            c.Value = !ready && down && starving ? c.Value + 1 : 0;
-            p.forceSleepCounter = c.Value;
+            return rc.TimeUntilRain <= OpenSeconds * 40f;
+        }
 
-            IntVector2 tile = p.abstractCreature.pos.Tile;
-            if (c.Value > StarveTicks && Custom.ManhattanDistance(tile, room.LocalCoordinateOfNode(0).Tile) > EntranceDistance
-                && (!ModManager.MMF || p.timeSinceInCorridorMode > 10) && ShelterDoor.IsTileInsideShelterRange(room.abstractRoom, tile))
-            {
-                if (ModManager.CoopAvailable) p.ReadyForStarveJolly = true;
-                Log.Info($"shelter: starving hibernation (food {food})");
-                p.sleepCounter = -24;
-                room.shelterDoor.Close();
-            }
+        private static void Feed(Player p)
+        {
+            Room room = p.room;
+            bool open = room != null && room.abstractRoom.shelter && room.game.IsStorySession && Open(room);
+            p.playerState.foodInStomach = open ? p.MaxFoodInStomach : 0;
+            p.playerState.quarterFoodPoints = 0;
+            if (open) p.stillInStartShelter = false;
+            StrongBox<Room> last = LastRoom.GetOrCreateValue(p);
+            if (room == null || room == last.Value) return;
+            bool woke = last.Value == null;
+            last.Value = room;
+            if (woke) BedSleep.OnWake(p);
+            if (open || woke || !room.abstractRoom.shelter || !room.game.IsStorySession || !TerraPlayers.IsLocal(p)) return;
+            float wait = room.world.rainCycle.TimeUntilRain / 40f - OpenSeconds;
+            UI.TerraChat.Add(Lang.Get("msg.shelter.notYet", "open", Mathf.RoundToInt(OpenSeconds / 60f), "n", Mathf.Max(1, Mathf.CeilToInt(wait / 60f))), new Color(0.8f, 0.8f, 0.8f));
         }
     }
 }

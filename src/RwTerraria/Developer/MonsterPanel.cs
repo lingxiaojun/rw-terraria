@@ -16,6 +16,7 @@ namespace RwTerraria.Developer
         private bool _boss, _clear;
         internal MonsterCatalog.Entry Armed { get; private set; }
         internal bool Selecting { get; private set; }
+        internal bool Active => Armed != null || Selecting;
         internal void Cancel() { Armed = null; Selecting = false; _clear = false; }
 
         internal void Draw(DeveloperHud h, ref float y)
@@ -38,7 +39,7 @@ namespace RwTerraria.Developer
             {
                 MonsterCatalog.Entry entry = _filtered[i + _scroll];
                 string unavailable = entry.Unavailable(h.Owner.room.game);
-                string label = Core.Lang.Get(entry.Arena ? "developer.monsters.travelBoss" : entry.Boss != null ? "developer.monsters.summon" : "developer.monsters.place", "name", entry.Name);
+                string label = Core.Lang.Get(entry.Boss != null ? "developer.monsters.travelBoss" : "developer.monsters.place", "name", entry.Name);
                 if (unavailable != null) label = entry.Name + " · " + Lang.Get("availability." + unavailable);
                 h.Button("monster" + i, label, new Rect(list.x, y, list.width, 28f), () =>
                 {
@@ -67,6 +68,12 @@ namespace RwTerraria.Developer
             }
         }
 
+        internal void Hints(out string ghost, out string hint)
+        {
+            ghost = Armed?.Name;
+            hint = Armed != null ? DeveloperHud.L(Armed.FixedSpot ? "monsters.denHint" : "monsters.placeHint") : Selecting ? DeveloperHud.L("monsters.selectHint") : null;
+        }
+
         internal void ClickWorld(DeveloperHud h)
         {
             Vector2 position = TerraInput.MouseRoom(h.Owner.room.game.cameras[0]);
@@ -83,7 +90,7 @@ namespace RwTerraria.Developer
             float left = float.MaxValue, right = float.MinValue, top = float.MaxValue, bottom = float.MinValue;
             foreach (BodyChunk chunk in c.bodyChunks)
             {
-                Vector2 pos = TerraScale.RoomToScreen(camera, Vector2.Lerp(chunk.lastPos, chunk.pos, timeStacker), timeStacker);
+                Vector2 pos = TerraScale.RoomToScreen(camera, Vector2.Lerp(chunk.lastPos, chunk.pos, timeStacker));
                 float r = chunk.rad * zoom + 4f;
                 left = Mathf.Min(left, pos.x - r); right = Mathf.Max(right, pos.x + r);
                 top = Mathf.Min(top, UI.Ui.H - pos.y - r); bottom = Mathf.Max(bottom, UI.Ui.H - pos.y + r);

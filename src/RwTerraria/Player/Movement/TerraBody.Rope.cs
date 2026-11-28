@@ -5,13 +5,16 @@ namespace RwTerraria.PlayerSys
     // 绳索：竖杆即泰拉绳，抓绳、换绳与攀爬。
     internal sealed partial class TerraBody
     {
+        private bool _ropeJump;
+
         private void FindPulley(in Controls c)
         {
-            if (!c.Up && !c.Down) return;
+            if (!c.Jump) _ropeJump = false;
+            if (_ropeJump || !c.Up && !c.Down) return;
             int i = TerraCollision.Cell(_pos.x + W / 2), j = TerraCollision.Cell(_pos.y - 8f);
             if (!_t.Rope(i, j)) return;
             float y = _pos.y;
-            if (!_t.Rope(i, j - 1) && !_t.Rope(i, j + 1)) y = j * 16f + 22f;
+            if (!_t.Rope(i, j - 1) && !_t.Rope(i, j + 1)) y = j * TerraTiles.Tile + 22f;
             float center = TerraTiles.RopeCenterX(i) - W / 2;
             float[] xs = { center + 6f, center, center - 6f };
             int nearest = 0;
@@ -30,6 +33,7 @@ namespace RwTerraria.PlayerSys
             _stepSpeed = 2.5f;
             _pos = new Vector2(xs[k], y);
             _vel.x = 0f;
+            _jump = 0;
             return true;
         }
 
@@ -70,7 +74,7 @@ namespace RwTerraria.PlayerSys
                 {
                     _pulleyDir = 1;
                     _dir = side;
-                    float x = TerraTiles.RopeCenterX(i2) - W / 2, y = j * 16f + 22f;
+                    float x = TerraTiles.RopeCenterX(i2) - W / 2, y = j * TerraTiles.Tile + 22f;
                     if (TerraCollision.SolidCollision(_t, new Vector2(x, y), W, H))
                     {
                         _pulleyDir = 2;
@@ -92,8 +96,12 @@ namespace RwTerraria.PlayerSys
             if (_vel.x != 0f) _pulley = false;
             if (!_t.Rope(i, j)) _pulley = false;
             if (!_pulley) _vel.y -= gravity; // 抵消随后这一帧的重力
-            if (c.Jump)
+            // 按着跳也能抓杆，所以跳离要新按一次；跳离后松开跳之前不再抓
+            if (!c.Jump) _releaseJump = true;
+            else if (_releaseJump)
             {
+                _releaseJump = false;
+                _ropeJump = true;
                 _pulley = false;
                 _jump = jumpHeight;
                 _vel.y = -jumpSpeed;
@@ -140,9 +148,21 @@ namespace RwTerraria.PlayerSys
             else
             {
                 _vel.y = 0f;
-                _pos.y = above * 16f + 22f;
+                _pos.y = above * TerraTiles.Tile + 22f;
             }
             _pos.x = TerraTiles.RopeCenterX(i) - W / 2 + (_pulleyDir == 2 ? 6f * _dir : 0f);
+        }
+
+        private void UpdateLeftRightTimers(in Controls c)
+        {
+            if (c.Right) _releaseRight = false;
+            else { _releaseRight = true; _rightTimer = 7; }
+            if (c.Left) _releaseLeft = false;
+            else { _releaseLeft = true; _leftTimer = 7; }
+            if (_rightTimer > 0) _rightTimer--;
+            else if (c.Right) _rightTimer = 7;
+            if (_leftTimer > 0) _leftTimer--;
+            else if (c.Left) _leftTimer = 7;
         }
     }
 }

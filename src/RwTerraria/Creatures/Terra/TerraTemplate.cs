@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using RwTerraria.Core;
+using UnityEngine;
 
 namespace RwTerraria.Creatures
 {
@@ -44,14 +45,15 @@ namespace RwTerraria.Creatures
                 orig();
                 CreatureTemplate mine = StaticWorld.GetCreatureTemplate(Type);
                 if (mine == null) return;
+                int cat = StaticWorld.GetCreatureTemplate(CreatureTemplate.Type.Slugcat).index;
                 foreach (CreatureTemplate t in StaticWorld.creatureTemplates)
-                    if (t?.relationships != null && mine.index < t.relationships.Length) t.relationships[mine.index] = Ignore;
+                    if (t?.relationships != null && mine.index < t.relationships.Length) t.relationships[mine.index] = TowardTerra(t, cat);
             };
         }
 
         internal static void Enable()
         {
-            // 先放上泰拉身体再走原方法（原版见到已有实体即返回），别的 mod 挂在这里的钩子照常执行（Rain Meadow 靠它标记已实体化）
+            // 先放上泰拉身体再走原方法（它见到已有实体即返回），别的 mod 的钩子照常执行（Rain Meadow 靠它标记已实体化）
             On.AbstractCreature.Realize += (orig, self) =>
             {
                 if (self.creatureTemplate.type == Type && self.realizedCreature == null && self.Room != null) self.realizedCreature = new TerraCreature(self, self.world);
@@ -62,6 +64,15 @@ namespace RwTerraria.Creatures
             {
                 if (!(victim is TerraCreature)) orig(self, victim);
             };
+        }
+
+        private static CreatureTemplate.Relationship TowardTerra(CreatureTemplate t, int cat)
+        {
+            if (t.type == Type || t.TopAncestor().type == CreatureTemplate.Type.Slugcat || cat >= t.relationships.Length) return Ignore;
+            // 泰拉怪当半个蛞蝓猫猎：劲头减半，不抢正经猎物的风头
+            CreatureTemplate.Relationship r = t.relationships[cat];
+            if (r.type == CreatureTemplate.Relationship.Type.SocialDependent) return new CreatureTemplate.Relationship(CreatureTemplate.Relationship.Type.Attacks, Mathf.Max(0.5f, r.intensity));
+            return r.type == CreatureTemplate.Relationship.Type.Eats ? new CreatureTemplate.Relationship(r.type, r.intensity * 0.5f) : r;
         }
 
         private static void Register()

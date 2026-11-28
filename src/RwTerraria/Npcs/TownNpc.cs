@@ -7,14 +7,11 @@ using UnityEngine;
 
 namespace RwTerraria.Npcs
 {
-    /// <summary>
-    /// 泰拉 18×40 碰撞箱在细网格上走：站一会、走一会、遇墙或落差掉头、离家太远往回走；被雨世界生物碰到按其伤害受伤。
-    /// 位置为碰撞箱左上角泰拉 px（房间左上原点，y 向下）。
-    /// </summary>
+    /// <summary>城镇 NPC 实体：泰拉 18×40 碰撞箱在细网格上走，位置为碰撞箱左上角泰拉 px（y 向下）。</summary>
     internal sealed class TownNpc : UpdatableAndDeletable, IDrawable
     {
         internal const int W = 18, H = 40;
-        private const float Gravity = 0.3f, MaxFall = 10f, HomelessRange = 12 * 16f;
+        private const float Gravity = 0.3f, MaxFall = 10f, HomelessRange = 12 * TerraTiles.Tile;
         private const int HurtImmune = 30;
 
         internal readonly NpcWorld World;
@@ -22,17 +19,17 @@ namespace RwTerraria.Npcs
         internal readonly NpcDef Def;
         internal Vector2 Pos, Vel;
         internal int Dir = 1, Life, LifeMax, Immune;
-        /// <summary>正在和玩家对话（面朝 TalkX，站着不走）。</summary>
         internal bool Talking;
         internal float TalkX;
 
-        private int _ai0, _frame, _flee;
+        private int _ai0, _frame, _flee, _regen;
         private float _ai1, _localAi3, _frameCounter, _acc, _lastX, _stuck, _homeX, _lo, _hi, _stepSpeed = 1f, _gfxOffY;
-        private bool _grounded;
+        private bool _grounded, _home, _badWeather;
         private Items.PlacedObject _door;
         private Vector2 _doorAt;
         private Vector2 _feetRoom, _lastFeetRoom;
         private readonly System.Random _rng;
+        private readonly NpcAttack _attack;
 
         internal TownNpc(NpcWorld world, Resident r, NpcDef def, Room room)
         {
@@ -41,6 +38,7 @@ namespace RwTerraria.Npcs
             Def = def;
             this.room = room;
             _rng = new System.Random(r.Id.GetHashCode() ^ Time.frameCount);
+            _attack = new NpcAttack(def.Npc);
             LifeMax = def.Life;
             Life = r.Life > 0 ? Mathf.Min(r.Life, LifeMax) : LifeMax;
             Vector2 feet = r.X >= 0f ? new Vector2(r.X, r.Y) : SpawnFeet(room);
@@ -55,25 +53,25 @@ namespace RwTerraria.Npcs
         private FineGrid Grid => FineGrid.For(room);
         private float RoomH => Grid.Height * 10f;
         internal float CenterX => Pos.x + W / 2f;
+        internal Vector2 Center => new Vector2(CenterX, Pos.y + H / 2f);
 
         /// <summary>脚底中点的房间坐标（y 向上）。</summary>
         internal Vector2 FeetRoom => new Vector2(CenterX * TerraScale.Px, RoomH - (Pos.y + H) * TerraScale.Px);
 
-        /// <summary>重算活动范围：有家时为家所在房间的地面，否则在出生点附近。</summary>
         internal void Rebound()
         {
             if (!R.Homeless)
             {
-                _homeX = R.HomeX * 16f + 8f;
+                _homeX = R.HomeX * TerraTiles.Tile + 8f;
                 if (Housing.StillHome(Grid, R.HomeX, R.HomeY, R.Id, World.Occupants(room.abstractRoom.name, R.Id)))
                 {
                     Housing.WalkSpan(Housing.BestX, Housing.BestY, out int l, out int rt);
-                    _lo = l * 16f + W / 2f;
-                    _hi = rt * 16f + 16f - W / 2f;
+                    _lo = l * TerraTiles.Tile + W / 2f;
+                    _hi = rt * TerraTiles.Tile + TerraTiles.Tile - W / 2f;
                     return;
                 }
-                _lo = _homeX - 4 * 16f;
-                _hi = _homeX + 4 * 16f;
+                _lo = _homeX - 4 * TerraTiles.Tile;
+                _hi = _homeX + 4 * TerraTiles.Tile;
                 return;
             }
             _homeX = CenterX;
@@ -90,7 +88,7 @@ namespace RwTerraria.Npcs
 
         private Vector2 SpawnFeet(Room room)
         {
-            if (!R.Homeless) return new Vector2(R.HomeX * 16f + 8f, R.HomeY * 16f);
+            if (!R.Homeless) return new Vector2(R.HomeX * TerraTiles.Tile + 8f, R.HomeY * TerraTiles.Tile);
             FineGrid g = FineGrid.For(room);
             Vector2Int near = new Vector2Int(g.Width / 2, g.Height / 2);
             foreach (ShortcutData s in room.shortcuts)
@@ -101,7 +99,7 @@ namespace RwTerraria.Npcs
                 }
             var t = new TerraTiles(g);
             float best = float.MaxValue;
-            Vector2 at = new Vector2(near.x * 16f + 8f, near.y * 16f);
+            Vector2 at = new Vector2(near.x * TerraTiles.Tile + 8f, near.y * TerraTiles.Tile);
             for (int i = 2; i < g.Width - 2; i++)
                 for (int j = 4; j < g.Height - 1; j++)
                 {
@@ -110,7 +108,7 @@ namespace RwTerraria.Npcs
                     for (int k = 1; k <= 3 && clear; k++) clear = !t.Solid(i, j - k) && !t.Solid(i + 1, j - k);
                     if (!clear || g.IsProtectedTile(i, g.Height - j)) continue;
                     float d = Mathf.Abs(Mathf.Abs(i - near.x) - 6f) * 2f + Mathf.Abs(j - near.y);
-                    if (d < best) { best = d; at = new Vector2((i + 1) * 16f, j * 16f); }
+                    if (d < best) { best = d; at = new Vector2((i + 1) * TerraTiles.Tile, j * TerraTiles.Tile); }
                 }
             return at;
         }
@@ -131,32 +129,70 @@ namespace RwTerraria.Npcs
         private void Frame()
         {
             if (Immune > 0) Immune--;
-            Ai();
+            if (Life < LifeMax && (_regen += Def.Npc == 22 ? 6 : 1) > 180) { _regen = 0; Life++; }
+            if (!_attack.Tick(this, _rng, _grounded, _ai0 < 2 || _ai0 == Cower)) Ai();
             Physics();
             Animate();
             if (Immune == 0) Contact();
-            if (Pos.y > Grid.Height * 16f + 64f)
+            if (Pos.y > Grid.Height * TerraTiles.Tile + 64f)
             {
-                Vector2 f = R.Homeless ? new Vector2(_homeX, -1f) : new Vector2(R.HomeX * 16f + 8f, R.HomeY * 16f);
+                Vector2 f = R.Homeless ? new Vector2(_homeX, -1f) : new Vector2(R.HomeX * TerraTiles.Tile + 8f, R.HomeY * TerraTiles.Tile);
                 if (f.y < 0f) f = SpawnFeet(room);
                 Pos = new Vector2(f.x - W / 2f, f.y - H);
                 Vel = Vector2.zero;
             }
         }
 
-
         private void Ai()
         {
-            int talkDir = 0;
+            int danger = _attack.Flee(this), away = Talking ? 0 : danger, talkDir = 0;
             if (Talking)
             {
                 _ai0 = 0;
                 _ai1 = 300;
                 _localAi3 = 100;
-                talkDir = TalkX >= CenterX ? 1 : -1;
+                if (danger == 0) talkDir = TalkX >= CenterX ? 1 : -1;
             }
             if (_flee > 0) _flee--;
-            if (_ai0 == 0)
+            bool home = _home = GoHome();
+            if (away != 0 && _grounded)
+            {
+                if (_ai0 == Cower ? Dir == away : _ai0 != 1 && Safe(away))
+                {
+                    BreakChat(away);
+                    _ai0 = 1;
+                    _ai1 = 120 + _rng.Next(120);
+                    _localAi3 = 0f;
+                    Dir = away;
+                    _stuck = 0;
+                }
+                else if (_ai0 == 1) Dir = away;
+            }
+            if (_ai0 == Cower)
+            {
+                Vel.x *= 0.8f;
+                if (--_ai1 < 60f && away != 0) _ai1 = 180f;
+                if (_ai1 <= 0f) Idle();
+            }
+            else if (_ai0 == Sitting)
+            {
+                Vel.x *= 0.8f;
+                Items.PlacedObject chair = Stations.At(room, _seatX, _seatY);
+                if (--_ai1 <= 0f || chair == null || chair.Tile != 15 && chair.Tile != 497) Idle();
+            }
+            else if (_ai0 == Chat || _ai0 == Listen)
+            {
+                Vel.x *= 0.8f;
+                if (--_ai1 <= 0f) Idle();
+            }
+            else if (_ai0 == Greet || _ai0 == React)
+            {
+                Vel.x *= 0.8f;
+                if (!Sees(_player, 200f)) _ai1 = 0f;
+                if (--_ai1 > 0f) Dir = PlayerBody.For(_player).Center.x > CenterX ? 1 : -1;
+                else Idle();
+            }
+            else if (_ai0 == 0)
             {
                 if (Vel.x > 0.1f) Vel.x -= 0.1f;
                 else if (Vel.x < -0.1f) Vel.x += 0.1f;
@@ -164,7 +200,16 @@ namespace RwTerraria.Npcs
                 if (talkDir != 0) Dir = talkDir;
                 if (_ai1 > 0f) _ai1--;
                 if (_localAi3 > 0f) _localAi3--;
-                if (_ai1 <= 0f && talkDir == 0 && _grounded)
+                float toHome = RestX() - CenterX;
+                if (home && talkDir == 0 && _grounded && Mathf.Abs(toHome) < TerraTiles.Tile) { _ai1 = Mathf.Max(_ai1, 1f); TrySit(); }
+                else if (home && away == 0 && talkDir == 0 && _grounded)
+                {
+                    Dir = toHome > 0f ? 1 : -1;
+                    _ai0 = 1;
+                    _ai1 = 200 + _rng.Next(200);
+                    _stuck = 0;
+                }
+                else if (_ai1 <= 0f && talkDir == 0 && away == 0 && _grounded)
                 {
                     if (Safe(Dir)) { _ai0 = 1; _ai1 = 200 + _rng.Next(300); _stuck = 0; }
                     else { Dir = -Dir; _ai1 = 60 + _rng.Next(120); }
@@ -173,76 +218,291 @@ namespace RwTerraria.Npcs
                 {
                     if (CenterX < _lo) Dir = 1;
                     else if (CenterX > _hi) Dir = -1;
-                    else if (_localAi3 <= 0f && _rng.Next(80) == 0) { Dir = -Dir; _localAi3 = 200; }
+                    else if (away == 0 && _localAi3 <= 0f && _rng.Next(80) == 0) { Dir = -Dir; _localAi3 = 200; }
                 }
             }
             else
             {
-                float max = _flee > 0 ? 2f : 1f;
+                bool scared = _flee > 0 || away != 0;
+                float max = scared ? 1.5f + (1f - (float)Life / LifeMax) * 0.9f : 1f, acc = scared ? 0.1f : 0.07f;
                 if (Mathf.Abs(Vel.x) > max) Vel.x *= 0.8f;
-                else Vel.x = Mathf.Clamp(Vel.x + 0.07f * Dir, -max, max);
+                else Vel.x = Mathf.Clamp(Vel.x + acc * Dir, -max, max);
                 _ai1--;
-                if (_ai1 <= 0f)
+                if (home && away == 0 && Mathf.Abs(RestX() - CenterX) < TerraTiles.Tile) { _ai0 = 0; _ai1 = 200 + _rng.Next(200); _localAi3 = 60f; }
+                else if (_ai1 <= 0f)
                 {
                     _ai0 = 0;
                     _ai1 = 300 + _rng.Next(300) + _rng.Next(900);
                     _localAi3 = 60;
                 }
-                else if (_grounded && !Safe(Dir))
-                {
-                    _ai0 = 0;
-                    _ai1 = 50 + _rng.Next(50);
-                    Vel.x = 0f;
-                }
+                else if (_grounded && (Vel.x < 0f && Dir == -1 || Vel.x > 0f && Dir == 1)) Walk(away != 0);
+                if (_ai0 == 1 && away == 0 && _grounded && _rng.Next(300) == 0) TrySit();
             }
-            if (_door != null && Mathf.Abs(CenterX - (_door.X + _door.W * 0.5f) * 16f) > 2.5f * 16f)
+            if (_ai0 == 0 && _grounded) Socialize();
+            float doorDist = _door == null ? 0f : Mathf.Abs(CenterX - (_door.X + _door.W * 0.5f) * TerraTiles.Tile);
+            if (_door != null && Mathf.Abs(Pos.y + H / 2f - _doorAt.y) > 4f * TerraTiles.Tile) _door = null;
+            if (_door != null && _ai0 == 1 && doorDist > 2f * TerraTiles.Tile)
             {
-                if (_door.Tile == 11 && FurnitureGrid.TryGet(Grid, out FurnitureGrid f) && f.Objects.Contains(_door) && f.ToggleDoor(_door, 0))
+                FurnitureGrid f = FurnitureGrid.TryGet(Grid, out FurnitureGrid g) ? g : null;
+                bool closed = _door.Tile != 11 || f == null || !f.Objects.Contains(_door);
+                if (!closed && f.ToggleDoor(_door, 0))
+                {
                     Audio.TerraSound.Play(Audio.TerraSoundID.DoorClosed, room, TerraScale.ToRoom(_doorAt, RoomH));
-                _door = null;
+                    closed = true;
+                }
+                if (closed || doorDist > 4f * TerraTiles.Tile) _door = null;
             }
         }
 
-        /// <summary>前方一步：仍在活动范围内、脚下有地（最多下一格）、身前没有墙（一格台阶可上，关着的门推开）。</summary>
-        private bool Safe(int dir)
+        internal void Rest(int frames, int localAi3)
         {
-            float nx = CenterX + dir * 10f;
-            if (nx < _lo - 1f && dir < 0) return false;
-            if (nx > _hi + 1f && dir > 0) return false;
-            var t = new TerraTiles(Grid);
-            int i = Mathf.FloorToInt((CenterX + dir * (W / 2f + 4f)) / 16f);
-            int foot = Mathf.FloorToInt((Pos.y + H - 1f) / 16f);
-            bool ground = false;
-            for (int j = foot + 1; j <= foot + 2 && !ground; j++) ground = t.Solid(i, j) || t.Platform(i, j);
-            if (!ground) return false;
-            for (int j = foot - 2; j <= foot; j++)
+            _ai0 = 0;
+            _ai1 = frames;
+            _localAi3 = localAi3;
+        }
+
+        private void BreakChat(int dir)
+        {
+            if ((_ai0 != Chat && _ai0 != Listen) || _partner == null || _partner._partner != this || _partner._ai0 != Chat && _partner._ai0 != Listen) return;
+            _partner._ai0 = 1;
+            _partner._ai1 = 120 + _rng.Next(120);
+            _partner.Dir = dir;
+        }
+
+        private void Idle()
+        {
+            _ai0 = 0;
+            _ai1 = 60 + _rng.Next(60);
+            _localAi3 = 30 + _rng.Next(60);
+        }
+
+        private const int Chat = 3, Listen = 4, Greet = 7, React = 19;
+        private TownNpc _partner;
+        private Player _player;
+        private int _socialT;
+
+        private bool Busy => Talking || _flee > 0 || _attack.Frame(this) != null || _attack.Flee(this) != 0;
+
+        private void Socialize()
+        {
+            bool chat = _rng.Next(300) == 0;
+            if (!chat && _rng.Next(1200) != 0 || Busy) return;
+            if (!chat)
             {
-                if (!t.Solid(i, j)) continue;
-                Items.PlacedObject o = Stations.At(room, i, j);
-                if (o != null && o.Tile == 10)
-                {
-                    if (FurnitureGrid.TryGet(Grid, out FurnitureGrid f) && f.ToggleDoor(o, dir))
-                    {
-                        _door = o;
-                        _doorAt = new Vector2(i * 16f, o.Y * 16f);
-                        Audio.TerraSound.Play(Audio.TerraSoundID.DoorOpen, room, TerraScale.ToRoom(_doorAt, RoomH));
-                    }
-                    return true;
-                }
-                if (j == foot && !t.Solid(i, foot - 1) && !t.Solid(i, foot - 2) && !t.Solid(i, foot - 3)) continue;
-                return false;
+                Player p = TerraPlayers.Local(room);
+                if (Sees(p, 150f)) Social(Greet, 220, null, p);
+                return;
+            }
+            int time = 420 * (_rng.Next(2) != 0 ? _rng.Next(1, 3) : _rng.Next(1, 4));
+            var t = new TerraTiles(Grid);
+            foreach (TownNpc o in World.Live.Values)
+            {
+                float d = Vector2.Distance(o.Center, Center);
+                if (o == this || o.room != room || d >= 100f || d <= 20f || !o._grounded || o.Busy) continue;
+                if (o._ai0 > 1 || o._ai0 == 1 && (o._ai1 > 200f || o._door != null) || !TerraCollision.CanHit(t, Center, o.Center)) continue;
+                Social(Chat, time, o, null);
+                o.Social(Listen, time, this, null);
+                return;
+            }
+        }
+
+        internal void ReactToEmote(Player p)
+        {
+            if (_ai0 < 2 && Vector2.Distance(PlayerBody.For(p).Center, Center) < 200f) Social(React, 220, null, p);
+        }
+
+        private void Social(int state, int time, TownNpc partner, Player p)
+        {
+            _ai0 = state;
+            _ai1 = time;
+            _partner = partner;
+            _player = p;
+            _socialT = 0;
+            Dir = Pos.x < (partner?.Pos.x ?? PlayerBody.For(p).TopLeft.x) ? 1 : -1;
+        }
+
+        private bool Sees(Player p, float range)
+        {
+            if (p == null || p.dead || p.inShortcut || p.room != room) return false;
+            Rect b = PlayerBody.For(p).Body;
+            var t = new TerraTiles(Grid);
+            return Vector2.Distance(b.center, Center) < range && TerraCollision.CanHit(t, new Vector2(CenterX, Pos.y), new Vector2(b.center.x, b.yMin));
+        }
+
+        private int SocialFrame()
+        {
+            int t = ++_socialT, f = Def.Frames - _attack.Frames;
+            if (_ai0 == Greet || _ai0 == React)
+            {
+                if (t == 16) UI.EmoteBubble.Npc(this, 112);
+                if (t == 160) UI.EmoteBubble.Npc(this, 60);
+                if (t >= 220) _socialT = 0;
+                return t > 16 && t < 128 ? (t % 16 < 8 ? f - 2 : 0) : t > 160 && t < 220 ? (t % 12 < 6 ? f - 2 : 0) : 0;
+            }
+            if (t >= 420) _socialT = 0;
+            if (_ai0 == Chat)
+            {
+                if (t == 216) UI.EmoteBubble.Npc(this, 70);
+                if (t == 320) UI.EmoteBubble.Npc(this, 100);
+                if (t == 70 && _partner != null && _partner._ai0 == Listen && _partner._grounded) UI.EmoteBubble.Npc(_partner, 90);
+                return t < 10 ? 0 : t < 16 ? f - 5 : t < 46 ? f - 4 : t < 60 ? f - 5 : t <= 216 ? 0 : t < 286 ? (t % 12 < 6 ? f - 2 : 0)
+                    : t <= 320 ? 0 : t < 420 ? (t % 16 < 8 ? f - 2 : 0) : 0;
+            }
+            return t <= 70 ? 0 : t < 160 ? (t % 16 < 8 ? f - 2 : 0) : t < 166 ? f - 5 : t < 186 ? f - 4 : t < 200 ? f - 5 : t < 320 ? 0 : t < 326 ? f - 1 : 0;
+        }
+
+        private const int Sitting = 5;
+        private int _seatX, _seatY;
+
+        internal bool SitsAt(int i, int j) => _ai0 == Sitting && _seatX == i && _seatY == j;
+
+        private void TrySit()
+        {
+            int i = Mathf.FloorToInt(CenterX / TerraTiles.Tile), j = Mathf.FloorToInt((Pos.y + H - 2f) / TerraTiles.Tile);
+            Items.PlacedObject o = Stations.At(room, i, j);
+            if (o == null || o.Tile != 15 && o.Tile != 497) return;
+            Vector2Int fr = o.Frame(i, j);
+            if (o.Tile == 15 && fr.y >= 1080 && fr.y <= 1098) return;
+            foreach (TownNpc n in World.Live.Values)
+                if (n != this && n.room == room && n.SitsAt(i, j)) return;
+            foreach (AbstractCreature ac in room.game.Players)
+                if (ac.realizedCreature is Player pl && pl.room == room && TerraPlayerState.For(pl).Pose == TerraPose.Sit
+                    && Mathf.FloorToInt(PlayerBody.For(pl).Center.x / TerraTiles.Tile) == i && Mathf.FloorToInt(PlayerBody.For(pl).Center.y / TerraTiles.Tile) == j) return;
+            _ai0 = Sitting;
+            _ai1 = 900 + _rng.Next(10800);
+            _seatX = i;
+            _seatY = j;
+            Dir = fr.x != 0 ? 1 : -1;
+            Pos = new Vector2(i * TerraTiles.Tile + 8f + 2f * Dir - W / 2f, (j + 1) * TerraTiles.Tile - H);
+            Vel = Vector2.zero;
+            _localAi3 = 0f;
+        }
+
+        private bool GoHome()
+        {
+            RainCycle rc = room.world?.rainCycle;
+            _badWeather = rc != null && (rc.TimeUntilRain <= 0 || WorldSys.FallenStars.Night(room.world));
+            if (R.Homeless || !_badWeather) return false;
+            Vector2 home = new Vector2(RestX(), R.HomeY * TerraTiles.Tile);
+            if (_ai0 == Sitting && Mathf.Abs(_seatX - R.HomeX) <= 7) return true;
+            if (Mathf.Abs(home.x - CenterX) < TerraTiles.Tile && Mathf.Abs(home.y - (Pos.y + H)) < TerraTiles.Tile) return true;
+            if (!Seen(FeetRoom) && !Seen(TerraScale.ToRoom(home, RoomH)))
+            {
+                Pos = new Vector2(home.x - W / 2f, home.y - H);
+                Vel = Vector2.zero;
+                _ai0 = 0;
+                _ai1 = 0f;
+                TrySit();
             }
             return true;
+        }
+
+        private float RestX()
+        {
+            float best = R.HomeX * TerraTiles.Tile + 8f;
+            if (!FurnitureGrid.TryGet(Grid, out FurnitureGrid f)) return best;
+            int bestD = int.MaxValue;
+            foreach (Items.PlacedObject o in f.Objects)
+            {
+                if (o.Tile != 15 && o.Tile != 497 || o.Y + o.H != R.HomeY) continue;
+                int d = Mathf.Abs(o.X - R.HomeX);
+                if (d <= 7 && d < bestD) { bestD = d; best = o.X * TerraTiles.Tile + 8f; }
+            }
+            return best;
+        }
+
+        private bool Seen(Vector2 at)
+        {
+            foreach (RoomCamera cam in room.game.cameras)
+                if (cam.room == room && new Rect(cam.pos - new Vector2(100f, 100f), cam.sSize + new Vector2(200f, 200f)).Contains(at)) return true;
+            return false;
+        }
+
+        private const int Cower = 8;
+
+        private int AheadX(int dir) => Mathf.FloorToInt((CenterX + 15f * dir) / TerraTiles.Tile);
+        private int FeetY => Mathf.FloorToInt((Pos.y + H - 16f) / TerraTiles.Tile);
+
+        private bool InBounds(int dir)
+        {
+            float nx = CenterX + dir * 10f;
+            return !(nx < _lo - 1f && dir < 0 || nx > _hi + 1f && dir > 0);
+        }
+
+        private bool Falls(int dir)
+        {
+            int me = Mathf.FloorToInt(CenterX / TerraTiles.Tile);
+            if (!R.Homeless && Mathf.Abs(me - R.HomeX) > 35 && dir == System.Math.Sign(R.HomeX - me)) return false;
+            var t = new TerraTiles(Grid);
+            int x = AheadX(dir), y = FeetY;
+            for (int j = -1; j <= 4; j++)
+                if (t.Solid(x, y + j) || t.Platform(x, y + j)) return false;
+            return true;
+        }
+
+        private bool Safe(int dir) => InBounds(dir) && !Falls(dir);
+
+        private void Walk(bool danger)
+        {
+            var t = new TerraTiles(Grid);
+            int x = AheadX(Dir), y = FeetY;
+            if (!InBounds(Dir)) { Dir = -Dir; Vel.x = -Vel.x; return; }
+            Items.PlacedObject door = Stations.At(room, x, y - 2);
+            if (door != null && door.Tile == 10 && (_badWeather || _rng.Next(10) == 0)
+                && FurnitureGrid.TryGet(Grid, out FurnitureGrid f) && (f.ToggleDoor(door, Dir) || f.ToggleDoor(door, -Dir)))
+            {
+                _door = door;
+                _doorAt = new Vector2(x * TerraTiles.Tile, door.Y * TerraTiles.Tile);
+                Audio.TerraSound.Play(Audio.TerraSoundID.DoorOpen, room, TerraScale.ToRoom(_doorAt, RoomH));
+                _ai1 += 80f;
+                return;
+            }
+            bool Any(int x0, int x1, int y0, int y1)
+            {
+                for (int i = Mathf.Min(x0, x1); i <= Mathf.Max(x0, x1); i++)
+                    for (int j = Mathf.Min(y0, y1); j <= Mathf.Max(y0, y1); j++)
+                        if (t.Solid(i, j)) return true;
+                return false;
+            }
+            bool blocked = false;
+            if (t.Solid(x, y - 2) && t.Solid(x, y - 1))
+            {
+                if (!Any(x - Dir * 2, x - Dir, y - 5, y - 1) && !Any(x, x, y - 5, y - 3)) Vel.y = -6f;
+                else blocked = true;
+            }
+            else if (t.Solid(x, y - 1))
+            {
+                if (!Any(x - Dir * 2, x - Dir, y - 4, y - 1) && !Any(x, x, y - 4, y - 2)) Vel.y = -5f;
+                else blocked = true;
+            }
+            else if (Pos.y + H - y * TerraTiles.Tile > 20f && t.Solid(x, y))
+            {
+                if (!Any(x - Dir * 2, x, y - 3, y - 1)) Vel.y = -4.4f;
+                else blocked = true;
+            }
+            else if (Falls(Dir)) blocked = true;
+            if (!blocked) return;
+            if (danger)
+            {
+                Vel.x = 0f;
+                _ai0 = Cower;
+                _ai1 = 240f;
+            }
+            Dir = -Dir;
+            Vel.x = -Vel.x;
         }
 
         private void Physics()
         {
             var t = new TerraTiles(Grid);
             Vel.y = Mathf.Min(Vel.y + Gravity, MaxFall);
+            Vel = TerraCollision.WalkDownSlope(t, Pos, Vel, W, H, Gravity);
             if (_grounded && Vel.x != 0f) TerraCollision.StepUp(t, ref Pos, Vel, W, H, ref _stepSpeed, ref _gfxOffY, false);
             Vector2 move = TerraCollision.TileCollision(t, Pos, Vel, W, H, false, false, out bool up, out float? floorY, out float? wallX);
             Pos += move;
-            _grounded = floorY.HasValue;
+            Vector4 s = TerraCollision.SlopeCollision(t, Pos, move, W, H, false, out _, out _);
+            _grounded = floorY.HasValue || s.y < Pos.y;
+            Pos = new Vector2(s.x, s.y);
             if (_grounded || up) Vel.y = 0f;
             if (wallX.HasValue) Vel.x = 0f;
             _gfxOffY *= 0.8f;
@@ -254,6 +514,9 @@ namespace RwTerraria.Npcs
         {
             int walkEnd = Def.Frames - Def.Extra;
             if (!_grounded) { _frame = 1; return; }
+            if (_attack.Frame(this) is int attack) { _frame = attack; return; }
+            if (_ai0 == Sitting) { _frame = Def.Frames - _attack.Frames - 3; return; }
+            if (_ai0 == Chat || _ai0 == Listen || _ai0 == Greet || _ai0 == React) { _frame = SocialFrame(); return; }
             if (Vel.x == 0f) { _frame = 0; _frameCounter = 0f; return; }
             _frameCounter += Mathf.Abs(Vel.x) * 2f + 1f;
             if (_frame < 2) _frame = 2;
@@ -261,14 +524,13 @@ namespace RwTerraria.Npcs
             if (_frame >= walkEnd) _frame = 2;
         }
 
-
         private void Contact()
         {
             var box = new Rect(Pos.x, Pos.y, W, H);
             foreach (AbstractCreature ac in room.abstractRoom.creatures)
             {
                 if (!(ac.realizedCreature is Creature c) || c is Player || c.dead || c.room != room) continue;
-                if (CreatureHealth.IsCritter(c) || CreatureHealth.For(c).Damage == null) continue;
+                if (CreatureHealth.IsCritter(c) || CreatureHealth.For(c).Damage == null || Projectiles.Targeting.IsFriendly(c)) continue;
                 foreach (BodyChunk ch in c.bodyChunks)
                 {
                     Vector2 p = TerraScale.ToTerra(ch.pos, RoomH);
@@ -288,7 +550,6 @@ namespace RwTerraria.Npcs
             return "default";
         }
 
-        /// <summary>伤害减半防御，至少 1；击退并逃跑一会。返回实际伤害。</summary>
         internal int Hurt(int damage, int hitDir, string source)
         {
             if (Immune > 0 || slatedForDeletetion) return 0;
@@ -297,8 +558,10 @@ namespace RwTerraria.Npcs
             Immune = HurtImmune;
             Vel = new Vector2(hitDir * 3f, -3f);
             Dir = hitDir;
+            BreakChat(hitDir);
+            _attack.Cancel();
             _ai0 = 1;
-            _ai1 = 200;
+            _ai1 = 300 + _rng.Next(300);
             _flee = 180;
             room.AddObject(new DamageNumber(FeetRoom + new Vector2(0f, H * TerraScale.Px), dealt, false));
             VanillaDataSys.VanillaNpc vn = VanillaDataSys.VanillaNpc.Get(Def.Npc);
@@ -315,8 +578,8 @@ namespace RwTerraria.Npcs
             return dealt;
         }
 
+        internal Vector2 DrawFeet(float timeStacker) => Vector2.Lerp(_lastFeetRoom, _feetRoom, timeStacker);
 
-        /// <summary>当前帧的贴图矩形（泰拉 px，房间左上原点）：贴图底边在脚下 4px。</summary>
         internal Rect FrameRect
         {
             get
@@ -338,7 +601,8 @@ namespace RwTerraria.Npcs
 
         public void AddToContainer(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam, FContainer newContatiner)
         {
-            FContainer c = newContatiner ?? rCam.ReturnFContainer("Midground");
+            // 画在关卡图之上：经过家具和前景时不会被挡掉一部分
+            FContainer c = newContatiner ?? rCam.ReturnFContainer("Water");
             sLeaser.sprites[0].RemoveFromContainer();
             c.AddChild(sLeaser.sprites[0]);
             FContainer hud = rCam.ReturnFContainer("HUD");
@@ -348,7 +612,7 @@ namespace RwTerraria.Npcs
         public void DrawSprites(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam, float timeStacker, Vector2 camPos)
         {
             if (slatedForDeletetion || room != rCam.room) { sLeaser.CleanSpritesAndRemove(); return; }
-            Vector2 feet = Vector2.Lerp(_lastFeetRoom, _feetRoom, timeStacker) - camPos;
+            Vector2 feet = DrawFeet(timeStacker) - camPos;
             Vector2 size = Textures.Size(Def.Sprite);
             int fh = Mathf.RoundToInt(size.y / Mathf.Max(1, Def.Frames));
             string el = Textures.Element(Def.Sprite, new RectInt(0, fh * _frame, (int)size.x, fh));
@@ -366,7 +630,7 @@ namespace RwTerraria.Npcs
         private void DrawLifeBar(RoomCamera.SpriteLeaser sLeaser, Vector2 feet)
         {
             FSprite back = sLeaser.sprites[1], fill = sLeaser.sprites[2];
-            if (Life >= LifeMax) { back.isVisible = fill.isVisible = false; return; }
+            if (Life >= LifeMax || UI.TerraHud.HideUI) { back.isVisible = fill.isVisible = false; return; }
             string b = Textures.Element("Images/HealthBar2");
             Vector2 size = Textures.Size("Images/HealthBar1");
             float frac = Mathf.Clamp01((float)Life / LifeMax);

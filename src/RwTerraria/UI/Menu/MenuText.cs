@@ -3,7 +3,7 @@ using RwTerraria.VanillaDataSys;
 
 namespace RwTerraria.UI
 {
-    // 菜单文字排版：按宽度换行（空格分词的语言在词间断开，中日文逐字断开，句读不放行首），以及缩小字号塞进固定宽度。
+    // 菜单文字排版：按宽度换行，或缩小字号塞进固定宽度。
     internal static class MenuText
     {
         internal static List<string> Wrap(string text, float scale, float max)

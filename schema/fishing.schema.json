@@ -1,11 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "钓鱼 base/fishing.json",
+  "title": "钓鱼 fishing.json",
   "description": "钓点环境与渔获规则。渔获按 rules 顺序取第一条命中的。",
   "type": "object",
   "properties": {
     "regions": { "type": "object", "description": "区域代码 → 钓点环境；default 兜底。", "additionalProperties": { "$ref": "#/$defs/area" } },
-    "rooms": { "type": "object", "description": "房间名 → 钓点环境，优先于区域。", "additionalProperties": { "$ref": "#/$defs/area" } },
     "rules": {
       "type": "array",
       "items": {
@@ -15,7 +14,7 @@
           "rarity": { "enum": ["any", "common", "uncommon", "rare", "veryRare", "legendary", "bomb", "uncommonOrCommon"], "description": "缺省 any。" },
           "chance": { "$ref": "common.schema.json#/$defs/chance" },
           "items": { "$ref": "common.schema.json#/$defs/items" },
-          "when": { "type": "array", "items": { "type": "string" }, "description": "环境标记（见 Fishing.Flags）：钓点 zones（dungeon、jungle、ocean、corruption…）、高度层 heightN / heightAbove1 等、water1000、crate、junk、本阶段的 modes（earlyMode / hardMode）等。" },
+          "when": { "type": "array", "items": { "type": "string" }, "description": "环境标记（见 Fishing.AreaFlags）：钓点 zones（jungle、snow、ocean）、高度层 heightN / heightAbove1、water1000、crate、junk。" },
           "stop": { "type": "boolean" }
         }
       }
@@ -25,13 +24,8 @@
     "area": {
       "type": "object",
       "properties": {
-        "zones": { "type": "array", "items": { "type": "string" }, "description": "泰拉环境名（evil 即 corruption）。" },
+        "zones": { "type": "array", "items": { "type": "string" }, "description": "泰拉环境名：jungle、snow、ocean。" },
         "height": { "type": "integer", "minimum": 0, "maximum": 3, "description": "高度层：0 天空 … 3 洞穴。" },
-        "layers": {
-          "type": "array",
-          "description": "按房间在区域地图上的相对高度分层：取 below 大于当前深度的最小一层的 height（房间写了 height 时不用）。",
-          "items": { "type": "object", "properties": { "below": { "type": "number" }, "height": { "type": "integer" } } }
-        },
         "junkOnly": { "type": "boolean", "description": "只出垃圾。" },
         "noFishing": { "type": "boolean", "description": "不能钓鱼。" }
       }

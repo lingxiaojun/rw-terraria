@@ -17,7 +17,7 @@ namespace RwTerraria.AutoTest
 
         internal static void Register(string type, Func<StepArgs, Func<bool>> factory) => Factories[type] = factory;
 
-        /// <summary>反射收集 AutoTest 命名空间里全部 XxxSteps.Register() 并调用一次；只在临时场景会话里调用，正常启动不注册这些步骤及其钩子。</summary>
+        /// <summary>只在临时场景会话里调用，正常启动不注册这些步骤及其钩子。</summary>
         internal static void RegisterAll()
         {
             if (_registered) return;
@@ -29,6 +29,18 @@ namespace RwTerraria.AutoTest
                 if (m == null || m.GetParameters().Length != 0) continue;
                 m.Invoke(null, null);
             }
+        }
+
+        private static void MineBlock(Room room, IntVector2 c, int w, int h, int dy)
+        {
+            WorldSys.FineGrid g = WorldSys.FineGrid.For(room);
+            int dug = 0;
+            for (int tx = c.x - w / 2; tx <= c.x + w / 2; tx++)
+                for (int ty = c.y + dy; ty < c.y + dy + h; ty++)
+                    for (int ox = 0; ox < 2; ox++)
+                        for (int oy = 0; oy < 2; oy++)
+                            if (g.Dig(tx * 2 + ox, ty * 2 + oy) == WorldSys.EditResult.Changed) dug++;
+            Runner.Write($"mine: dug {dug} subcells around ({c.x},{c.y})");
         }
 
         internal static Func<bool> Create(StepArgs step)
@@ -75,43 +87,11 @@ namespace RwTerraria.AutoTest
             return !dry || !room.water || room.FloatWaterLevel(new Vector2(x * 20f, y * 20f)) <= y * 20f - 200f;
         }
 
-        internal static void ReleaseInput()
-        {
-            TerraInput.HeldOverride = new HashSet<TerraAction>();
-            TerraInput.MouseScreenOverride = null;
-        }
-
         internal static void Screenshot(string label)
         {
             string file = Path.Combine(Runner.OutputDir, $"{Runner.StepIndex:00}_{label}.png");
-            ScreenCapture.CaptureScreenshot(file);
+            FrameShot.Save(file);
             Runner.Write($"screenshot -> {file}");
-        }
-
-        internal static bool SelectItem(PlayerInventory inv, int item)
-        {
-            for (int i = 0; i < PlayerInventory.MainSlots; i++)
-                if (inv.Slots[i]?.Type == item)
-                {
-                    int dst = PlayerInventory.HotbarSlots - 1;
-                    if (i != dst)
-                    {
-                        ItemStack tmp = inv.Slots[dst];
-                        inv.Slots[dst] = inv.Slots[i];
-                        inv.Slots[i] = tmp;
-                    }
-                    inv.Selected = dst;
-                    return true;
-                }
-            return false;
-        }
-
-        internal static int CountItem(PlayerInventory inv, int type)
-        {
-            int n = 0;
-            for (int i = 0; i < PlayerInventory.MainSlots; i++)
-                if (inv.Slots[i]?.Type == type) n += inv.Slots[i].Stack;
-            return n;
         }
 
         private static Func<bool> Done => () => true;
@@ -129,12 +109,39 @@ namespace RwTerraria.AutoTest
             Register("screenshot", a =>
             {
                 Screenshot(a.Str("label", "shot"));
-                // 截图在帧末才抓取，多等一帧
-                return ForTicks(2);
+                // 截图在帧末才抓取，下一帧再走下一步，否则后面步骤的改动会进到这张图里。
+                int frame = Time.frameCount;
+                return () => Time.frameCount > frame;
             });
 
-            // spawn：monster 为怪 id（按其身体生成并登记），creature 为雨世界生物类型（所属的怪按刷怪规则判定）；id 为 [spawner, number] 时用这个 EntityID；
-            // tile 为绝对格坐标，否则 offset 为相对玩家所在格的偏移
+
+            Register("expectCount", a =>
+            {
+                string kind = a.Str("kind", "");
+                Room room = Runner.Room;
+                int n = 0;
+                foreach (AbstractCreature ac in room.abstractRoom.creatures)
+                    if (ac.creatureTemplate.type.value == kind) n++;
+                foreach (UpdatableAndDeletable u in room.updateList)
+                    if (!(u is Creature) && !u.slatedForDeletetion && u.GetType().Name == kind) n++;
+                string what = $"count {kind} = {n}";
+                if (n >= a.Int("min", 0) && n <= a.Int("max", int.MaxValue)) Runner.Write("PASS " + what);
+                else Runner.Fail(what);
+                return Done;
+            });
+
+
+
+
+
+
+            Register("hideHud", a =>
+            {
+                RoomCamera cam = Runner.Room.game.cameras[0];
+                cam.ReturnFContainer("HUD").isVisible = cam.ReturnFContainer("HUD2").isVisible = false;
+                return Done;
+            });
+
             Register("spawn", a =>
             {
                 Room room = Runner.Room;
@@ -146,10 +153,14 @@ namespace RwTerraria.AutoTest
                     type = (CreatureTemplate.Type)t;
                 }
                 EntityID NewId() => a.Has("id") ? new EntityID(a.Tile("id").x, a.Tile("id").y) : room.game.GetNewID();
-                AbstractCreature New(WorldCoordinate at) => monster != null
-                    ? Creatures.Monsters.Create(monster, room.world, at, NewId()) ?? throw new ArgumentException($"cannot spawn monster '{monster}'")
-                    : new AbstractCreature(room.world, StaticWorld.GetCreatureTemplate(type), null, at, NewId());
-                // room 给了且不是当前房间：只放进那个抽象房间，等它实体化
+                AbstractCreature New(WorldCoordinate at)
+                {
+                    AbstractCreature c = monster != null
+                        ? Creatures.Monsters.Create(monster, room.world, at, NewId()) ?? throw new ArgumentException($"cannot spawn monster '{monster}'")
+                        : new AbstractCreature(room.world, StaticWorld.GetCreatureTemplate(type), null, at, NewId());
+                    if (a.Bool("gear")) (c.abstractAI as ScavengerAbstractAI)?.InitGearUp();
+                    return c;
+                }
                 AbstractRoom other = a.Has("room") ? room.world.GetAbstractRoom(a.Str("room", "")) : null;
                 if (other != null && other != room.abstractRoom)
                 {
@@ -161,186 +172,154 @@ namespace RwTerraria.AutoTest
                     return Done;
                 }
                 IntVector2 tile = a.Has("tile") ? a.Tile("tile") : room.GetTilePosition(Runner.Player.mainBodyChunk.pos) + (a.Has("offset") ? a.Tile("offset") : new IntVector2(0, 0));
+                if (a.Bool("stand")) tile = FindStandable(room, tile) ?? tile;
+                if (room.GetTile(tile).Solid) throw new ArgumentException($"tile {tile} is solid");
                 AbstractCreature ac = New(room.GetWorldCoordinate(tile));
                 room.abstractRoom.AddEntity(ac);
                 ac.RealizeInRoom();
+                if (a.Str("squad", null) == "protect") Creatures.ScavengerSquads.Protect(ac, Runner.Player.abstractCreature);
                 Runner.Write($"spawned {Creatures.Monsters.Of(ac)} ({ac.creatureTemplate.type}) at {tile}");
                 return Done;
             });
 
-            // setFood：胃里食物设为 food；startShelter 为 false 时清除"仍在起点避难所"，不靠雨即可冬眠
-            Register("setFood", a =>
+            Register("hold", a =>
             {
-                Player p = Runner.Player;
-                p.playerState.foodInStomach = a.Int("food", 4);
-                p.stillInStartShelter = a.Bool("startShelter");
+                var keys = new HashSet<TerraAction>();
+                foreach (object k in a.List("keys")) keys.Add((TerraAction)Enum.Parse(typeof(TerraAction), Convert.ToString(k), true));
+                int ticks = a.Int("ticks", 40);
+                bool release = !a.Has("release") || a.Bool("release");
+                return () =>
+                {
+                    bool done = --ticks < 0;
+                    TerraInput.HeldOverride = done && release ? new HashSet<TerraAction>() : keys;
+                    return done;
+                };
+            });
+
+            // 光标格坐标可带小数，细格中心为 .25/.75；screen 为屏幕坐标（左上原点）。
+            Register("aim", a =>
+            {
+                if (a.Has("screen"))
+                {
+                    var s = a.List("screen");
+                    TerraInput.MouseScreenOverride = new Vector2(Convert.ToSingle(s[0]), Futile.screen.pixelHeight - Convert.ToSingle(s[1]));
+                    return Done;
+                }
+                float x = a.Float("x", 3f) * 20f, y = a.Float("y", 0f) * 20f;
+                Vector2? at = null;
+                if (a.Has("at"))
+                {
+                    var l = a.List("at");
+                    at = new Vector2(Convert.ToSingle(l[0]), Convert.ToSingle(l[1])) * 20f;
+                }
+                return () =>
+                {
+                    Vector2 rel = Runner.Player.mainBodyChunk.pos + new Vector2(x, y);
+                    if (a.Has("atY")) rel.y = a.Float("atY", 0f) * 20f;
+                    if (a.Has("monster"))
+                    {
+                        Creature best = null;
+                        int side = a.Int("side", 0);
+                        foreach (AbstractCreature ac in Runner.Room.abstractRoom.creatures)
+                            if (ac.realizedCreature is Creature c && !c.dead && Creatures.Monsters.Of(c) == a.Str("monster", "")
+                                && (best == null || (side == 0 ? Vector2.Distance(c.mainBodyChunk.pos, Runner.Player.mainBodyChunk.pos) < Vector2.Distance(best.mainBodyChunk.pos, Runner.Player.mainBodyChunk.pos) : (c.mainBodyChunk.pos.x - best.mainBodyChunk.pos.x) * side > 0f)))
+                                best = c;
+                        if (best != null) rel = best.mainBodyChunk.pos + new Vector2(0f, a.Float("lead", 0f) * Mathf.Abs(best.mainBodyChunk.pos.x - Runner.Player.mainBodyChunk.pos.x));
+                    }
+                    TerraInput.MouseScreenOverride = TerraScale.RoomToScreen(Runner.Game.cameras[0], at ?? rel);
+                    return true;
+                };
+            });
+
+            Register("give", a =>
+            {
+                PlayerInventory inv = PlayerInventory.For(Runner.Player);
+                var item = new ItemStack(a.Int("item", 0), a.Int("stack", 1)) { Data = a.Has("data") ? a.Str("data", "") : null };
+                if (a.Has("armor")) inv.Armor[a.Int("armor", 0)] = item;
+                else if (a.Has("accessory")) inv.Accessories[a.Int("accessory", 0)] = item;
+                else if (a.Has("vanity")) inv.VanityArmor[a.Int("vanity", 0)] = item;
+                else if (a.Has("vanityAccessory")) inv.VanityAccessories[a.Int("vanityAccessory", 0)] = item;
+                else if (a.Has("guide")) UI.NpcUi.GuideItem = item;
+                else if (a.Has("chest")) { if (Chests.Open != null) Chests.Open.Items[a.Int("chest", 0)] = item; else Runner.Fail("give: no open chest"); }
+                else inv.Slots[a.Has("slot") ? a.Int("slot", 0) : inv.Selected] = item;
                 return Done;
             });
 
-            // wake：开局睡着的猫要真实键盘输入才醒，这里直接唤醒
+
+            // 开局睡着的猫要真实键盘输入才醒，这里直接唤醒。
             Register("wake", a =>
             {
                 Runner.Player.sleepCounter = 0;
                 return Done;
             });
 
-            // camera index：玩家传到当前房间第 index 个机位中心附近能站的地方（镜头跟随玩家），截房间全貌用
             Register("camera", a =>
             {
                 Player p = Runner.Player;
                 Room room = p.room;
                 int index = a.Int("index", 0);
                 if (index < 0 || index >= room.cameraPositions.Length) { Runner.Fail($"camera: {room.abstractRoom.name} has {room.cameraPositions.Length} cameras"); return Done; }
+                RoomCamera cam = room.game.cameras[0];
                 Vector2 center = room.cameraPositions[index] + new Vector2(700f, 400f);
                 IntVector2? spot = FindStandable(room, room.GetTilePosition(center));
-                p.SuperHardSetPosition(spot.HasValue ? room.MiddleOfTile(spot.Value) + new Vector2(0f, -5f) : center);
-                foreach (BodyChunk c in p.bodyChunks) c.vel = Vector2.zero;
-                room.game.cameras[0].MoveCamera(room, index);
-                return ForTicks(20, () => { if (room.game.cameras[0].currentCameraPosition != index) room.game.cameras[0].MoveCamera(room, index); });
-            });
-
-            // stand：传到 tile（缺省房间中心）附近能站的地方，优先离水远、平地宽
-            Register("stand", a => () =>
-            {
-                Player p = Runner.Player;
-                Room room = p.room;
-                IntVector2 near = a.Has("tile") ? a.Tile("tile") : new IntVector2(room.TileWidth / 2, room.TileHeight / 2);
-                IntVector2? best = FindStandable(room, near);
-                if (!best.HasValue) { Runner.Write("stand: no standable spot, staying"); return true; }
-                p.SuperHardSetPosition(room.MiddleOfTile(best.Value) + new Vector2(0f, -5f));
-                foreach (BodyChunk c in p.bodyChunks) c.vel = Vector2.zero;
-                RoomCamera cam = room.game.cameras[0];
-                int index = 0;
-                float bestD = float.MaxValue;
-                for (int i = 0; i < room.cameraPositions.Length; i++)
-                {
-                    float d = (room.cameraPositions[i] + new Vector2(700f, 400f) - p.mainBodyChunk.pos).sqrMagnitude;
-                    if (d < bestD) { bestD = d; index = i; }
-                }
-                if (cam.room != room || cam.currentCameraPosition != index) cam.MoveCamera(room, index);
-                Runner.Write($"stand -> {best.Value}");
-                return true;
-            });
-
-            // hold：按住 keys（TerraAction 名）ticks 个 tick 后全部松开；release 为 false 时保持按住进入下一步
-            Register("hold", a =>
-            {
-                var keys = new HashSet<Core.TerraAction>();
-                foreach (object k in a.List("keys")) keys.Add((Core.TerraAction)Enum.Parse(typeof(Core.TerraAction), Convert.ToString(k), true));
-                int ticks = a.Int("ticks", 40);
-                bool release = !a.Has("release") || a.Bool("release");
-                return () =>
-                {
-                    bool done = --ticks < 0;
-                    Core.TerraInput.HeldOverride = done && release ? new HashSet<Core.TerraAction>() : keys;
-                    return done;
-                };
-            });
-
-            // pipe：从通往 to 房间的出口进管，等到在 to 房间出管、泰拉本体重新接管
-            Register("pipe", a =>
-            {
-                string to = a.Str("to", "");
-                Player p = Runner.Player;
-                Room room = p.room;
-                IntVector2? entrance = null;
-                foreach (ShortcutData s in room.shortcuts)
-                    if (s.shortCutType == ShortcutData.Type.RoomExit && room.WhichRoomDoesThisExitLeadTo(s.DestTile)?.name == to) { entrance = s.StartTile; break; }
-                if (!entrance.HasValue) { Runner.Fail($"pipe: no exit from {room.abstractRoom.name} to {to}"); return Done; }
-                Runner.Write($"pipe: {room.abstractRoom.name} {entrance.Value} -> {to}");
-                p.enteringShortCut = entrance;
-                int t = 0, timeout = a.Int("timeout", 600);
-                return () =>
-                {
-                    Player q = Runner.Player;
-                    bool arrived = q.room != null && q.room.abstractRoom.name == to && !q.inShortcut && !q.enteringShortCut.HasValue && PlayerSys.TerraPlayerState.For(q).DrivenByTerraMovement;
-                    if (arrived) { Runner.Write($"pipe: in {to} at {q.room.GetTilePosition(q.mainBodyChunk.pos)} after {t} ticks"); return true; }
-                    if (++t < timeout) return false;
-                    Runner.Fail($"pipe: not in {to} after {t} ticks (room {q.room?.abstractRoom.name}, inShortcut {q.inShortcut})");
-                    return true;
-                };
-            });
-
-            // pipeUse：站到通往 to 的出口通道口旁、光标指向通道口，断言能否右键进管（expect）；click 时真的右键并等到达 to
-            Register("pipeUse", a =>
-            {
-                string to = a.Str("to", "");
-                Player p = Runner.Player;
-                Room room = p.room;
-                PlayerSys.PipeInteract.Zone z = null;
-                foreach (PlayerSys.PipeInteract.Zone c in PlayerSys.PipeInteract.For(room))
-                    if (room.shortcutData(c.Entrance).shortCutType == ShortcutData.Type.RoomExit && room.WhichRoomDoesThisExitLeadTo(room.shortcutData(c.Entrance).DestTile)?.name == to) z = c;
-                if (z == null) { Runner.Fail($"pipeUse: no exit zone from {room.abstractRoom.name} to {to}"); return Done; }
-                IntVector2? spot = FindStandable(room, z.Mouth + z.Dir);
-                if (spot.HasValue)
-                {
-                    p.SuperHardSetPosition(room.MiddleOfTile(spot.Value) + new Vector2(0f, -5f));
-                    foreach (BodyChunk c in p.bodyChunks) c.vel = Vector2.zero;
-                }
-                bool click = a.Bool("click");
-                int t = 0, timeout = a.Int("timeout", 600);
-                return () =>
-                {
-                    Player q = Runner.Player;
-                    t++;
-                    if (t < 10) return false;
-                    if (t == 10)
-                    {
-                        RoomCamera cam = room.game.cameras[0];
-                        TerraInput.MouseScreenOverride = Core.TerraScale.RoomToScreen(cam, room.MiddleOfTile(z.Mouth), 1f);
-                        TerraInput.HeldOverride = new HashSet<TerraAction>();
-                        ShelterDoor d = room.shelterDoor;
-                        bool usable = PlayerSys.PipeInteract.FindUsable(q, TerraInput.MouseRoom(cam)) != null;
-                        Runner.Write($"pipeUse {room.abstractRoom.name} -> {to}: mouth {z.Mouth}, stand {spot}, door {(d == null ? "none" : $"closedFac {d.closedFac:0.00} closing {d.IsClosing}")}, sealed {PlayerSys.PipeInteract.Sealed(room, z)}, usable {usable}");
-                        if (a.Has("expect") && a.Bool("expect") != usable) { Runner.Fail($"pipeUse: usable {usable}, expected {a.Bool("expect")}"); ReleaseInput(); return true; }
-                        if (!click) { ReleaseInput(); return true; }
-                        return false;
-                    }
-                    if (t == 11) TerraInput.HeldOverride = new HashSet<TerraAction> { TerraAction.Interact };
-                    if (t == 13) ReleaseInput();
-                    bool arrived = q.room != null && q.room.abstractRoom.name == to && !q.inShortcut && !q.enteringShortCut.HasValue && PlayerSys.TerraPlayerState.For(q).DrivenByTerraMovement;
-                    if (arrived) { Runner.Write($"pipeUse: in {to} after {t} ticks"); return true; }
-                    if (t < timeout) return false;
-                    Runner.Fail($"pipeUse: not in {to} after {t} ticks (room {q.room?.abstractRoom.name})");
-                    return true;
-                };
-            });
-
-            // interactTile tile：鼠标放到当前房间该格，按一下交互键（右键）
-            Register("interactTile", a =>
-            {
-                IntVector2 tile = a.Tile("tile");
+                Vector2 hold = spot.HasValue ? room.MiddleOfTile(spot.Value) + new Vector2(0f, -5f) : center;
+                if (Mathf.Abs(hold.x - center.x) > 500f || Mathf.Abs(hold.y - center.y) > 280f) hold = center;
                 int t = 0;
                 return () =>
                 {
-                    Room room = Runner.Room;
-                    RoomCamera cam = room.game.cameras[0];
-                    TerraInput.MouseScreenOverride = Core.TerraScale.RoomToScreen(cam, room.MiddleOfTile(tile), 1f);
-                    if (++t == 2) TerraInput.HeldOverride = new HashSet<TerraAction> { TerraAction.Interact };
-                    if (t < 5) return false;
-                    ReleaseInput();
-                    Runner.Write($"interactTile {tile} in {room.abstractRoom.name}");
+                    p.SuperHardSetPosition(hold);
+                    foreach (BodyChunk c in p.bodyChunks) c.vel = Vector2.zero;
+                    if (cam.currentCameraPosition != index) cam.MoveCamera(room, index);
+                    return ++t >= 20 && cam.currentCameraPosition == index || t >= 200;
+                };
+            });
+
+            Register("teleport", a =>
+            {
+                Player p = Runner.Player;
+                Vector2 at = p.room.MiddleOfTile(a.Tile("tile"));
+                return ForTicks(a.Int("ticks", 1), () =>
+                {
+                    p.SuperHardSetPosition(at);
+                    foreach (BodyChunk c in p.bodyChunks) c.vel = Vector2.zero;
+                });
+            });
+
+
+            // 开战满 4 秒部件才出齐。
+            Register("boss", a =>
+            {
+                string id = a.Str("id", "");
+                Bosses.Boss b = Bosses.BossDirector.Get(id);
+                if (a.Bool("hold")) Bosses.BossDirector.Restart(Runner.Game, id, false);
+                if (a.Bool("start") && !Bosses.BossDirector.Restart(Runner.Game, id)) Runner.Fail("boss: cannot restart " + id);
+                if (a.Has("move") && !(b?.ForceMove(a.Str("move", ""), Runner.Player) ?? false)) Runner.Fail("boss: move refused " + a.Str("move", ""));
+                if (!a.Bool("report")) return Done;
+                int waited = 0, fought = 0;
+                return () =>
+                {
+                    if (b?.State != Bosses.BossState.Fight && b?.State != Bosses.BossState.Present) { if (++waited <= 2400) return false; Runner.Fail("boss: no fight " + id); return true; }
+                    if (++fought < 160) return false;
+                    string bar = b.BarLife(out int life, out int max) ? $"{life}/{max}" : "-";
+                    Runner.Write($"boss life {id}: body {b.Health?.Life}/{b.Health?.LifeMax}, defense {b.Health?.Defense}, bar {bar}");
                     return true;
                 };
             });
 
-            // shelterDoor：close 时调用门自身的 Close；open 时等门全开（正在关的门立即改为打开）；记录门状态
-            Register("shelterDoor", a =>
+
+
+
+
+            Register("infiniteFlight", a =>
             {
-                ShelterDoor d = Runner.Room.shelterDoor;
-                if (d == null) { Runner.Fail($"shelterDoor: no door in {Runner.Room.abstractRoom.name}"); return Done; }
-                if (a.Bool("close")) d.Close();
-                if (a.Bool("open") && d.IsClosing) d.closeSpeed = -1f;
-                bool open = a.Bool("open");
-                int t = 0, timeout = a.Int("timeout", 1200);
-                return () =>
+                Runner.Background.Add(() =>
                 {
-                    if (open && d.closedFac > 0f && ++t < timeout) return false;
-                    Runner.Write($"shelterDoor: closedFac {d.closedFac:0.00}, closing {d.IsClosing}, waited {t} ticks");
-                    if (open && d.closedFac > 0f) Runner.Fail("shelterDoor: door did not open");
-                    return true;
-                };
+                    PlayerSys.TerraBody.Of(Runner.Player)?.RefillWings();
+                    return false;
+                });
+                return Done;
             });
+
 
             Register("quit", a =>
             {

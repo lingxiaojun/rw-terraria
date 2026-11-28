@@ -5,10 +5,7 @@ using RwTerraria.Core;
 
 namespace RwTerraria.Progression
 {
-    // JSON 条件：null 恒真；列表 = 全部满足；对象内各键同时满足：
-    //   stage: n | "max"（业力上限 ≥ n）、stageBelow: n、flag / notFlag: 名字或名字列表、boss / notBoss: Boss id 或列表（打败过）、
-    //   counter: 名字 + min / max、state: {线: 状态或状态列表（任一）}、reached: {线: 状态（已到或已过）}、cyclesSince: {时间戳: 至少几个周期}、
-    //   all: [..]、any: [..]、not: 条件。以 "_" 开头的键为注释。其他模块可注册自己的键（Extra）。
+    // JSON 条件：null 恒真，列表为全部满足，对象各键同时满足；以 "_" 开头的键为注释。
     internal static class Conditions
     {
         internal static readonly Dictionary<string, Func<object, RainWorldGame, bool>> Extra = new Dictionary<string, Func<object, RainWorldGame, bool>>();
@@ -37,9 +34,6 @@ namespace RwTerraria.Progression
         {
             switch (key)
             {
-                case "stage": return Stages.Tier(game) >= Stages.ParseStage(Str(v));
-                case "stageBelow": return Stages.Tier(game) < Stages.ParseStage(Str(v));
-                case "flag": return All(v, f => Story.Get(f, game));
                 case "notFlag": return All(v, f => !Story.Get(f, game));
                 case "boss": return All(v, id => SaveFlags.Has(game, "boss:" + id));
                 case "notBoss": return All(v, id => !SaveFlags.Has(game, "boss:" + id));
@@ -49,7 +43,6 @@ namespace RwTerraria.Progression
                 case "state": return Each(v, (line, s) => All(s, one => Story.IsState(line, one, game), true));
                 case "reached": return Each(v, (line, s) => Story.Reached(line, Str(s), game));
                 case "cyclesSince": return Each(v, (name, c) => Story.CyclesSince(name, game) >= System.Convert.ToInt32(c, CultureInfo.InvariantCulture));
-                case "all": return Check(v, game);
                 case "any":
                     if (!(v is List<object> l)) return Check(v, game);
                     foreach (object c in l) if (Check(c, game)) return true;
@@ -78,7 +71,6 @@ namespace RwTerraria.Progression
             return true;
         }
 
-        // 未知写法当作不满足，只记一次
         private static bool Warn(string what)
         {
             if (Warned.Add(what)) Log.Warn("conditions: " + what);

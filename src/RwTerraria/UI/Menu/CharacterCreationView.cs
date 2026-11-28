@@ -7,10 +7,6 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 建角界面：上排分类，下面是该分类的面板，面板上方整身预览。没有角色难度，信息页只有名字；
-    // 名字在信息页直接键入，为空时“创建”转到信息页。Esc 先回信息页再返回，有改动时先确认放弃。
-    // 按钮 id 供测试点击：cat:<0-9>、cloth:<款式>、hair:<发型>、armor:<0-4>、voice:prev / voice:next / voice:play、pitch、hsl:<0-2>、
-    // hairbar（发型滚动条）、hex:copy / hex:paste / hex:random、copy、paste、random、back、create、discard:yes / discard:no。
     internal sealed class CharacterCreationView
     {
         private enum Category { CharInfo, Clothing, HairStyle, HairColor, Eye, Skin, Shirt, Undershirt, Pants, Shoes }
@@ -28,10 +24,8 @@ namespace RwTerraria.UI
         private static readonly string[] PickerTextures = { "CharInfo", "ClothStyleMale", "HairStyle_Hair", "ColorHair", "ColorEye", "ColorSkin", "ColorShirt", "ColorUndershirt", "ColorPants", "ColorShoes" };
         private static readonly string[] PickerTips = { "Info", "BodyStyle", "HairStyle", "HairColor", "EyeColor", "SkinColor", "ShirtColor", "UndershirtColor", "PantsColor", "ShoesColor" };
         private static readonly Dictionary<int, int> DefaultHair = new Dictionary<int, int> { { 0, 0 }, { 2, 1 }, { 1, 12 }, { 3, 2 }, { 8, 28 }, { 9, 68 }, { 7, 18 }, { 5, 22 }, { 6, 81 }, { 4, 5 } };
-        // 整体随机后按发型定性别：这些发型（编号加一）为女
         private static readonly HashSet<int> FemaleHairs = new HashSet<int> { 5, 6, 7, 10, 12, 19, 22, 23, 26, 27, 30, 33, 34, 35, 37, 38, 39, 40, 41, 44, 45, 46, 47, 48, 49, 51, 56, 65, 66, 67, 68, 69,
             70, 71, 72, 73, 74, 79, 80, 81, 82, 84, 85, 86, 87, 88, 90, 91, 92, 93, 95, 96, 98, 100, 102, 104, 107, 108, 113, 124, 126, 133, 134, 135, 144, 146, 147, 163, 165 };
-        // 试穿：无、神圣、银、礼服、泳装，按钮从左到右为 无、银、神圣、礼服、泳装
         private static readonly int[][] MaleArmor = { new int[0], new[] { 5660, 551, 552 }, new[] { 91, 82, 78 }, new[] { 239, 240, 241 }, new[] { 237, 3785, 5649 } };
         private static readonly int[][] FemaleArmor = { new int[0], new[] { 5660, 551, 552 }, new[] { 91, 82, 78 }, new[] { 3478, 3479, 0 }, new[] { 237, 5646, 5647, 208 } };
         private static readonly int[] ArmorIcons = { 271, 5660, 91, 239, 237 };
@@ -432,16 +426,8 @@ namespace RwTerraria.UI
             }
             if (_locked == "hairbar")
                 _hairScroll = Mathf.Clamp(Mathf.RoundToInt((_m.y - innerY - _dragOffset) / innerH * max / 48f), 0, MaxHairScroll);
-            ScrollBar("hairbar#track", "Images/UI/Scrollbar", bar, Color.white);
-            ScrollBar("hairbar#handle", "Images/UI/ScrollbarInner", handle, new Color(1f, 1f, 1f, _locked == "hairbar" || handle.Contains(_m) ? 1f : 0.85f));
-        }
-
-        private void ScrollBar(string id, string tex, Rect r, Color c)
-        {
-            Vector2 s = Textures.Size(tex);
-            Ui.Stretch(_ui.Sprite(id + "#top"), Textures.Part(tex, 0, 0, (int)s.x, 6), r.x, r.y - 6f, r.width, 6f, c);
-            Ui.Stretch(_ui.Sprite(id + "#mid"), Textures.Part(tex, 0, 6, (int)s.x, 4), r.x, r.y, r.width, r.height, c);
-            Ui.Stretch(_ui.Sprite(id + "#bottom"), Textures.Part(tex, 0, (int)s.y - 6, (int)s.x, 6), r.x, r.yMax, r.width, 6f, c);
+            _ui.Bar("hairbar#track", "Images/UI/Scrollbar", bar, Color.white);
+            _ui.Bar("hairbar#handle", "Images/UI/ScrollbarInner", handle, new Color(1f, 1f, 1f, _locked == "hairbar" || handle.Contains(_m) ? 1f : 0.85f));
         }
 
         private void DrawHsl(Rect mid)

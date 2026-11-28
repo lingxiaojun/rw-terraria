@@ -9,7 +9,9 @@
 ## 需要
 - 雨世界（Steam 版，有 Remix 模组菜单）。
 - 同一台电脑上装好的泰拉瑞亚 1.4.5 或更新（PC 版，Steam 或 GOG）。
-- 联机另需 Rain Meadow（可选）。其他兼容插件包括MSC、The Watcher、SBCameraScroll。
+- 创意工坊模组 SBCameraScroll（平滑镜头，必需）。
+- 通关后想带角色继续玩，需另装 tModLoader（可选，通关后再装也行；配套模组由本模组自动放进去）。
+- 联机另需 Rain Meadow（可选）。其他兼容插件包括MSC、The Watcher。
 
 ## 安装
 - **创意工坊**：订阅后启动雨世界，主菜单 → Remix → 模组，勾选 “RW Terraria” 并应用。
@@ -24,7 +26,8 @@
 
 ## 存档与更新
 - 存档在 `%USERPROFILE%\AppData\LocalLow\Videocult\Rain World\rwterraria\`。
-- 更新后角色与世界自动升级，升级前自动备份；删掉的物品会移除或换成钱币，进游戏时提示。
+- 0.0.1 的存档不能在之后的版本里继续使用。
+- 之后的更新会自动升级角色与世界，升级前先备份；删掉的物品按价值退成钱币，进游戏时提示。
 - 用新版玩过的存档不能再用旧版打开。
 
 ## 常见问题
@@ -44,7 +47,9 @@ A fan mod with no game assets: textures and data are read at runtime from the Te
 ### Requirements
 - Rain World (Steam, with the Remix mod menu).
 - Terraria 1.4.5 or newer (PC, Steam or GOG) installed on the same computer.
-- Rain Meadow for online play (optional). Also compatible with More Slugcats (Downpour), The Watcher and SBCameraScroll.
+- The Workshop mod SBCameraScroll (smooth camera, required).
+- tModLoader to keep playing your character after the ending (optional, can be installed later; this mod sets up its companion mod for you).
+- Rain Meadow for online play (optional). Also compatible with More Slugcats (Downpour) and The Watcher.
 
 ### Install
 - **Workshop**: subscribe, start Rain World, then Main menu → Remix → Mods, tick "RW Terraria" and apply.
@@ -59,7 +64,8 @@ A "TERRARIA" button on the main menu means it's installed. The first time you cl
 
 ### Saves and updates
 - Saves are in `%USERPROFILE%\AppData\LocalLow\Videocult\Rain World\rwterraria\`.
-- After an update, characters and worlds upgrade automatically, with a backup made first; removed items are taken out or refunded as coins, and you are told when you enter the game.
+- Saves from 0.0.1 can't be used with later versions.
+- From then on, updates upgrade characters and worlds automatically, with a backup made first; removed items are refunded as coins, and you are told when you enter the game.
 - A save played on a newer version can't be opened by an older one.
 
 ### FAQ

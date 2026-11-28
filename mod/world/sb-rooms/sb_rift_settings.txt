@@ -1,0 +1,6 @@
+Template: NONE
+DangerType: None
+BkgDroneVolume: 0
+Palette: 31
+EffectColorA: 13
+Effects: 

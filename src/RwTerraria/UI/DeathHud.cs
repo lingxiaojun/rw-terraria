@@ -4,9 +4,6 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    /// <summary>
-    /// 死亡文字中线在屏幕中心上 60px，倒计时（0.7 倍）再下 70px；颜色近似泰拉预乘色：(0.9, 0.5, 0.5)，不透明度 0.9 × immuneAlpha。
-    /// </summary>
     internal sealed class DeathHud : HUD.HudPart
     {
         private readonly FContainer _root = new FContainer();
@@ -34,7 +31,8 @@ namespace RwTerraria.UI
             float k = s.ImmuneAlpha / 255f;
             var c = new Color(1f, 0.5f / 0.9f, 0.5f / 0.9f, 0.9f * k);
             Place(_title, Title, 1f, -60f, c);
-            Place(_count, Countdown(s.SecondsLeft), 0.7f, 10f, c);
+            _count.isVisible = TerraDeath.Downed;
+            if (_count.isVisible) Place(_count, Countdown(s.SecondsLeft), 0.7f, 10f, c);
         }
 
         private static void Place(FNode n, string text, float scale, float dy, Color c)

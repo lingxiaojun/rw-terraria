@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "存档迁移 base/migrations.json",
+  "title": "存档迁移 migrations.json",
   "description": "按版本分段，读档时执行比存档新的各段（段内按书写序）；已发布的段不改。号一律写数字（物品不能写名字：删掉的物品没有名字可查）。",
   "type": "object",
   "required": ["next"],
@@ -17,8 +17,7 @@
         "boss": { "type": "string" },
         "room": { "type": "string" },
         "key": { "type": "string" },
-        "to": { "type": ["integer", "string", "null"] },
-        "value": { "type": "integer", "description": "自定义物品退钱时的物品价值。" }
+        "to": { "type": ["integer", "string", "null"] }
       },
       "oneOf": [
         { "required": ["item"] }, { "required": ["tile"] }, { "required": ["wall"] }, { "required": ["npc"] },

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "自制物品 items/items.json",
+  "description": "编号 100000 起的自制物品，雨世界模组与 tModLoader 模组共用；键是内容里的 rw: 名，也是 tml 里的类名。数值字段同泰拉 Item 同名字段（泰拉单位）；数值归这里，行为归代码。tml 跳过值为 \"self\" 或 ≥100000 的引用字段（弹幕、增益、穿戴槽、弹药），由代码按自己的类型设。",
+  "type": "object",
+  "required": ["kinds", "items"],
+  "properties": {
+    "_doc": { "type": "string" },
+    "kinds": { "type": "object", "description": "模板：物品写 kind 时先套它，模板也可以再写 kind。", "additionalProperties": { "allOf": [{ "$ref": "#/$defs/fields" }], "unevaluatedProperties": false } },
+    "items": {
+      "type": "object",
+      "additionalProperties": {
+        "allOf": [{ "$ref": "#/$defs/fields" }],
+        "required": ["id"],
+        "properties": {
+          "id": { "type": "integer", "minimum": 100000, "description": "存档编号，发布后不改。" },
+          "sprite": { "type": "string", "description": "图标 items/sprites/<名>.png；不写时用雨世界物件或生物图标。" },
+          "base": { "type": "integer", "description": "先复制这件原版物品的数值。" },
+          "reskin": { "type": "boolean", "description": "换皮：装备与使用效果照 base 算（宝藏袋）。" },
+          "wing": {
+            "type": "object", "description": "翅膀飞行数值，同泰拉 WingStats。",
+            "properties": { "flyTime": { "type": "integer" }, "speed": { "type": "number" }, "accel": { "type": "number" }, "hover": { "type": "boolean" }, "hoverSpeed": { "type": "number" }, "hoverAccel": { "type": "number" } },
+            "additionalProperties": false
+          },
+          "building": {
+            "type": "object", "description": "建材家具：art 贴图名（building_<art>.png）；role 用途；w、h 占几格；tile、wall 是 tml 里照的原版物块与墙（雨世界一侧的放置写在 BuildingItems）。",
+            "properties": { "art": { "type": "string" }, "role": { "enum": ["material", "block", "wall", "platform", "rod", "light", "furniture", "door", "chair", "bed", "container", "sign"] }, "w": { "type": "integer" }, "h": { "type": "integer" }, "tile": { "type": "integer" }, "wall": { "type": "integer" } },
+            "required": ["art", "role"], "additionalProperties": false
+          }
+        },
+        "unevaluatedProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "ref": { "oneOf": [{ "type": "integer" }, { "const": "self" }] },
+    "fields": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string" },
+        "width": { "type": "integer" }, "height": { "type": "integer" }, "maxStack": { "type": "integer" },
+        "material": { "type": "boolean" }, "consumable": { "type": "boolean" }, "accessory": { "type": "boolean" },
+        "prefixSet": { "type": "string", "description": "可得的前缀组（雨世界一侧）。" },
+        "melee": { "type": "boolean" }, "ranged": { "type": "boolean" }, "magic": { "type": "boolean" }, "summon": { "type": "boolean" },
+        "damage": { "type": "integer" }, "crit": { "type": "integer" }, "knockBack": { "type": "number" }, "mana": { "type": "integer" },
+        "useStyle": { "type": "integer" }, "holdStyle": { "type": "integer" }, "useTime": { "type": "integer" }, "useAnimation": { "type": "integer" },
+        "autoReuse": { "type": "boolean" }, "useTurn": { "type": "boolean" }, "channel": { "type": "boolean" }, "noMelee": { "type": "boolean" }, "noUseGraphic": { "type": "boolean" },
+        "useSound": { "type": "null", "description": "null 为不放使用音效。" },
+        "shoot": { "$ref": "#/$defs/ref" }, "shootSpeed": { "type": "number" }, "useAmmo": { "$ref": "#/$defs/ref" }, "ammo": { "$ref": "#/$defs/ref" }, "buffType": { "$ref": "#/$defs/ref" }, "buffTime": { "type": "integer", "description": "增益持续帧数（泰拉 60 帧/秒）。" },
+        "hammer": { "type": "integer" }, "axe": { "type": "integer" }, "defense": { "type": "integer" }, "bait": { "type": "integer" },
+        "headSlot": { "$ref": "#/$defs/ref" }, "bodySlot": { "$ref": "#/$defs/ref" }, "legSlot": { "$ref": "#/$defs/ref" }, "wingSlot": { "$ref": "#/$defs/ref" },
+        "shoeSlot": { "$ref": "#/$defs/ref" }, "shieldSlot": { "$ref": "#/$defs/ref" }, "backSlot": { "$ref": "#/$defs/ref" }, "frontSlot": { "$ref": "#/$defs/ref" },
+        "handOnSlot": { "$ref": "#/$defs/ref" }, "handOffSlot": { "$ref": "#/$defs/ref" },
+        "rare": { "type": "integer" }, "value": { "type": "integer" }
+      }
+    }
+  }
+}

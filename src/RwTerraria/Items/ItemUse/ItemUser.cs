@@ -1,5 +1,4 @@
-using System.Collections.Generic;
-using System.Runtime.CompilerServices;
+﻿using System.Collections.Generic;
 using RwTerraria.Core;
 using RwTerraria.PlayerSys;
 using RwTerraria.VanillaDataSys;
@@ -8,13 +7,10 @@ using UnityEngine;
 
 namespace RwTerraria.Items
 {
-    /// <summary>
-    /// 泰拉物品使用，按泰拉 60 帧推进：itemAnimation 管动画和命中窗口，itemTime 管发射/放置，toolTime 管镐斧。
-    /// 泰拉空间：泰拉 px，y 向下，原点房间左上角，1 小格 = 1 泰拉格。
-    /// </summary>
+    // 泰拉物品使用，按 60 帧推进；坐标为泰拉空间（px，y 向下，1 小格 = 1 泰拉格）。
     internal sealed partial class ItemUser
     {
-        private static readonly ConditionalWeakTable<Player, ItemUser> Table = new ConditionalWeakTable<Player, ItemUser>();
+        private static readonly GameTable<Player, ItemUser> Table = new GameTable<Player, ItemUser>();
 
         internal static ItemUser For(Player p) => Table.GetValue(p, x => new ItemUser(x));
 
@@ -23,16 +19,12 @@ namespace RwTerraria.Items
         private int _selectedAtStart;
         private ItemDef _def;
         private int _itemAnimation, _itemAnimationMax, _itemTime, _toolTime, _attackCD, _reuseDelay, _boneGloveTimer, _dir = 1;
-        private bool _releaseUse = true, _channel;
+        private bool _releaseUse = true, _channel, _poundRelease = true, _delaying;
         private Vector2 _itemLocation;
         private float _itemRotation, _frameAcc;
         private CompositeArm _frontArm, _backArm;
         private readonly Dictionary<Creature, int> _meleeCooldown = new Dictionary<Creature, int>();
 
-        private int _stabType;
-        private float _stabAi;
-        private Vector2 _stabVel;
-        private ItemDef _stabDef;
 
         private FineGrid _grid;
         private TerraTiles _t;
@@ -44,42 +36,35 @@ namespace RwTerraria.Items
 
         private ItemUser(Player p) => _p = p;
 
+        // 联机倒地时 Player.dead 仍为假
+        private bool Down => _p.dead || PlayerHealth.For(_p).Dead;
+
         internal void Tick()
         {
             TerraPlayerState s = TerraPlayerState.For(_p);
             PlayerInventory inv = PlayerInventory.For(_p);
             Room room = _p.room;
             RoomCamera cam = room?.game.cameras[0];
-            if (room == null || _p.dead || !s.DrivenByTerraMovement || cam == null || cam.room != room)
+            if (room == null || Down || !s.DrivenByTerraMovement || cam == null || cam.room != room)
             {
                 Cancel(s);
                 return;
             }
-            if (_itemAnimation > 0 && inv.Mouse == null) inv.Selected = _selectedAtStart;
+            ApplyBufferedSelect(inv);
 
             _grid = FineGrid.For(room);
             _t = new TerraTiles(_grid);
             _roomH = _grid.Height * 10f;
-            // 物品相关位置按身体框算（骑乘时即身体所在；匍匐时中心在躺着的身体中线）
             _pos = _t.ToTerra(s.BodyFeet, TerraScale.PlayerW, TerraScale.PlayerH);
             PB.TopLeft = _pos;
             PB.RoomH = _roomH;
             Vector2 m = TerraInput.MouseRoom(cam);
             _mouse = TerraScale.ToTerra(m, _roomH);
-            // 按住期间被界面占用、屏蔽（全屏地图）或用掉的左键，松开前都不算使用（防止移出界面或界面关闭时误用手上物品）
             bool down = TerraInput.HeldRaw(TerraAction.UseItem) || TerraInput.PressedRaw(TerraAction.UseItem);
             bool filtered = !TerraInput.IsHeld(TerraAction.UseItem) && !TerraInput.Pressed(TerraAction.UseItem);
             if (!down) _uiHeld = false;
             else if (TerraInput.UiCapturesMouse || filtered) _uiHeld = true;
             _control = down && !_uiHeld && !PlayerStats.Of(_p).CCed;
-            PlayerMount riding = PlayerMount.For(_p);
-            if (_control && riding.Def != null && inv.Held?.Def?.MountType != riding.Def.Type) PlayerMount.TryEarlyDismount(_p);
-            if (riding.Def != null && riding.Def.DontHoldItems)
-            {
-                _itemAnimation = _itemTime = 0;
-                _stabType = 0;
-                _channel = false;
-            }
             _dir = s.Direction;
             if (TerraInput.Pressed(TerraAction.SmartCursor) && !TerraInput.UiCapturesMouse)
             {
@@ -88,20 +73,23 @@ namespace RwTerraria.Items
             }
             SmartSelect(inv);
             _smart = FindSmart(inv.Held?.Def);
-            TileFeedback.For(room).SmartTarget = _smart;
+            TileFeedback fb = TileFeedback.For(room);
+            fb.SmartTarget = _smart;
+            if (_smart.HasValue) fb.SmartBox = TargetBox(inv.Held.Def, _smart.Value.x, _smart.Value.y);
+            UpdateCursorIcon(inv);
+            fb.Arrow = _smart.HasValue && SmartCursor.LockDir is Vector2Int d && !Active(_grid, _smart.Value.x + d.x, _smart.Value.y - d.y) ? d : (Vector2Int?)null;
 
-            if (TerraInput.Pressed(TerraAction.Grapple) && !TerraInput.UiCapturesMouse && !PlayerStats.Of(_p).CCed && !PlayerMount.For(_p).Crawling && !PlayerHold.For(_p).Tethered)
+            PlayerStats stats = PlayerStats.Of(_p);
+            if (TerraInput.Pressed(TerraAction.Grapple) && !stats.CCed && stats.CanUseItems && TerraBody.Of(_p) is TerraBody tb && !tb.Crawling && !tb.Slamming && !PlayerHold.For(_p).Tethered)
             {
                 ItemDef hook = Projectiles.Grapples.QuickItem(inv);
-                PlayerMount mount = PlayerMount.For(_p);
-                if (hook != null && mount.Def != null && !mount.Def.CanUseHooks) mount.Dismount("grapple");
-                if (hook != null) PlayerMount.TryEarlyDismount(_p);
+                if (hook != null) Riding.Dismount(_p);
                 if (hook != null) Projectiles.Grapples.TryShoot(this, hook, quick: true);
             }
 
-            if (TerraInput.Pressed(TerraAction.Throw) && _itemAnimation == 0 && !PlayerStats.Of(_p).CCed) DropHeld(inv);
+            if (TerraInput.Pressed(TerraAction.Throw) && !SelectionLocked && !stats.CCed) DropHeld(inv);
 
-            for (_frameAcc += TerraScale.FramesPerTick; _frameAcc >= 1f; _frameAcc -= 1f)
+            for (_frameAcc += TerraScale.FramesPerTick * EchoPowers.TimeScale(_p); _frameAcc >= 1f; _frameAcc -= 1f)
                 Frame(inv, room);
             Projectiles.ProjectileHost.For(_p).Capture();
             Publish(s);
@@ -110,41 +98,71 @@ namespace RwTerraria.Items
         private void Cancel(TerraPlayerState s)
         {
             _smart = null;
-            if (_p.room != null) TileFeedback.For(_p.room).SmartTarget = null;
-            _itemAnimation = 0;
-            _stabType = 0;
+            if (_p.room != null) TileFeedback.For(_p.room).SmartTarget = TileFeedback.For(_p.room).Arrow = null;
+            FurnitureView.SetPreview(_p.room, null, false);
+            StopUse();
             _def = null;
+            if (Projectiles.ProjectileHost.TryGet(_p, out Projectiles.ProjectileHost host))
+            {
+                if (Down) host.OwnerDied();
+                else host.TickAway();
+            }
+            Publish(s);
+        }
+
+        internal void StopUse()
+        {
+            // 重用延迟不因钻管、被抓而作废，留到能用物品时再走
+            if (_p.dead) _reuseDelay = 0;
+            else if (_delaying) _reuseDelay = _itemAnimation;
+            _delaying = false;
+            _itemAnimation = _itemTime = 0;
             _channel = false;
             ToggleShield(false);
-            if (Projectiles.ProjectileHost.TryGet(_p, out Projectiles.ProjectileHost host)) host.Suspend(_p.dead);
-            Publish(s);
         }
 
         private void Frame(PlayerInventory inv, Room room)
         {
+            if (_control && _itemAnimation == 0 && City.Shop.TryUse(_p, inv)) _control = false;
+            ApplyBufferedSelect(inv);
             ItemDef held = inv.Held?.Def;
-            if (!_control) { _releaseUse = true; _channel = false; }
-            if (held != null && (held.AutoReuse || (PlayerStats.Of(_p).AutoReuseGlove && (held.Melee || (held.Summon && Projectiles.WhipTags.ScalesWithAttackSpeed(held.Type)))))) _releaseUse = true;
+            if (!_control) _releaseUse = _poundRelease = true;
+            if (!_control || _selectBuffered >= 0) _channel = false;
+            bool reuseBlocked = _selectBuffered >= 0 && (held?.Shoot <= 0 || _itemTime == 0);
+            if (held != null && !reuseBlocked && (held.AutoReuse || (PlayerStats.Of(_p).AutoReuseGlove && (held.Melee || (held.Summon && Projectiles.WhipTags.ScalesWithAttackSpeed(held.Type)))))) _releaseUse = true;
+            // 自动连用在动画剩 1 帧时就结束，下一次挥动提前一帧开始
+            if (held != null && !reuseBlocked && held.AutoReuse && !PlayerStats.Of(_p).Flag("noItems") && _itemAnimation == 1)
+            {
+                _itemAnimation = 0;
+                if (_reuseDelay > 0) ApplyReuseDelay();
+            }
             _inv = inv;
             if (_itemAnimation == 0) _attackCD = 0;
             if (_boneGloveTimer > 0) _boneGloveTimer--;
             ShieldFrame(inv);
             if (TryMinionAltUse(held)) _selectedAtStart = inv.Selected;
-            if (_control && _releaseUse && _itemAnimation == 0 && held != null && held.UseStyle != 0 && (held.UseAmmo == 0 || Ammo.Find(inv, held.UseAmmo) != null) && CanEat(held) && CanUseWorld(held)
-                && CanUseProjectileItem(held) && CanStartMelee(held) && PlayerStats.Of(_p).CanUseItems && (!Consumables.Handles(held) || Consumables.CanUse(_p, held))
-                && (held.MountType < 0 || PlayerMount.CanUseItem(_p, held)) && PlayerMana.For(_p).Pay(held))
+            TryLunge(held);
+            if (held?.Type == RwItems.QuakeHammer && _itemAnimation == 0 && AltPressed() && TrySlam(held, true)) TerraInput.Consume(TerraAction.Interact);
+            if (_control && _releaseUse && _itemAnimation == 0 && _reuseDelay == 0 && _selectBuffered < 0 && held != null && held.UseStyle != 0 && (held.UseAmmo == 0 || Ammo.Find(inv, held.UseAmmo) != null) && CanEat(held) && CanUseWorld(held)
+                && CanUseProjectileItem(held) && CanStartMelee(held) && PlayerStats.Of(_p).CanUseItems && (!Consumables.Handles(held) || Consumables.CanUse(_p, held)) && PlayerMana.For(_p).Pay(held))
             {
                 Start(held);
-                if (held.MountType >= 0) PlayerMount.UseItem(_p, held);
+                if (held.Type == RwItems.QuakeHammer && TrySlam(held, false)) _itemAnimation = _itemTime = 0;
                 Projectiles.Minions.OnUseStart(Projectiles.ProjectileHost.For(_p), held);
                 if (Consumables.Handles(held)) Consumables.OnStart(_p, held);
                 _selectedAtStart = inv.Selected;
             }
 
+            if (_itemAnimation > 0)
+            {
+                if (_def != null && _def.Mana > 0) PlayerMana.For(_p).ApplyRegenDelay(_def);
+                _itemAnimation--;
+            }
+            if (_itemTime > 0) _itemTime--;
+
             if (_itemAnimation > 0 && _def != null)
             {
-                if (_def.Mana > 0) PlayerMana.For(_p).ApplyRegenDelay(_def);
-                if (_def.Shoot > 0 && _def.CreateTile < 0 && !(_altUse && TargetsMinions(_def)) && !BlocksShot(_def) && ShootNow())
+                if (_def.Shoot > 0 && _def.CreateTile < 0 && !(_altUse && TargetsMinions(_def)) && !BlocksShot(_def) && _itemTime == 0)
                 {
                     Shoot();
                     AfterShot(_def);
@@ -152,7 +170,7 @@ namespace RwTerraria.Items
                 if (_def.Rw != null && _itemTime == 0)
                 {
                     if (_def.Type == CritterItems.TubeWorm) UseTubeWorm();
-                    else if (_def.Rw.FoodPoints > 0) Eat(inv);
+                    else if (_def.Rw.Edible) Eat(inv);
                     else if (_def.Rw.Throw != ThrowAi.None) Throw(inv);
                     else if (_def.Rw.Effect != EatEffect.None) EatEffectItem(inv);
                     else if (_def.Type == RwItems.OverseerSeed)
@@ -167,7 +185,6 @@ namespace RwTerraria.Items
                     if (_def.Consumable) inv.ConsumeHeld();
                 }
                 ApplyUseStyle();
-                // toolTime 跟随 itemTime，跨挥动不重置：按住时每 useTime 一击
                 if (_def.IsTool && _toolTime == 0 && _control) UseTool(room);
                 if (_def.CreateTile >= 0 && _itemTime == 0 && _control && inv.Held?.Type == _def.Type) Place(inv);
                 if (_def.CreateWall > 0 && _itemTime == 0 && _control && inv.Held?.Type == _def.Type) PlaceWall(inv);
@@ -183,14 +200,11 @@ namespace RwTerraria.Items
                     }
                 }
             }
-            if (_stabType != 0)
-                for (int k = 0; k < 2 && _stabType != 0; k++) StabUpdate(room);
 
-            if (_itemAnimation > 0) _itemAnimation--;
-            if (_itemTime > 0) _itemTime--;
             if (_itemAnimation == 0) _altUse = false;
             if (_itemAnimation == 0 && _reuseDelay > 0) ApplyReuseDelay();
             if (_toolTime > 0) _toolTime--;
+            if (_iconTime > 0) _iconTime--;
             if (_attackCD > 0) _attackCD--;
             TickRapidAttack();
             PlayerSys.PlayerConcealment.Tick(_p);
@@ -218,10 +232,12 @@ namespace RwTerraria.Items
             _def = d;
             _itemAnimation = _itemAnimationMax = Mathf.Max(1, PlayerStats.Of(_p).ItemAnimation(d));
             _reuseDelay = d.ReuseDelay;
+            _delaying = false;
             _channel = d.Channel;
             _channelShot = null;
             _meleeCooldown.Clear();
-            StartMelee(d);
+            _justStarted = true;
+            Combat.CentiArmor.OnUse(_p, d);
             _dir = _mouse.x < _pos.x + TerraScale.PlayerW * 0.5f ? -1 : 1;
             if (d.UseSound != null && !d.SkipsInitialUseSound)
                 Audio.TerraSound.Play(d.UseSound, _p.room, TerraScale.ToRoom(_pos + new Vector2(TerraScale.PlayerW, TerraScale.PlayerH) * 0.5f, _roomH), d.UseSoundPitch);
@@ -250,27 +266,18 @@ namespace RwTerraria.Items
                     _itemLocation = new Vector2(cx + (reach + 10 - (int)w / 2) * _dir, cy + (int)h / 2 - 4);
                     break;
                 }
-                case 3:
-                    if (frac > 0.666f)
-                    {
-                        _itemLocation = new Vector2(-1000f, -1000f);
-                        _itemRotation = -1.3f * _dir;
-                    }
-                    else
-                    {
-                        float push = frac * w * _dir * PlayerStats.Of(_p).ItemScale(_def) * 1.2f - 10 * _dir;
-                        if (push > -4f && _dir == -1) push = -8f;
-                        if (push < 4f && _dir == 1) push = 8f;
-                        _itemLocation = new Vector2(cx + (w * 0.5f - 4f) * _dir - push, 24f);
-                        _itemRotation = 0.8f * _dir;
-                    }
-                    break;
                 case 4:
                     _itemRotation = 0f;
                     _itemLocation = new Vector2(cx + (w * 0.5f - 9f - 4f) * _dir, h * 0.5f + 4f);
                     break;
                 case 5:
-                    _itemLocation = new Vector2(cx - 2 * _dir, cy - h * 0.5f);
+                    if (_def.Staff)
+                    {
+                        float reach = _def.Type == 3476 ? 14f : 6f;
+                        Vector2 r = new Vector2(Mathf.Cos(_itemRotation), Mathf.Sin(_itemRotation)) * reach * _dir;
+                        _itemLocation = new Vector2(cx + Mathf.Floor(r.x), cy + Mathf.Floor(r.y));
+                    }
+                    else _itemLocation = new Vector2(cx - 2 * _dir, cy - h * 0.5f);
                     break;
                 case 13:
                 {
@@ -290,37 +297,31 @@ namespace RwTerraria.Items
             int t = _def.Type;
             _itemRotation = (frac - 0.5f) * -_dir * 3.5f - _dir * 0.3f;
             float lx, ly;
-            Vector2 better;
             if (frac < 0.333f)
             {
                 float n = (w >= 92 ? 38 : w >= 64 ? 28 : w >= 52 ? 24 : w > 32 ? 14 : 10) + SwingNudge(t, 0);
                 lx = TerraScale.PlayerW * 0.5f + (w * 0.5f - n) * _dir;
                 ly = 24f;
-                better = new Vector2(-4f, 1f);
             }
             else if (frac < 0.666f)
             {
                 float n = (w >= 92 ? 38 : w >= 64 ? 28 : w >= 52 ? 24 : w > 32 ? 18 : 10) + SwingNudge(t, 1);
                 lx = TerraScale.PlayerW * 0.5f + (w * 0.5f - n) * _dir;
                 ly = (h > 64 ? 14 : h > 52 ? 12 : h > 32 ? 8 : 10) + SwingNudgeY(t, 1);
-                better = new Vector2(-6f, -4f);
             }
             else
             {
                 float n = (w >= 92 ? 38 : w >= 64 ? 28 : w >= 52 ? 24 : w >= 48 ? 18 : w > 32 ? 14 : 6) + SwingNudge(t, 2);
                 lx = TerraScale.PlayerW * 0.5f - (w * 0.5f - n) * _dir;
                 ly = (h > 64 ? 14 : h > 52 ? 12 : 10) + SwingNudgeY(t, 2);
-                better = new Vector2(4f, -2f);
             }
             _itemLocation = new Vector2(lx, ly);
-            if (BetterMeleeLocation(t)) _itemLocation += new Vector2(better.x * _dir, better.y);
         }
 
         private Vector2 ToRoom(Vector2 t) => TerraScale.ToRoom(t, _roomH);
-        private Vector2 ToTerra(Vector2 r) => TerraScale.ToTerra(r, _roomH);
 
         private bool CanEat(ItemDef d) =>
-            d.Rw == null || (d.Rw.Effect == EatEffect.Karma ? !Reinforced : d.Rw.FoodPoints == 0 || _p.FoodInStomach < _p.MaxFoodInStomach);
+            d.Rw?.Effect != EatEffect.Karma || !Reinforced;
 
         private bool Reinforced => _p.room?.game.session is StoryGameSession s && s.saveState.deathPersistentSaveData.reinforcedKarma;
 
@@ -331,10 +332,10 @@ namespace RwTerraria.Items
             Vector2 aim = _mouse - Center;
             aim = aim.sqrMagnitude < 1e-4f ? new Vector2(_dir, 0f) : aim.normalized;
             _dir = aim.x > 0f ? 1 : -1;
-            _p.room.AddObject(new ThrownObject(_def.Rw, inv.Held.Data, _p, Center, aim * _def.ShootSpeed, _def.Damage, _def.KnockBack, _roomH));
+            PlayerStats st = PlayerStats.Of(_p);
+            _p.room.AddObject(new ThrownObject(_def.Rw, inv.Held.Data, _p, Center, aim * _def.ShootSpeed, st.WeaponDamage(_def), st.WeaponKnockback(_def, _def.KnockBack), _roomH));
             inv.ConsumeHeld();
             _p.room.PlaySound(_def.Rw.Throw == ThrowAi.Javelin ? SoundID.Slugcat_Throw_Spear : _def.Rw.Throw == ThrowAi.Toss ? SoundID.Slugcat_Throw_Misc_Inanimate : SoundID.Slugcat_Throw_Rock, _p.mainBodyChunk);
-            AutoTest.Runner.Trace($"throw {_def.Rw.Name} ({_def.Type}) vel {aim * _def.ShootSpeed}");
         }
 
         private void UseTubeWorm()
@@ -364,51 +365,76 @@ namespace RwTerraria.Items
 
         private const float TossPower = 0.6f;
 
+        internal static void RightClickDropsMouseItem(Player p)
+        {
+            PlayerInventory inv = PlayerInventory.For(p);
+            if (inv.Mouse == null || p.room == null || !TerraPlayers.IsLocal(p) || !TerraInput.Pressed(TerraAction.Interact) || TerraInput.UiCapturesMouse) return;
+            ItemUser u = For(p);
+            if (u.SelectionLocked || u._grid != FineGrid.For(p.room)) return;
+            TerraInput.Consume(TerraAction.Interact);
+            u.DropHeld(inv);
+        }
+
         private void DropHeld(PlayerInventory inv)
         {
             ItemStack s = inv.Held;
             if (s == null || (inv.Mouse == null && s.Favorited)) return;
+            bool fromSlot = inv.Mouse == null;
+            if (!fromSlot && s.Favorited)
+            {
+                inv.Mouse = null;
+                int left = inv.Add(s);
+                if (left == 0) return;
+                inv.Mouse = s = s.Copy(left);
+            }
             if (RwItems.IsWorldObject(s.Type))
             {
                 PhysicalObject o = HeldRwObject.TakeOut(_p, s, out int grasp);
                 if (o == null) return;
                 inv.ConsumeHeld();
+                InterruptForDrop(inv);
                 ThrownObject.BroughtIn(o);
-                // 武器照泰拉丢弃不伤人，放在脚边；其余照雨世界轻抛
+                PlayerSys.RwPickup.JustDropped(_p, o);
                 if (o is Weapon weapon)
                 {
                     _p.room.PlaySound(SoundID.Slugcat_Lay_Down_Object, o.firstChunk);
                     _p.room.socialEventRecognizer.CreaturePutItemOnGround(o, _p);
                     weapon.Forbid();
                     _p.ReleaseGrasp(grasp);
-                    AutoTest.Runner.Trace($"put down {s.Base.Rw.Name} ({s.Type})");
                     return;
                 }
                 WithVanillaInput(() => _p.ThrowObject(grasp, _p.evenUpdate));
                 foreach (BodyChunk ch in o.bodyChunks) ch.vel *= TossPower;
-                AutoTest.Runner.Trace($"toss {s.Base.Rw.Name} ({s.Type}) vel {o.firstChunk.vel}");
                 return;
             }
+            InterruptForDrop(inv);
             if (inv.Mouse == s) inv.Mouse = null;
             else inv.Slots[inv.Selected] = null;
             s.Favorited = false;
             WorldItem w = WorldItem.Spawn(_p.room, Center, s);
             w.TVel = new Vector2(4f * _dir + TerraPlayerState.For(_p).Vel.x / (TerraScale.Px * TerraScale.FramesPerTick), -2f);
             w.NoGrabDelay = 100;
-            AutoTest.Runner.Trace($"drop {s.Type} x{s.Stack}");
+            w.Thrower = _p;
+        }
+
+        private void InterruptForDrop(PlayerInventory inv)
+        {
+            _itemAnimation = _itemAnimationMax = 10;
+            _def = null;
+            _selectedAtStart = inv.Selected;
+            _channel = false;
+            if (_channelShot != null && _channelShot.Active) _channelShot.Kill();
+            foreach (Projectiles.Proj p in Projectiles.ProjectileHost.For(_p).All)
+                if (p.Active && p.Def.AiStyle == 61) p.Kill();
         }
 
         private void Eat(PlayerInventory inv)
         {
             _itemTime = _def.UseTime;
             if (inv.Held?.Type != _def.Type) return;
-            int before = _p.FoodInStomach;
-            _p.AddFood(_def.Rw.FoodPoints);
             PlayerBuffs.For(_p).AddWellFed(RwItems.WellFedFrames);
             inv.ConsumeHeld();
-            if (_def.Type == CritterItems.Hazer && inv.Add(CritterItems.InkSac, 1) > 0) WorldItem.Spawn(_p.room, Center, CritterItems.InkSac, 1);
             _p.room.PlaySound(SoundID.Slugcat_Bite_Dangle_Fruit, _p.mainBodyChunk);
-            AutoTest.Runner.Trace($"eat {_def.Rw.Name}: food {before} -> {_p.FoodInStomach}, well fed {PlayerBuffs.For(_p).WellFed:0}");
         }
 
         private void EatEffectItem(PlayerInventory inv)
@@ -429,7 +455,6 @@ namespace RwTerraria.Items
                 _p.room.PlaySound(SoundID.Slugcat_Bite_Dangle_Fruit, _p.mainBodyChunk);
             }
             inv.ConsumeHeld();
-            AutoTest.Runner.Trace($"eat {_def.Rw.Name}: reinforced {Reinforced}, mushroom {_p.mushroomCounter}");
         }
 
         private void Publish(TerraPlayerState s)
@@ -441,14 +466,12 @@ namespace RwTerraria.Items
             s.ItemAnimationMax = _itemAnimationMax;
             s.ItemLocation = _itemLocation;
             s.ItemRotation = _itemRotation;
-            ItemDef held = PlayerMount.For(_p).Def?.DontHoldItems == true ? null : _inv?.Held?.Def;
-            if (!using_ && held != null && held.HoldStyle == 1 && WorldSys.TerraLights.TorchOfItem(held.Type) >= 0)
+            ItemDef held = _inv?.Held?.Def;
+            bool carried = !using_ && (held?.Type == BuildingItems.GelLantern || held?.Rw?.HeldEffect == true);
+            if (carried && held.Type != CritterItems.TubeWorm)
             {
-                s.UseItemType = held.Type;
-                s.UseStyle = 0;
-                s.ItemAnimation = s.ItemAnimationMax = 1;
-                s.ItemLocation = HeldTorchLocation(held);
-                s.ItemRotation = 0f;
+                s.UseItemType=held.Type;s.UseStyle=held.Rw!=null?0:1;s.ItemAnimation=s.ItemAnimationMax=1;
+                s.ItemLocation=new Vector2(TerraScale.PlayerW*.5f+8*_dir,21f);s.ItemRotation=0;
             }
             if (!using_ && held != null && held.FishingPole > 0 && Projectiles.ProjectileHost.For(_p).CountStyle(61) > 0)
             {
@@ -459,16 +482,48 @@ namespace RwTerraria.Items
             }
             s.FrontArm = using_ ? _frontArm : default;
             s.BackArm = using_ ? _backArm : default;
+            if (carried) s.FrontArm = new CompositeArm(ArmStretch.Quarter, -Mathf.PI * .5f * _dir);
             s.LockDirection = using_ && !_def.UseTurn;
             if (using_) s.Direction = _dir;
-            s.StabType = _stabType;
-            if (_stabType != 0)
-            {
-                s.StabOffset = _stabVel * (_stabAi - 1f);
-                s.StabRotation = Mathf.Atan2(_stabVel.y, _stabVel.x) + Mathf.PI / 2f;
-                s.StabDirection = _stabVel.x < 0f ? -1 : 1;
-                s.StabOpacity = Mathf.Clamp01(_stabAi / 7f) * Mathf.Clamp01((16f - _stabAi) / 4f);
-            }
+            s.StabType = 0;
+            PublishLunge(s);
+            PublishSlam(s);
+        }
+
+        private void PublishSlam(TerraPlayerState s)
+        {
+            TerraBody body = TerraBody.Of(_p);
+            if (body == null || !body.SlamPose(out Vector2 handle, out float rot, out int dir)) return;
+            s.UseItemType = RwItems.QuakeHammer;
+            s.UseStyle = 1;
+            s.ItemAnimation = s.ItemAnimationMax = 1;
+            s.ItemLocation = handle;
+            s.ItemRotation = rot;
+            s.FrontArm = new CompositeArm(ArmStretch.Full, rot - Mathf.PI / 2f * dir);
+            s.BackArm = default;
+            s.LockDirection = true;
+            s.Direction = dir;
+        }
+
+        private void PublishLunge(TerraPlayerState s)
+        {
+            TerraBody body = TerraBody.Of(_p);
+            if (body == null || !body.Lunging) return;
+            Vector2 d = body.LungeDir;
+            int dir = d.x < 0f ? -1 : 1;
+            float wind = body.LungeWindup;
+            s.UseItemType = RwItems.SpiderFangDagger;
+            s.UseStyle = 13;
+            s.ItemAnimation = 1;
+            s.ItemAnimationMax = wind < 1f ? 2 : 4;
+            s.FrontArm = new CompositeArm(wind < 1f ? ArmStretch.Quarter : ArmStretch.Full, Mathf.Atan2(d.y * dir, d.x * dir) - Mathf.PI / 2f * dir);
+            s.LockDirection = true;
+            s.Direction = dir;
+            s.StabType = RwItems.SpiderFangDagger;
+            s.StabOffset = d * (wind < 1f ? Mathf.Lerp(10f, 2f, wind) : 16f);
+            s.StabRotation = Mathf.Atan2(d.y, d.x) + Mathf.PI / 2f;
+            s.StabDirection = dir;
+            s.StabOpacity = 1f;
         }
     }
 }

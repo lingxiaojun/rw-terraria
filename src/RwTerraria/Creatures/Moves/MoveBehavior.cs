@@ -7,8 +7,7 @@ using UnityEngine;
 
 namespace RwTerraria.Creatures.Moves
 {
-    // 招式宿主：蜥蜴类身体的一个行为，持有当前状态与计时、招式数据、玩家追踪、命中与打碎放置物。
-    // 空闲状态（Idle）下雨世界 AI 照常；招式状态期间跳过雨世界行动与咬合（声明 AiDriven 的状态除外）；驱动方每 tick 调 Update，空闲时自己决定出什么招，招式结束经 Ended 回报。
+    // 招式宿主：招式状态期间跳过雨世界行动与咬合，空闲时雨世界 AI 照常。
     internal class MoveBehavior : CreatureBehavior
     {
         internal const string Idle = "Roam";
@@ -17,27 +16,24 @@ namespace RwTerraria.Creatures.Moves
         internal Move Current { get; private set; }
         internal int T, Len;
 
-        /// <summary>数据根，缺省为生物数据（Boss 设为本体怪的数据）；招式参数在 Root[招式键]，伤害击退倍率在 Root["knockback"]。</summary>
         internal Dictionary<string, object> Root
         {
             get => _root ?? Data;
             set => _root = value;
         }
         private static readonly Dictionary<string, object> NoPhase = new Dictionary<string, object>();
-        /// <summary>当前战斗阶段的参数差异，递归覆盖 Root[招式键]；speed 为整阶段速度倍率。</summary>
         internal Func<Dictionary<string, object>> Phase = () => NoPhase;
-        /// <summary>伤害来源前缀（死亡消息取首词），缺省为生物类型名。</summary>
         internal string Source;
         internal bool SmashPlaced;
         internal bool ChaseWhenIdle;
         internal Action<string> Noter = m => Log.Info(m);
         internal Action<Move, Move.Result> Ended;
 
-        internal Player Target { get; private set; }
+        internal Creature Target { get; private set; }
 
         internal float TargetVelX;
 
-        private readonly List<Move> _moves = new List<Move>();
+        private readonly HashSet<string> _struck = new HashSet<string>();
         private Dictionary<string, object> _root;
         private Dictionary<string, object> _parameterRoot, _parameterPhase;
         private readonly Dictionary<string, Dictionary<string, object>> _parameters = new Dictionary<string, Dictionary<string, object>>();
@@ -52,8 +48,6 @@ namespace RwTerraria.Creatures.Moves
             if (Current != null && Current.AiDriven) Current.SteerAI(Liz.AI);
             else if (State == Idle && ChaseWhenIdle) LizardBody.Chase(Liz.AI);
         }
-
-        internal void Add(Move m) => _moves.Add(m);
 
         internal Dictionary<string, object> Parameters(string key)
         {
@@ -81,6 +75,7 @@ namespace RwTerraria.Creatures.Moves
 
         internal void Enter(Move m, string state, int len)
         {
+            if (m != Current) _struck.Clear();
             Note($"{State} -> {state} after {T} ticks ({len} ticks){(State == Idle && Liz != null ? ", ai " + Liz.AI.behavior : "")}");
             if (Liz != null && ((Current == null) != (m == null) || (Current?.AiDriven ?? false))) LizardBody.ClearMotion(Liz);
             Current = m;
@@ -97,40 +92,35 @@ namespace RwTerraria.Creatures.Moves
             else Rest(0);
         }
 
-        internal bool Update(Player p)
+        internal bool Update(Creature p)
         {
             T++;
             LizardBody.KeepInRoom(Body);
             Target = p;
-            if (p != null)
-            {
-                TargetVelX = Mathf.Lerp(TargetVelX, TerraPlayerState.For(p).Vel.x, 0.25f);
-                foreach (Move m in _moves) m.Track(p);
-            }
+            if (p != null) TargetVelX = Mathf.Lerp(TargetVelX, Vel(p).x, 0.25f);
             if (Current == null) return true;
             Current.Tick(p);
             return false;
         }
 
-
-        internal bool ContactHit(Player p, string key, int dir)
+        internal bool ContactHit(Creature p, string key, int dir)
         {
-            Rect box = PlayerBox(p);
+            Rect box = Box(p);
             foreach (BodyChunk c in Body.bodyChunks)
             {
                 float r = MonsterBody.HitRadius(c) + 4f;
                 float dx = Mathf.Max(box.xMin - c.pos.x, 0f, c.pos.x - box.xMax), dy = Mathf.Max(box.yMin - c.pos.y, 0f, c.pos.y - box.yMax);
                 if (dx * dx + dy * dy > r * r) continue;
-                HitPlayer(p, key, dir != 0 ? dir : (Center(p).x >= c.pos.x ? 1 : -1));
+                Hit(p, key, dir != 0 ? dir : (Center(p).x >= c.pos.x ? 1 : -1));
                 return true;
             }
             return false;
         }
 
-        internal void HitPlayer(Player p, string key, int dir)
+        internal void Hit(Creature t, string key, int dir)
         {
-            PlayerHealth h = PlayerHealth.For(p);
-            int life = h.Life;
+            // 本体已脱战（行为解绑）时，还在飞的招式不再结算
+            if (Body == null) return;
             var a = new CreatureAttack
             {
                 Key = key,
@@ -140,10 +130,21 @@ namespace RwTerraria.Creatures.Moves
                 Knockback = ContentDb.Float(ContentDb.Obj(Root, "knockback"), key, 1f),
                 Contact = Body,
             };
-            if (a.Apply(p)) Note($"{key} hit player for {life - h.Life} (life {h.Life})");
+            if (t is Player p)
+            {
+                PlayerHealth h = PlayerHealth.For(p);
+                int life = h.Life;
+                if (a.Apply(p)) Note($"{key} hit player for {life - h.Life} (life {h.Life})");
+                return;
+            }
+            if (Current != null && !_struck.Add(key)) return;
+            BodyChunk near = t.mainBodyChunk;
+            foreach (BodyChunk c in t.bodyChunks)
+                if ((c.pos - Body.mainBodyChunk.pos).sqrMagnitude < (near.pos - Body.mainBodyChunk.pos).sqrMagnitude) near = c;
+            t.Violence(Body.mainBodyChunk, new Vector2(dir, 0.3f) * 4f * a.Knockback, near, null, Creature.DamageType.Blunt, a.Damage / CreatureFights.LifePerResist, 0f);
         }
 
-        internal int Smash(Rect r) => SmashPlaced ? PlacedSmash.Smash(Body.room, r, Note) : 0;
+        internal int Smash(Rect r) => SmashPlaced ? PlacedSmash.Smash(Body.room, r) : 0;
 
         internal void SmashBody(float pad)
         {
@@ -151,7 +152,7 @@ namespace RwTerraria.Creatures.Moves
                 Smash(new Rect(c.pos.x - c.rad - pad, c.pos.y - c.rad - pad, (c.rad + pad) * 2f, (c.rad + pad) * 2f));
         }
 
-        internal float GroundShock(Player p, string key, float range, float height)
+        internal float GroundShock(Creature p, string key, float range, float height)
         {
             Lizard l = Liz;
             Vector2 at = l.mainBodyChunk.pos;
@@ -167,19 +168,40 @@ namespace RwTerraria.Creatures.Moves
             var box = new Rect(at.x - range, ground - 5f, range * 2f, height + 5f);
             SmashBody(6f);
             Smash(new Rect(box.x, ground - 12f, box.width, height + 12f));
-            if (p != null && box.Overlaps(PlayerBox(p))) HitPlayer(p, key, Center(p).x >= at.x ? 1 : -1);
+            if (p != null && box.Overlaps(Box(p))) Hit(p, key, Center(p).x >= at.x ? 1 : -1);
             foreach (BodyChunk c in l.bodyChunks) c.vel.x *= 0.2f;
             return ground;
         }
 
-
-        internal static Rect PlayerBox(Player p)
+        internal static Rect Box(Creature t)
         {
-            if (p == null) return new Rect(-9999f, -9999f, 0f, 0f);
-            TerraPlayerState s = TerraPlayerState.For(p);
-            return new Rect(s.Feet.x - s.HitboxW / 2f, s.Feet.y, s.HitboxW, s.HitboxH);
+            if (t == null) return new Rect(-9999f, -9999f, 0f, 0f);
+            if (TerraPlayers.IsTerra(t))
+            {
+                TerraPlayerState s = TerraPlayerState.For((Player)t);
+                return new Rect(s.Feet.x - s.HitboxW / 2f, s.Feet.y, s.HitboxW, s.HitboxH);
+            }
+            float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+            foreach (var (pos, rad) in MonsterBody.HitCircles(t))
+            {
+                x0 = Mathf.Min(x0, pos.x - rad); y0 = Mathf.Min(y0, pos.y - rad);
+                x1 = Mathf.Max(x1, pos.x + rad); y1 = Mathf.Max(y1, pos.y + rad);
+            }
+            return Rect.MinMaxRect(x0, y0, x1, y1);
         }
 
-        internal static Vector2 Center(Player p) => p == null ? Vector2.zero : PlayerBox(p).center;
+        internal static Vector2 Center(Creature t) => t == null ? Vector2.zero : Box(t).center;
+
+        internal static Vector2 Feet(Creature t)
+        {
+            Rect b = Box(t);
+            return new Vector2(b.center.x, b.yMin);
+        }
+
+        internal static Vector2 Vel(Creature t) => TerraPlayers.IsTerra(t) ? TerraPlayerState.For((Player)t).Vel : t.mainBodyChunk.pos - t.mainBodyChunk.lastPos;
+
+        internal static bool Grounded(Creature t) => TerraPlayers.IsTerra(t) ? TerraPlayerState.For((Player)t).Grounded : LizardBody.Grounded(t);
+
+        internal static bool Busy(Creature c) => CreatureBehaviors.Get(c) is MoveBehavior m && m.Current != null;
     }
 }

@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using RwTerraria.Audio;
 using RwTerraria.Core;
 using RwTerraria.Items;
@@ -13,18 +13,18 @@ namespace RwTerraria.UI
 {
     internal enum TalkMode { None, Chat, Shop, Craft, Reforge }
 
-    /// <summary>与 NPC 交互的状态和动作；界面在 NpcHud。</summary>
     internal static class NpcUi
     {
         internal static TownNpc Talk;
-        /// <summary>光标下够得着、可对话的城镇 NPC（每 tick 由界面更新）；右键优先对话，召唤物品与管道让位。</summary>
         internal static TownNpc Hovered;
         internal static TalkMode Mode;
         internal static string ChatText = "";
         internal static NpcShop Shop;
+        internal static Happiness.Mood Mood = Happiness.Neutral;
         internal static ItemStack GuideItem, ReforgeItem;
         internal static bool HousingPage;
-        /// <summary>鼠标拿着的房屋图标："?" 为房屋查询，其余为住户 id；null 没拿。</summary>
+        internal static bool HousingShown => HousingPage && !TerraHud.CarryingEquip;
+        /// <summary>"?" 为房屋查询，其余为住户 id；null 没拿。</summary>
         internal static string MouseNpc;
 
         internal sealed class QueryResult
@@ -40,26 +40,21 @@ namespace RwTerraria.UI
 
         private static int _helpIndex;
 
-        /// <summary>不属于 NPC 的商店：没有对话对象，关物品栏或离开房间即关。</summary>
-        internal static string StandaloneShop;
-        internal static Room StandaloneRoom;
-
-        internal static bool ShopOpen => (Talk != null || StandaloneShop != null) && Mode == TalkMode.Shop;
+        internal static bool ShopOpen => Talk != null && Mode == TalkMode.Shop;
 
         internal static void RefreshShop(RainWorldGame game)
         {
-            if (!ShopOpen || Shop == null) return;
-            List<ShopEntry> entries = Talk != null ? NpcDefs.ShopAt(Talk.Def.Id, Progression.Stages.Tier(game))
-                : NpcDefs.Shop(StandaloneShop, Progression.Stages.Tier(game));
-            if (entries != null) Shop.Refresh(entries, game);
+            if (ShopOpen && Shop != null) Shop.Refresh(Talk.Def.Shop, game);
         }
 
-        /// <summary>不是城镇 NPC 的对话对象（如五块卵石）：台词、商店按钮打开的独立商店、是否仍在交互范围。</summary>
+        /// <summary>不是城镇 NPC 的对话对象（如五块卵石）。</summary>
         internal sealed class ChatHost
         {
-            internal string Id, Shop;
+            internal string Id;
             internal List<string> Lines = new List<string>();
             internal System.Func<Player, bool> InReach;
+            internal List<KeyValuePair<string, string>> Buttons;
+            internal System.Action<string, Player> OnPress;
         }
 
         internal static ChatHost Host;
@@ -70,11 +65,11 @@ namespace RwTerraria.UI
 
         internal static List<string> ChatButtons()
         {
-            if (Talk != null) return Buttons(Talk.Def);
-            var b = new List<string>();
-            if (Host?.Shop != null) b.Add("shop");
-            b.Add("close");
-            return b;
+            if (Talk != null) return Buttons(Talk);
+            var ids = new List<string>();
+            if (Host?.Buttons != null) foreach (KeyValuePair<string, string> b in Host.Buttons) ids.Add(b.Key);
+            else ids.Add("close");
+            return ids;
         }
 
         internal static void OpenHost(ChatHost h, Player p)
@@ -88,23 +83,6 @@ namespace RwTerraria.UI
             Log.Info($"npc chat host '{h.Id}' opened");
         }
 
-        internal static bool OpenShop(string id, Player p)
-        {
-            List<ShopEntry> entries = p?.room == null ? null : NpcDefs.Shop(id, Progression.Stages.Tier(p.room.game));
-            if (entries == null || p?.room == null) { Log.Warn($"npc shop '{id}' not found"); return false; }
-            Close(p, false);
-            Shop = new NpcShop(entries, p.room.game) { Buyer = p };
-            StandaloneShop = id;
-            StandaloneRoom = p.room;
-            Mode = TalkMode.Shop;
-            PlayerInventory.For(p).Open = true;
-            TerraSound.PlayUi(TerraSoundID.MenuTick);
-            int n = 0;
-            foreach (ItemStack s in Shop.Items) if (s != null) n++;
-            Log.Info($"npc shop '{id}' opened, {n} items");
-            return true;
-        }
-
         internal static Rect PlayerBox(Player p)
         {
             Vector2 pos = new TerraTiles(FineGrid.For(p.room)).ToTerra(TerraPlayerState.For(p).Feet, 20, 42);
@@ -116,15 +94,16 @@ namespace RwTerraria.UI
             if (n == null || n.slatedForDeletetion || n.room != p.room) return false;
             Rect b = PlayerBox(p);
             Items.Stations.Region(p, b.position, 0, out int lx, out int hx, out int ly, out int hy);
-            var reach = new Rect(lx * 16f, ly * 16f, hx * 16f + 15f - lx * 16f, hy * 16f + 15f - ly * 16f);
+            var reach = new Rect(lx * TerraTiles.Tile, ly * TerraTiles.Tile, hx * TerraTiles.Tile + 15f - lx * TerraTiles.Tile, hy * TerraTiles.Tile + 15f - ly * TerraTiles.Tile);
             return reach.Overlaps(new Rect(n.Pos.x, n.Pos.y, TownNpc.W, TownNpc.H));
         }
 
-        internal static List<string> Buttons(NpcDef d)
+        internal static List<string> Buttons(TownNpc n)
         {
             var b = new List<string>();
-            foreach (string id in new[] { "shop", "heal", "close", "help", "craft", "reforge" })
-                if (id == "close" || d.Has(id)) b.Add(id);
+            foreach (string id in new[] { "shop", "close", "help", "craft", "reforge" })
+                if (id == "close" || n.Def.Has(id)) b.Add(id);
+            b.Add(n.R.Homeless ? "home" : "happiness");
             return b;
         }
 
@@ -133,12 +112,15 @@ namespace RwTerraria.UI
             switch (id)
             {
                 case "shop": return TerraLang.Interface(28);
-                case "heal": return TerraLang.Interface(54);
                 case "close": return TerraLang.Interface(52);
                 case "help": return TerraLang.Interface(51);
                 case "craft": return TerraLang.Interface(25);
                 case "reforge": return TerraLang.Interface(19);
-                default: return id;
+                case "happiness": return TerraLang.Get("UI.NPCCheckHappiness").Trim();
+                case "home": return TerraLang.Get("UI.NPCHousing");
+                default:
+                    if (Host?.Buttons != null) foreach (KeyValuePair<string, string> b in Host.Buttons) if (b.Key == id) return b.Value;
+                    return id;
             }
         }
 
@@ -149,6 +131,7 @@ namespace RwTerraria.UI
             Host = null;
             Talk = n;
             Mode = TalkMode.Chat;
+            Mood = Happiness.Of(n);
             ChatText = NpcLines.Chat(n.Def, p.room?.game);
             PlayerInventory.For(p).Open = false;
             TerraSound.PlayUi(TerraSoundID.Chat);
@@ -163,14 +146,6 @@ namespace RwTerraria.UI
                 ChatText = "";
                 if (sound) TerraSound.PlayUi(TerraSoundID.MenuClose);
             }
-            if (StandaloneShop != null)
-            {
-                StandaloneShop = null;
-                StandaloneRoom = null;
-                Shop = null;
-                Mode = TalkMode.None;
-                if (sound) TerraSound.PlayUi(TerraSoundID.MenuClose);
-            }
             if (Talk == null) return;
             ReturnSlots(p);
             Talk.Talking = false;
@@ -181,7 +156,7 @@ namespace RwTerraria.UI
             if (sound) TerraSound.PlayUi(TerraSoundID.MenuClose);
         }
 
-        private static void ReturnSlots(Player p)
+        internal static void ReturnSlots(Player p)
         {
             foreach (ItemStack s in new[] { GuideItem, ReforgeItem })
             {
@@ -196,13 +171,13 @@ namespace RwTerraria.UI
 
         internal static void Press(string id, Player p)
         {
-            if (Talk == null && Host != null)
+            if (Talk == null)
             {
-                if (id == "shop" && Host.Shop != null) OpenShop(Host.Shop, p);
-                else Close(p, true);
+                if (Host == null) return;
+                if (id == "close" || Host.OnPress == null) Close(p, true);
+                else Host.OnPress(id, p);
                 return;
             }
-            if (Talk == null) return;
             PlayerInventory inv = PlayerInventory.For(p);
             if (id != "close") TerraSound.PlayUi(TerraSoundID.MenuTick);
             switch (id)
@@ -210,7 +185,7 @@ namespace RwTerraria.UI
                 case "close": Close(p, true); break;
                 case "shop":
                     Mode = TalkMode.Shop;
-                    Shop = new NpcShop(Talk.Def, p.room.game) { Buyer = p };
+                    Shop = new NpcShop(Talk.Def, p.room.game) { Adjust = Mood.Adjust };
                     ChatText = "";
                     inv.Open = true;
                     break;
@@ -218,6 +193,7 @@ namespace RwTerraria.UI
                     Mode = TalkMode.Craft;
                     ChatText = "";
                     inv.Open = true;
+                    if (Core.TerraSettings.CraftingModern) CraftingWindow.Open(true);
                     break;
                 case "reforge":
                     Mode = TalkMode.Reforge;
@@ -227,43 +203,13 @@ namespace RwTerraria.UI
                 case "help":
                     if (Talk.Def.Help.Count > 0) ChatText = NpcLines.Help(Talk.Def, p.room?.game, ref _helpIndex);
                     break;
-                case "heal":
-                    ChatText = Heal(p);
+                case "happiness":
+                    ChatText = Mood.Report;
+                    break;
+                case "home":
+                    ChatText = TerraLang.Get("TownNPCMood_" + Talk.Def.NameKey + ".NoHome") + "\n\n" + TerraLang.Get("HousingText.HousingRequirements");
                     break;
             }
-        }
-
-
-        private static readonly HashSet<int> NurseKeeps = new HashSet<int> { 28, 34, 87, 89, 21, 86, 199, 332, 333, 334, 165, 146, 48, 158, 157, 350, 215, 147, 321, 43 };
-
-        private static bool NurseRemoves(int buff) => EquipData.Buff(buff)?.Debuff == true && !NurseKeeps.Contains(buff);
-
-        internal static int HealCost(Player p)
-        {
-            PlayerHealth h = PlayerHealth.For(p);
-            int n = Mathf.Max(0, h.LifeMax2 - h.Life);
-            foreach (PlayerBuffs.Buff b in PlayerBuffs.For(p).Active)
-                if (b.Time > 60f && NurseRemoves(b.Type)) n += 100;
-            int tier = Stages.Tier(p.room.game);
-            int[] mult = Core.ContentDb.Ints(NpcDefs.Get("nurse")?.Raw, "healMultiplier");
-            if (mult.Length == 0) mult = new[] { 1, 3, 10, 25, 25 };
-            int m = tier >= Stages.MaxStage ? 60 : mult[Mathf.Clamp(tier - 1, 0, mult.Length - 1)];
-            n *= m;
-            if (WorldOptions.Of(p.room.game).Difficulty != Difficulty.Classic) n *= 2;
-            return n;
-        }
-
-        internal static string Heal(Player p)
-        {
-            int cost = HealCost(p);
-            if (cost <= 0) return TerraLang.Get("LegacyDialog." + Random.Range(56, 58));
-            if (!Coins.Spend(PlayerInventory.For(p), cost)) return TerraLang.Get("LegacyDialog." + Random.Range(52, 55));
-            PlayerHealth h = PlayerHealth.For(p);
-            float f = (float)h.Life / Mathf.Max(1, h.LifeMax2);
-            h.Heal(h.LifeMax2 - h.Life);
-            PlayerBuffs.For(p).Active.RemoveAll(b => b.Time > 0f && NurseRemoves(b.Type));
-            TerraSound.PlayUi(TerraSoundID.ItemN(4));
-            return TerraLang.Get("LegacyDialog." + (f < 0.25f ? 227 : f < 0.5f ? 228 : f < 0.75f ? 229 : 230));
         }
 
 
@@ -313,25 +259,29 @@ namespace RwTerraria.UI
         }
 
 
-        internal static int ReforgeCost(Player p) => ReforgeItem == null ? 0 : Mathf.Max(1, Prefixes.ReforgeCost(ReforgeItem));
+        internal static int ReforgeCost(Player p) => ReforgeItem == null ? 0 : Prefixes.ReforgeCost(ReforgeItem, Mood.Adjust);
+
+        private static float _reforgeReadyAt;
 
         internal static bool DoReforge(Player p)
         {
-            if (ReforgeItem == null || !Prefixes.CanHave(ReforgeItem.Base)) return false;
+            if (ReforgeItem == null || !Prefixes.CanHave(ReforgeItem.Base) || Time.time < _reforgeReadyAt) return false;
             if (!Coins.Spend(PlayerInventory.For(p), ReforgeCost(p))) return false;
             Prefixes.Reforge(ReforgeItem, out bool best);
             TerraSound.PlayUi(best ? TerraSoundID.BestReforge : TerraSoundID.ItemN(37));
+            if (best) _reforgeReadyAt = Time.time + 1f;
+            PopupText.Message(p.room, p.mainBodyChunk.pos, UiStrings.Name(ReforgeItem), UiStrings.RareColor(ReforgeItem.Def?.ShownRare ?? 0));
             return true;
         }
 
-        internal static void Reset()
+        internal static void Reset(RainWorldGame game)
         {
+            ReturnSlots(PlayerSys.TerraPlayers.Local(game));
             Talk = null;
             Host = null;
             Mode = TalkMode.None;
             Shop = null;
-            StandaloneShop = null;
-            StandaloneRoom = null;
+            Mood = Happiness.Neutral;
             GuideItem = ReforgeItem = null;
             MouseNpc = null;
             Query = null;

@@ -1,4 +1,6 @@
 local/
+run-note.md
+run-note.md.used
 bin/
 obj/
 LocalPaths.props
@@ -10,3 +12,13 @@ __pycache__/
 *.suo
 Thumbs.db
 desktop.ini
+
+# tools/tml.ps1 生成：tModLoader 模组的贴图、音效、翻译与数据，随雨世界模组发布的 .tmod 与素材清单
+tml/RwTerraria/Assets/
+tml/RwTerraria/Localization/
+tml/RwTerraria/Data/
+mod/tml/
+
+# tools/Clan/nav.sh build 生成：部族猫导航图区域包，随模组发布，重建要几小时
+mod/navcache/
+

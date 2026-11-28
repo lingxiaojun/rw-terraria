@@ -1,6 +1,0 @@
-{
-  "nativeTile": 226,
-  "pylons": [{"room": "SS_D03"}, {"room": "SS_LAB8"}, {"room": "SS_E01"}, {"room": "SS_AI"}, {"room": "SS_D06"}],
-  "lifeCrystals": 1,
-  "ores": []
-}

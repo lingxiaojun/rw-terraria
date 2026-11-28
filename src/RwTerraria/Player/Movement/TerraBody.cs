@@ -1,19 +1,16 @@
-using System.Runtime.CompilerServices;
 using RWCustom;
 using RwTerraria.Core;
 using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 在 40Hz 宿主里以 60Hz 子步运行泰拉玩家移动，与细网格碰撞。内部用泰拉单位（px、px/帧，y 向下）。
-    // 雨世界的两个 BodyChunk 每 tick 摆到碰撞箱上（关地形碰撞），相机、切屏、索敌、抓取照常读它们。
-    // 出管落在半空时停在管口，等任意移动键再放开。
+    // 在 40Hz 宿主里以 60Hz 子步运行泰拉玩家移动（泰拉单位，y 向下），每 tick 把两个 BodyChunk 摆到碰撞箱上。
     internal sealed partial class TerraBody
     {
-        // 数值取自 game.json 的 balance；KnockbackY 与 PlayerHealth 共用同一组 knockbackX/knockbackY（这里取负号）。
         private static System.Collections.Generic.Dictionary<string, object> Bal => ContentDb.Obj(ContentDb.Game, "balance");
         private static float Gravity => ContentDb.Float(Bal, "gravity", 0.4f);
         private static float MaxFall => ContentDb.Float(Bal, "maxFall", 10f);
+        private const float CapeMaxFall = 3f;
         private static float JumpSpeed => ContentDb.Float(Bal, "jumpSpeed", 5.01f);
         private static int JumpHeight => ContentDb.Int(Bal, "jumpHeight", 15);
         private static float WetGravity => ContentDb.Float(Bal, "wetGravity", 0.2f);
@@ -30,7 +27,7 @@ namespace RwTerraria.PlayerSys
         private static float WallJumpX => ContentDb.Float(Bal, "wallJumpX", 3f);
         private static float ExternalMoveTolerance => ContentDb.Float(Bal, "externalMoveTolerance", 30f);
 
-        private static readonly ConditionalWeakTable<Player, TerraBody> Table = new ConditionalWeakTable<Player, TerraBody>();
+        private static readonly GameTable<Player, TerraBody> Table = new GameTable<Player, TerraBody>();
         private static readonly Vector2[] SearchOffsets = BuildSearchOffsets();
 
         internal static TerraBody Of(Player p) =>
@@ -49,10 +46,6 @@ namespace RwTerraria.PlayerSys
         private PlayerStats _stats;
         private int _gravDir = 1;
         private bool _releaseUp = true, _mirrored;
-        private bool _canCloud, _canFart, _canSail;
-        // dashDelay > 0 冷却、< 0 冲刺中；dashTime 为双击计时（正右负左）
-        private int _dashDelay, _dashTime, _eocDash;
-        private Creature _eocHit;
         private bool _releaseLeft = true, _releaseRight = true;
         private int _leftTimer, _rightTimer;
         private float _gfxOffY, _stepSpeed = 1f, _frameAcc, _walk;
@@ -61,11 +54,10 @@ namespace RwTerraria.PlayerSys
 
         internal bool RopeSide => _pulley && _pulleyDir == 2;
         internal bool Wet => _wet;
-        internal string Debug => $"terra pos ({_pos.x:0.0},{_pos.y:0.0}) vel ({_vel.x:0.00},{_vel.y:0.00}) crawl={Crawling} jump {_jump} wet={_wet} rope={_pulley} slide={_sliding}/{_slideDir} cling={_cling} vanillaFall={RwLanding.Active(_p)} claws {_stats?.SpikedBoots} flipper={_stats?.AccFlipper} dash {_dashDelay} fallStart {_fallStart}";
+        internal string Debug => $"terra pos ({_pos.x:0.0},{_pos.y:0.0}) vel ({_vel.x:0.00},{_vel.y:0.00}) crawl={Crawling} jump {_jump} wet={_wet} rope={_pulley} slide={_sliding}/{_slideDir} cling={_cling} vanillaFall={RwLanding.Active(_p)} claws {_stats?.SpikedBoots} flipper={_stats?.AccFlipper} fallStart {_fallStart}";
 
         internal Vector2 Velocity => _vel;
 
-        /// <summary>直接改速度（泰拉 px/帧，y 向下），不经受击与击退免疫。</summary>
         internal void Push(Vector2 vel)
         {
             _vel = vel;
@@ -78,13 +70,29 @@ namespace RwTerraria.PlayerSys
         internal Rect Box => new Rect(_pos.x, _pos.y, W, H);
         internal int GravDir => _gravDir;
 
-        /// <summary>瞬移到 topLeft（泰拉 px）并改速度，如穿过传送门。</summary>
         internal void Teleport(Vector2 topLeft, Vector2 vel)
         {
             _pos = _prevPos = topLeft;
             _vel = vel;
             _fallStart = TerraCollision.Cell(_pos.y);
-            _cling = _pulley = _sliding = false;
+            _cling = _pulley = _sliding = _sitting = false;
+        }
+
+        internal void Interrupt()
+        {
+            if (Slamming) EndSlam("interrupted");
+            StopLunge();
+            Items.ItemUser.For(_p).StopUse();
+            Projectiles.Grapples.ReleaseAll(_p);
+            _pulley = false;
+            if (_steed != null) Riding.Dismount(_p);
+        }
+
+        internal void Shift(float dx)
+        {
+            _pos.x += dx / TerraScale.Px;
+            _prevPos.x += dx / TerraScale.Px;
+            _placedMain.x += dx;
         }
 
         internal int ExternalMoves { get; private set; }
@@ -106,8 +114,6 @@ namespace RwTerraria.PlayerSys
         internal void Tick()
         {
             TerraPlayerState s = TerraPlayerState.For(_p);
-            _mount = PlayerMount.For(_p);
-            _mount.Update();
             if (_p.dead || _p.room == null)
             {
                 _gasFrames = 0;
@@ -121,22 +127,24 @@ namespace RwTerraria.PlayerSys
                 _needsSync = true;
                 return;
             }
-            if (HeldByWormGrass())
+            string by = HeldByGuard() ? "guard" : null;
+            if (by != null)
             {
-                YieldToWormGrass(s);
+                YieldToVanilla(s, by);
                 return;
             }
-            bool resumed = _wormHeld;
-            _wormHeld = false;
+            if (_steed != null)
+            {
+                PlayerHealth.For(_p).TakeKnockback(out _);
+                RideTick(s);
+                return;
+            }
+            string released = _heldBy;
+            _heldBy = null;
             if (_p.room != _room) _needsSync = true;
             if (_needsSync) Resync(s);
-            if (resumed) TakeChunkVelocity();
-            if (Ridden != null && !Ridden.CanUseHooks && Projectiles.Grapples.Latched(_p, out _, out _))
-            {
-                if (Crawling) Projectiles.Grapples.ReleaseAll(_p);
-                else _mount.Dismount("grappling");
-            }
-            SyncMount();
+            if (released != null) TakeChunkVelocity(released);
+            if (Crawling && Projectiles.Grapples.Latched(_p, out _, out _)) Projectiles.Grapples.ReleaseAll(_p);
 
             int kb = PlayerHealth.For(_p).TakeKnockback(out float kbScale);
             if (kb != 0)
@@ -146,6 +154,13 @@ namespace RwTerraria.PlayerSys
                 _cling = false;
             }
             TakeHold();
+            Unstick();
+            bool grabbed = PlayerHold.Grabbed(_p);
+            if (grabbed)
+            {
+                Projectiles.Grapples.ReleaseAll(_p);
+                _pulley = false;
+            }
 
             var c = new Controls
             {
@@ -160,18 +175,18 @@ namespace RwTerraria.PlayerSys
 
             _stats = PlayerStats.Of(_p);
             _dir = s.Direction;
-            if (!_p.Sleeping) Crawl(Afflicted(c));
-            _frameAcc += TerraScale.FramesPerTick;
+            UpdateSitting(Afflicted(c), kb != 0 || grabbed);
+            if (!_p.Sleeping && !_sitting) Crawl(Afflicted(c));
+            _frameAcc += TerraScale.FramesPerTick * EchoPowers.TimeScale(_p);
             int frames = (int)_frameAcc;
             _frameAcc -= frames;
-            // 进管前就按住的键不算，要新按下
             if (_cling && (TerraInput.Pressed(TerraAction.Left) || TerraInput.Pressed(TerraAction.Right) || TerraInput.Pressed(TerraAction.Up)
                 || TerraInput.Pressed(TerraAction.Down) || TerraInput.Pressed(TerraAction.Jump))) _cling = false;
-            if (_p.Sleeping || _cling)
+            if (_p.Sleeping || _cling || _sitting)
             {
                 _prevPos = _pos;
                 _vel = Vector2.zero;
-                _releaseJump = _cling;
+                _releaseJump = _cling || _sitting;
                 _fallStart = TerraCollision.Cell(_pos.y);
                 frames = 0;
             }
@@ -179,6 +194,7 @@ namespace RwTerraria.PlayerSys
             {
                 _prevPos = _pos;
                 Frame(Afflicted(c));
+                if (grabbed) _vel = new Vector2(Mathf.Clamp(_vel.x, -PlayerStats.BaseMaxRunSpeed, PlayerStats.BaseMaxRunSpeed), Mathf.Max(_vel.y * _gravDir, -PlayerStats.BaseMaxRunSpeed) * _gravDir);
                 ApplyTether();
                 c.Left = TerraInput.IsHeld(TerraAction.Left);
                 c.Right = TerraInput.IsHeld(TerraAction.Right);
@@ -188,23 +204,48 @@ namespace RwTerraria.PlayerSys
             Publish(s);
         }
 
-        // 雨世界控制效果的拖拽：速度增量直接加上（合速度至多一格每帧，防穿墙），位移带碰撞走完（每步至多 8 泰拉 px）；被拖期间不算摔落
+        private bool _pulledDown;
+        private int _embedded;
+
+        // 碰撞只挡在格外、不会把嵌进去的推出来，所以这里另行挪出
+        private void Unstick()
+        {
+            if (_sitting || !TerraCollision.SolidCollision(_t, _pos + Vector2.one, W - 2, H - 2)) { _embedded = 0; return; }
+            if (++_embedded < 2) return;
+            Vector2 to = FreeSpot(_pos, 2 * TerraTiles.Tile);
+            if (to == _pos) return;
+            _pos = _prevPos = to;
+            _vel = Vector2.zero;
+            _fallStart = TerraCollision.Cell(_pos.y);
+            _embedded = 0;
+        }
+
+        // 雨世界控制效果的拖拽：合速度至多一格每帧防穿墙；往下拖时穿过平台。
         private void TakeHold()
         {
+            _pulledDown = false;
             if (!PlayerHold.For(_p).Take(out Vector2 dpos, out Vector2 dvel)) return;
+            _pulledDown = dpos.y * _gravDir < 0f || dvel.y * _gravDir < 0f;
             float m = TerraScale.Px * TerraScale.FramesPerTick;
             _vel = Vector2.ClampMagnitude(_vel + new Vector2(dvel.x / m, -dvel.y / m), 16f);
-            Vector2 d = new Vector2(dpos.x, -dpos.y) / TerraScale.Px;
-            int steps = Mathf.Min(64, Mathf.CeilToInt(d.magnitude / 8f));
+            MoveStepped(new Vector2(dpos.x, -dpos.y) / TerraScale.Px, _pulledDown);
+            _fallStart = TerraCollision.Cell(_pos.y);
+            _cling = false;
+        }
+
+        /// <summary>每步至多 8px 走碰撞，免得一步跨过整格穿墙；返回实际挪动。</summary>
+        private Vector2 MoveStepped(Vector2 d, bool fall = false)
+        {
+            Vector2 start = _pos;
+            int steps = Mathf.CeilToInt(d.magnitude / 8f);
             for (int i = 0; i < steps; i++)
             {
-                Vector2 r = TerraCollision.TileCollision(_t, _pos, d / steps, W, H, false, false, out _, out float? floorY, out float? wallX);
+                Vector2 r = TerraCollision.TileCollision(_t, _pos, d / steps, W, H, fall, fall, out _, out float? floorY, out float? wallX);
                 _pos += r;
                 if (floorY.HasValue) _pos.y = floorY.Value - H;
                 if (wallX.HasValue) _pos.x = wallX.Value;
             }
-            _fallStart = TerraCollision.Cell(_pos.y);
-            _cling = false;
+            return _pos - start;
         }
 
         private Controls Afflicted(Controls c)
@@ -226,11 +267,10 @@ namespace RwTerraria.PlayerSys
             internal bool Left, Right, Up, Down, Jump;
         }
 
-
         private void Frame(Controls c)
         {
-            _jumpHeld = c.Jump;
-            if (_vel.y == 0f) _mount.FatigueRecovery();
+            LungeFrame(ref c);
+            SlamFrame(ref c);
             GravityControl(c);
             bool flip = _gravDir < 0;
             if (flip) Mirror();
@@ -243,7 +283,7 @@ namespace RwTerraria.PlayerSys
             bool grapple = Projectiles.Grapples.Latched(_p, out _, out _);
             if (!grapple && !_pulley)
             {
-                if (_stats.Flag("gravControl2") && !_floating && Ridden == null)
+                if (_stats.Flag("gravControl2") && !_floating && !Crawling)
                 {
                     if (c.Up && _releaseUp)
                     {
@@ -251,12 +291,10 @@ namespace RwTerraria.PlayerSys
                         _fallStart = TerraCollision.Cell(_pos.y);
                         _jump = 0;
                         Sound(Audio.TerraSoundID.ItemN(8));
-                        AutoTest.Runner.Trace($"gravity flipped to {_gravDir}");
                     }
                 }
                 else _gravDir = 1;
             }
-            _upTapped = c.Up && _releaseUp;
             _releaseUp = !c.Up;
         }
 
@@ -268,7 +306,7 @@ namespace RwTerraria.PlayerSys
             _pos.y = h - _pos.y - H;
             _vel.y = -_vel.y;
             _gfxOffY = -_gfxOffY;
-            _fallStart = TerraCollision.Cell(h - _fallStart * 16f - H);
+            _fallStart = TerraCollision.Cell(h - _fallStart * TerraTiles.Tile - H);
         }
 
         private Vector2 RealPos => _mirrored ? new Vector2(_pos.x, _t.HeightPx - _pos.y - H) : _pos;
@@ -290,34 +328,42 @@ namespace RwTerraria.PlayerSys
             PlayerSound.At(_p, 19, 0);
         }
 
-        private bool WetSlow => _wet && (Crawling || !_stats.Merman && !_stats.Flag("ignoreWater") && !_stats.Flag("trident"));
+        internal bool WetSlowed => WetSlow;
+        private bool _feather;
+        private bool WetSlow => _wet && (Crawling || !_stats.Flag("ignoreWater") && !Trident);
+
+        private bool Trident => !Crawling && Items.PlayerInventory.For(_p).Held?.Type == 277;
 
         private void MoveFrame(in Controls c)
         {
             float g = RoomGravity();
-            _floating = !_wet && g < FloatBelowGravity;
+            _levitating = EchoPowers.Floating(_p);
+            if (_levitating) _pulley = false;
+            _floating = _levitating || !_wet && g < FloatBelowGravity;
             float gravity = Gravity, maxFall = MaxFall, jumpSpeed = JumpSpeed;
             int jumpHeight = JumpHeight;
-            if (_wet)
+            if (_wet && Trident)
             {
-                if (_stats.Merman) { gravity = 0.3f; maxFall = 7f; }
-                else if (_stats.Flag("trident") && !Crawling)
-                {
-                    gravity = 0.25f;
-                    maxFall = 6f;
-                    jumpHeight = 25;
-                    jumpSpeed = 5.51f;
-                    if (c.Up) { gravity = 0.1f; maxFall = 2f; }
-                }
-                else { gravity = WetGravity; maxFall = WetMaxFall; jumpHeight = WetJumpHeight; jumpSpeed = WetJumpSpeed; }
-                if (_stats.Merman) _releaseJump = true;
+                gravity = c.Up ? 0.1f : 0.25f; maxFall = c.Up ? 2f : 6f; jumpHeight = 25; jumpSpeed = 5.51f;
             }
-            gravity *= g;
+            else if (_wet) { gravity = WetGravity; maxFall = WetMaxFall; jumpHeight = WetJumpHeight; jumpSpeed = WetJumpSpeed; }
+            gravity *= _levitating ? 0f : g;
+            bool feather = _feather = _stats.Flag("slowFall") && !c.Down && !_stats.CCed && _slam != SlamPhase.Fall;
+            if (_stats.Flag("slowFall")) _fallStart = TerraCollision.Cell(_pos.y);
+            bool glide = !feather && _stats.Flag("featherCape") && !_wet && !c.Down && _vel.y > 0f && !Supported() && _slam != SlamPhase.Fall;
+            TerraPlayerState.For(_p).CapeGlide = glide;
+            if (feather || glide)
+            {
+                gravity /= c.Up ? 10f : 3f;
+                maxFall = Mathf.Min(maxFall, glide ? CapeMaxFall : maxFall / (c.Up ? 10f : 3f));
+                _fallStart = TerraCollision.Cell(_pos.y);
+                RwLanding.Cancel(_p);
+            }
+            if (_slam == SlamPhase.Fall) maxFall = SlamSpeed;
             if (_stats.Flag("vortexDebuff")) { gravity = 0f; _vel.y = _vel.y * 0.8f + Mathf.Cos((_pos.x + W * 0.5f) % 120f / 120f * Mathf.PI * 2f) * 5f * 0.2f; }
             maxFall += 0.01f;
             if (Combat.PlayerShield.For(_p).Raised && _vel.y == 0f && Mathf.Abs(_vel.x) > 3f) _vel.x /= 2f;
-            if (Ridden != null && !Crawling) MountJump(ref jumpHeight, ref jumpSpeed);
-            _stats.Jump(ref jumpHeight, ref jumpSpeed, Ridden == null);
+            _stats.Jump(ref jumpHeight, ref jumpSpeed, !Crawling);
             _justJumped = false;
             _visWings = PlayerSys.AccessoryLook.VisibleWings(_p);
             if (++_miscCounter >= 300) _miscCounter = 0;
@@ -328,43 +374,45 @@ namespace RwTerraria.PlayerSys
             if (_swimTime > 0) _swimTime = _wet ? _swimTime - 1 : 0;
 
             if (_ropeCount > 0) _ropeCount--;
-            bool grapple = Projectiles.Grapples.Latched(_p, out Vector2 hook, out float pull, out bool hold);
+            bool grapple = Projectiles.Grapples.Latched(_p, out Vector2 hook, out float pull);
             bool swing = grapple && SwingAttached();
             if (grapple) _pulley = false;
+            else _grappleStall = 0;
             if (_mirrored) hook.y = _t.HeightPx - hook.y;
-            if (grapple && hold) hook = HoldTarget(c, hook);
-            if (!grapple && !_pulley && !c.Jump && _ropeCount == 0 && !_mirrored && Ridden == null) FindPulley(c);
+            if (!grapple && !_pulley && _ropeCount == 0 && !_mirrored && !Crawling && !_levitating) FindPulley(c);
             if (_pulley) PulleyControls(c, gravity, jumpHeight, jumpSpeed);
             if (grapple)
             {
-                _sliding = false;
+                _sliding = _sandStorm = false;
+                _doing = ExtraJump.None;
                 if (swing)
                 {
                     if (Supported()) AirMovement(c, gravity, maxFall, jumpHeight, jumpSpeed);
-                    else { GrappleWingFrame(); SwingMovement(c, gravity); }
+                    else { GrappleWingFrame(); SwingMovement(c, gravity, maxFall, jumpHeight, jumpSpeed); }
                     RotReel(c);
                 }
                 else { GrappleWingFrame(); GrappleMovement(c, hook, pull, jumpHeight, jumpSpeed); }
             }
             else if (_pulley)
             {
-                _sliding = false;
+                _sliding = _sandStorm = false;
+                _doing = ExtraJump.None;
                 PulleyWingFrame();
                 RefreshFlight();
-                _canRocket = _rocketRelease = false;
                 Climb(c, maxFall);
             }
             else if (_floating)
             {
-                FloatMovement(c, gravity);
-                WingFrame(c, false);
+                if (_levitating) Levitate(c);
+                else FloatMovement(c, gravity);
+                WingFrame(false);
             }
             else AirMovement(c, gravity, maxFall, jumpHeight, jumpSpeed);
             WaterWalk(c);
             StickyMovement();
 
             bool wet = WetNow();
-            if (_wet && !wet && _jump > jumpHeight / 5 && _wetSlime == 0) _jump = jumpHeight / 5;
+            if (_wet && !wet && _jump > jumpHeight / 5) _jump = jumpHeight / 5;
             if (!_wet && wet && _stats.ShouldFloatInWater && !_mirrored)
             {
                 _vel.y /= 2f;
@@ -377,38 +425,42 @@ namespace RwTerraria.PlayerSys
             }
             if (_wetCount > 0) _wetCount--;
             _wet = wet;
-            SlimeWater();
 
             float settle = 1f + Mathf.Abs(_vel.x) / 3f;
             if (_gfxOffY > 0f) _gfxOffY = Mathf.Max(0f, _gfxOffY - settle * _stepSpeed);
             else if (_gfxOffY < 0f) _gfxOffY = Mathf.Min(0f, _gfxOffY + settle * _stepSpeed);
             _gfxOffY = Mathf.Clamp(_gfxOffY, -32f, 32f);
+            if (!_floating) _vel = TerraCollision.WalkDownSlope(_t, _pos, _vel, W, H, gravity);
             if (!_floating && !grapple && _vel.y == gravity) TerraCollision.StepDown(_t, ref _pos, _vel, W, H, ref _stepSpeed, ref _gfxOffY);
             if (!_floating && !swing && _vel.y >= gravity && !c.Down) TerraCollision.StepUp(_t, ref _pos, _vel, W, H, ref _stepSpeed, ref _gfxOffY, c.Up);
 
             if (_pulley || _sliding || (grapple && !swing)) RwLanding.Cancel(_p);
             float oldX = _pos.x;
-            Collide(c.Down || _pulley || _floating || (grapple && !swing), _pulley || (grapple && !swing));
-            if (swing) SolveRotRopes(gravity, Supported());
+            bool fallThrough = c.Down || _pulley || _floating || _pulledDown || (grapple && !swing), ignorePlats = _pulley || _pulledDown || (grapple && !swing);
+            Collide(fallThrough, ignorePlats);
+            SlopingCollision(fallThrough, ignorePlats || c.Down || grapple || _mirrored);
+            if (swing) SolveRotRopes(gravity, Supported() && !c.Up);
             SolveTusks(c);
-            SlimeHyperCollide(c.Down || _pulley || _floating || grapple, _pulley || grapple);
             if (WetSlow && !_mirrored) FloatInFluid();
             if (_vel.y == 0f && !_pulley) _walk += Mathf.Abs(_pos.x - oldX) * TerraScale.Px;
             UpdateLeftRightTimers(c);
-            MountFrame(c, gravity);
         }
+
+        private int _grappleStall;
+        internal bool GrappleStalled => _grappleStall > 6;
 
         private void GrappleMovement(in Controls c, Vector2 hook, float pull, int jumpHeight, float jumpSpeed)
         {
             RefreshJumps();
             RefreshFlight();
+            _canCarpet = true;
             _fallStart = TerraCollision.Cell(_pos.y);
             bool slow = _vel.magnitude < 2f;
+            _grappleStall = slow ? _grappleStall + 1 : 0;
             bool wetStill = _wet && _vel.y > -0.02f && _vel.y < 0.02f;
             Vector2 pref = hook - (_pos + new Vector2(W * 0.5f, H * 0.5f));
             float len = pref.magnitude;
             if (len > pull) pref *= pull / len;
-            if (c.Jump) _jump = jumpHeight;
             bool goingDownOnGround = pref.y > 0f && _vel.y == 0f;
             _vel = pref;
             if (!TerraPlayerState.For(_p).LockDirection)
@@ -429,19 +481,10 @@ namespace RwTerraria.PlayerSys
             Projectiles.Grapples.ReleaseAll(_p);
         }
 
-        private Vector2 HoldTarget(in Controls c, Vector2 hook)
-        {
-            Vector2 center = _pos + new Vector2(W * 0.5f, H * 0.5f), rope = hook - center, n = rope.normalized;
-            Vector2 input = new Vector2((c.Right ? 1f : 0f) - (c.Left ? 1f : 0f), (c.Down ? 1f : 0f) - (c.Up ? 1f : 0f)).normalized;
-            Vector2 along = n * Vector2.Dot(n, input);
-            float speed = Vector2.Dot(along, rope) < 0f && rope.magnitude >= 600f ? 0f : 6f;
-            return center + along * speed;
-        }
-
         private void FallDamage()
         {
             int row = TerraCollision.Cell(_pos.y);
-            if (_mirrored) RwLanding.Cancel(_p);
+            if (_mirrored || _stats.NoFallDmg) RwLanding.Cancel(_p);
             if (RwLanding.Active(_p))
             {
                 float feetY = _t.ToFeet(_pos, W, H).y;
@@ -456,22 +499,23 @@ namespace RwTerraria.PlayerSys
             }
             else if (_vel.y == 0f)
             {
-                bool mounted = Ridden != null && !Crawling;
-                int fallen = row - _fallStart, safe = SafeFallTiles + _stats.ExtraFall + (mounted ? Ridden.ExtraFall : 0);
-                if (_mount.CanFly) fallen = 0;
+                int fallen = row - _fallStart, safe = SafeFallTiles + _stats.ExtraFall;
                 int dmg = (fallen - safe) * FallDamagePerTile;
-                if (mounted) dmg = (int)(dmg * Ridden.FallDamage);
-                if (fallen > safe && dmg > 0 && !_wet && !WetNow() && !_stats.NoFallDmg && _stats.WingsLogic == 0)
+                if (_stats.Flag("stoned"))
+                {
+                    if (fallen > 2) PlayerHealth.For(_p).Hit("Petrified", (fallen - 2) * 20, 0, false, false);
+                }
+                else if (fallen > safe && dmg > 0 && !_wet && !WetNow() && !_stats.NoFallDmg && _stats.WingsLogic == 0)
                     PlayerHealth.For(_p).Hit("Fall", dmg, 0, false, true);
                 _fallStart = row;
             }
-            if (_jump > 0 || (_gasFrames > 0 && _vel.y < 0f) || _rocketDelay > 0 || _wet) _fallStart = row;
+            if (_jump > 0 || (_gasFrames > 0 && _vel.y < 0f) || _wet) _fallStart = row;
         }
 
         private void WallslideMovement(in Controls c, float gravity)
         {
             _sliding = false;
-            if (_slideDir == 0 || _stats.SpikedBoots <= 0 || Ridden != null || !(c.Left && _slideDir == -1 || c.Right && _slideDir == 1)) return;
+            if (_slideDir == 0 || _stats.SpikedBoots <= 0 || Crawling || !(c.Left && _slideDir == -1 || c.Right && _slideDir == 1)) return;
             int i = TerraCollision.Cell(_pos.x + (_slideDir == 1 ? W : 0) + _slideDir);
             int j = TerraCollision.Cell(_pos.y + H + 1f);
             if (!_t.Solid(i, j) || !_t.Solid(i, j - 1)) return;
@@ -490,7 +534,6 @@ namespace RwTerraria.PlayerSys
             _fallStart = TerraCollision.Cell(_pos.y);
             _sliding = true;
         }
-
 
         private bool WetNow()
         {
@@ -516,6 +559,24 @@ namespace RwTerraria.PlayerSys
             if (_vel.y == 0f) _vel.y = float.Epsilon;
         }
 
+        private bool _stairFall;
+
+        private void SlopingCollision(bool fallThrough, bool fall)
+        {
+            if (fall) _stairFall = true;
+            Vector4 r = TerraCollision.SlopeCollision(_t, _pos, _vel, W, H, _stairFall, out bool stair, out bool stairFall);
+            if (stairFall) _stairFall = true;
+            else if (!fallThrough) _stairFall = false;
+            if (stair && Mathf.Abs(r.y - _pos.y) > 8f + Mathf.Abs(_vel.x))
+            {
+                _gfxOffY -= r.y - _pos.y;
+                _stepSpeed = 4f;
+            }
+            _pos = new Vector2(r.x, r.y);
+            _vel = new Vector2(r.z, r.w);
+            if (_mirrored && _vel.y == 0.0101f) _vel.y = 0f;
+        }
+
         private void Collide(bool fallThrough, bool ignorePlats)
         {
             Vector2 v0 = _vel;
@@ -528,7 +589,7 @@ namespace RwTerraria.PlayerSys
                 if (r.x != v0.x) d.x = r.x;
                 if (r.y != v0.y) d.y = r.y;
             }
-            else if (up && !_stats.Merman) _jump = 0;
+            else if (up) _jump = 0;
             _pos += d;
             if (floorY.HasValue) _pos.y = floorY.Value - H;
             if (wallX.HasValue) _pos.x = wallX.Value;

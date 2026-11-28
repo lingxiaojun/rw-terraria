@@ -1,0 +1,32 @@
+{
+  "body": { "from": "BigSpider", "scale": 1.6, "hitScale": 1.6, "legs": 90, "bulk": 6, "tint": [0.55, 0.6, 0.5], "bristle": 1.0 },
+  "bestiary": {"region": "SH"},
+  "life": 2000,
+  "defense": 10,
+  "knockbackResist": 0.0,
+  "damage": { "bite": 90, "lunge": 110, "default": 90 },
+  "knockback": { "bite": 1.0, "lunge": 1.4 },
+  "egg": {
+    "telegraph": 0.8, "recovery": 0.5, "interval": 6, "intervalExpert": 4.5,
+    "cost": 0.01, "freeBelow": 0.1, "hatch": 7, "hatchExpert": 6,
+    "sacs": [2, 3], "sacsExpert": [3, 4], "smallCap": [15, 30], "bigCap": [3, 6],
+    "swarm": 4, "spitterChance": [0.1, 0.35, 0.6], "reach": 20, "playerGap": 3, "sacGap": 3
+  },
+  "pounce": {
+    "range": [100, 560], "telegraph": 0.7, "again": 0.4, "between": 0.35, "recovery": 0.8,
+    "cooldown": 4, "cooldownExpert": 3, "count": [1, 2, 3], "maxSpeedX": 14, "maxSpeedY": 22, "arcHeight": 40, "aimUp": 12, "maxAir": 1.5, "smashPad": 6, "landPad": 20
+  },
+  "web": {
+    "range": [120, 700], "telegraph": 0.6, "recovery": 0.4, "cooldown": 3.5,
+    "speed": 10, "damage": 10, "webbed": [0.5, 1.5], "second": 0.9, "patch": [3, 2], "patchLife": 8
+  },
+  "drops": {
+    "value": 20000,
+    "bag": "rw:SpiderQueenBag",
+    "relic": "rw:SpiderQueenRelic",
+    "items": [
+      {"item": "rw:SpiderGland", "chance": "0", "expertChance": "1"},
+      {"item": "rw:SpiderSwarmStaff"}
+    ]
+  }
+}

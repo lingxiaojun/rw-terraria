@@ -1,0 +1,4 @@
+# 每行：新键 旧键 依据。新键的建图代码和旧键的建出同样的图（列出变了的方法、逐个核对过），沿用旧键和它建好的图
+542de6b1f122 d76c21d4882a NavGen.Build 只删了 NAVPROF 分段计时（Stopwatch、Lap、打印），建图步骤不变
+f2c5ca03edf8 542de6b1f122 NavStore.Load 的懒边重放从闭包改成边上的 Src 字段（NavStore.Start/Make 同算法），NavGen.Wait/Aligned/Replay/Cycle 改用定长数组，NavThreads 换队列；逐图逐边比对读出的轨迹相同
+fea79c583b7a 9b66433ea0e4 NavWorms.Danger 无虫草先返回 0、NavThreat.Runs 改定长数组，结果不变；另因 NavEdge.P 改直接调 NavStore.Make，虫键现在也遍历到重放代码

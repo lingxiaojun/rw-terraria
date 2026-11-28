@@ -1,0 +1,6 @@
+{
+  "body": { "from": "TentaclePlant" },
+  "bestiary": {"region": "SU"},
+  "lethality": "none",
+  "drops": { "value": 0, "items": [{ "item": "rw:KelpWhip", "chance": "1/4" }] }
+}

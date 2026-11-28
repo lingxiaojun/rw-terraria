@@ -4,16 +4,14 @@ using System.Globalization;
 using RwTerraria.Core;
 using RwTerraria.Items;
 using RwTerraria.Npcs;
+using RwTerraria.PlayerSys;
 using RwTerraria.Progression;
 using RwTerraria.VanillaDataSys;
 using RwTerraria.WorldSys;
 
 namespace RwTerraria.Saves
 {
-    // 存档迁移：content/base/migrations.json 按版本列出内容变更，读档时执行比存档版本新的各段（按版本序，段内按书写序），再记成 SaveVersion.Stamp。
-    // 三处各自记版本、各自迁移：角色文件、sav 的 SaveState 段、sav 的 DeathPersistent 段（死亡时雨世界只换后者，前者仍是磁盘上的旧版）。
-    // 只动声明过的 id；认不出的内容原样保留。格式不对的条目不执行、记入 Errors；单步出错只跳过该步，绝不中断读档。
-    // 存物品的地方：角色背包全部分区、房间记录的掉落物与家具，新增时须在此处理。
+    // 存档迁移：读档时执行 migrations.json 里比存档新的各段；角色文件与 sav 的 SaveState、DeathPersistent 段各自记版本。
     internal static class Migrations
     {
         internal const string VersionKey = "RWTVER";
@@ -24,7 +22,6 @@ namespace RwTerraria.Saves
             /// <summary>在本段原始列表里的序号（含格式错误的条目），“版本+n”按它跳过。</summary>
             internal int Index;
             internal object To;
-            internal long Value = -1;
             internal string ToStr => To as string;
             internal int ToInt => Convert.ToInt32(To, CultureInfo.InvariantCulture);
             internal int IdInt => int.Parse(Id, CultureInfo.InvariantCulture);
@@ -37,7 +34,7 @@ namespace RwTerraria.Saves
 
         internal static readonly List<string> Errors = new List<string>();
 
-        private static Dictionary<string, object> Table() => ContentDb.Read("base/migrations.json");
+        private static Dictionary<string, object> Table() => ContentDb.Read("migrations.json");
 
         internal static int NextCount => ContentDb.List(Table(), SaveVersion.Next).Count;
 
@@ -80,14 +77,8 @@ namespace RwTerraria.Saves
             var s = new Step { Kind = kind, Id = Convert.ToString(id, CultureInfo.InvariantCulture) };
             if (!e.TryGetValue("to", out s.To)) { error = "needs \"to\""; return null; }
             object to = s.To;
-            bool ok = ints ? to == null || IsInt(to) || kind == "item" && s.Coins
-                : to == null || to is string;
+            bool ok = kind == "item" ? IsInt(to) : ints ? to == null || IsInt(to) : to == null || to is string;
             if (!ok) { error = $"bad \"to\" for {kind}: {Json.Serialize(to)}"; return null; }
-            if (e.TryGetValue("value", out object value))
-            {
-                if (!s.Coins || !IsInt(value)) { error = "\"value\" only goes with \"to\": \"coins\" and must be a number"; return null; }
-                s.Value = Convert.ToInt64(value, CultureInfo.InvariantCulture);
-            }
             return s;
         }
 
@@ -107,15 +98,14 @@ namespace RwTerraria.Saves
             return r;
         }
 
-        internal static string Follow(string kind, string id, string from)
+        private static IEnumerable<Step> Retired(IEnumerable<int> types)
         {
-            foreach (Step s in After(from))
-                if (s.Kind == kind && s.Id == id)
-                {
-                    if (s.Delete || s.Coins) return null;
-                    id = Convert.ToString(s.To, CultureInfo.InvariantCulture);
-                }
-            return id;
+            Recipe.EnsureLoaded();
+            HashSet<int> ok = Recipe.Obtainable;
+            if (ok == null) yield break;
+            foreach (int t in new HashSet<int>(types))
+                if (t > 0 && (t >= RwItems.FirstId ? ItemDef.Get(t) == null : !ok.Contains(t)))
+                    yield return new Step { Kind = "item", Id = t.ToString(CultureInfo.InvariantCulture), To = "coins", Version = "auto" };
         }
 
         private static bool Try(Step s, Action a)
@@ -128,13 +118,18 @@ namespace RwTerraria.Saves
         internal static List<string> Character(CharacterData c)
         {
             List<Step> steps = After(c.SavedBy);
+            PlayerInventory inv = c.Inventory == null ? null : InventorySave.Decode(c.Inventory);
+            if (inv != null && SaveVersion.Compare(c.SavedBy, SaveVersion.Stamp) < 0)
+            {
+                var types = new List<int>();
+                EachSlot(inv, it => { if (it != null) types.Add(it.Type); return it; });
+                steps.AddRange(Retired(types));
+            }
             if (steps.Count == 0) return null;
             var notes = new List<string>();
-            if (c.Inventory != null && steps.Exists(s => s.Kind == "item"))
+            if (inv != null && steps.Exists(s => s.Kind == "item"))
             {
-                PlayerInventory inv = InventorySave.Decode(c.Inventory);
                 long refund = 0;
-                // 每步要么整步生效，要么出错时背包回到这一步之前
                 foreach (Step s in steps)
                     if (s.Kind == "item")
                     {
@@ -155,8 +150,17 @@ namespace RwTerraria.Saves
             return notes;
         }
 
-        private static long Refund(Step s, int prefix) =>
-            Math.Max(1, (s.Value >= 0 ? s.Value : Prefixes.Apply(ItemDef.Get(s.IdInt), (byte)prefix)?.Value ?? 0) / 5);
+        private static long Refund(Step s, int prefix) => Math.Max(1, (Prefixes.Apply(ItemDef.Get(s.IdInt), (byte)prefix)?.Value ?? 0) / 5);
+
+        private static void EachSlot(PlayerInventory inv, Func<ItemStack, ItemStack> map)
+        {
+            var arrays = new List<ItemStack[]> { inv.Slots, inv.Armor, inv.Accessories, inv.VanityArmor, inv.VanityAccessories, inv.Misc };
+            foreach (PlayerInventory.Outfit o in inv.Outfits) arrays.AddRange(new[] { o.Armor, o.Accessories, o.VanityArmor, o.VanityAccessories });
+            foreach (ItemStack[] a in arrays)
+                for (int i = 0; i < a.Length; i++) a[i] = map(a[i]);
+            inv.Mouse = map(inv.Mouse);
+            inv.Trash = map(inv.Trash);
+        }
 
         private static long MapSlots(PlayerInventory inv, Step s, List<string> notes)
         {
@@ -167,8 +171,11 @@ namespace RwTerraria.Saves
             {
                 if (it == null || it.Type != id) return it;
                 count += it.Stack;
-                if (s.Coins) refund += Refund(s, it.Prefix) * it.Stack;
-                if (s.Delete || s.Coins) return null;
+                if (s.Coins)
+                {
+                    refund += Refund(s, it.Prefix) * it.Stack;
+                    return null;
+                }
                 int max = Math.Max(1, ItemDef.Get(s.ToInt)?.MaxStack ?? it.Stack);
                 var r = new ItemStack(s.ToInt, Math.Min(it.Stack, max)) { Favorited = it.Favorited };
                 if (Prefixes.Valid(r.Base, it.Prefix)) r.Prefix = it.Prefix;
@@ -176,11 +183,7 @@ namespace RwTerraria.Saves
                 first = first ?? r;
                 return r;
             }
-            foreach (ItemStack[] a in new[] { inv.Slots, inv.Armor, inv.Accessories, inv.Misc })
-                for (int i = 0; i < a.Length; i++) a[i] = Map(a[i]);
-            inv.Mouse = Map(inv.Mouse);
-            inv.Trash = Map(inv.Trash);
-            // 超出新物品堆叠上限的部分放进空位；放不下的留在原格（超堆叠也不丢）
+            EachSlot(inv, Map);
             if (overflow > 0)
             {
                 int left = inv.Add(s.ToInt, overflow);
@@ -193,8 +196,7 @@ namespace RwTerraria.Saves
         private static string ItemNote(Step s, int count, bool inWorld = false)
         {
             string name = UI.UiStrings.Name(new ItemStack(s.IdInt)), w = inWorld ? "World" : "";
-            return s.Delete ? Lang.Get("save.note.removed" + w, "count", count, "name", name)
-                : s.Coins ? Lang.Get("save.note.refunded" + w, "count", count, "name", name)
+            return s.Coins ? Lang.Get("save.note.refunded" + w, "count", count, "name", name)
                 : Lang.Get("save.note.replaced" + w, "count", count, "name", name, "to", UI.UiStrings.Name(new ItemStack(s.ToInt)));
         }
 
@@ -203,7 +205,10 @@ namespace RwTerraria.Saves
         {
             var notes = new List<string>();
             Migrate(save.unrecognizedSaveStrings, "<svB>", fresh, (l, steps) => MigrateState(l, steps, notes));
-            Migrate(save.deathPersistentSaveData.unrecognizedSaveStrings, "<dpB>", fresh, (l, steps) => { foreach (Step s in steps) Try(s, () => SaveFlags.Remap(l, true, KeyMap(s))); });
+            Migrate(save.deathPersistentSaveData.unrecognizedSaveStrings, "<dpB>", fresh, (l, steps) =>
+            {
+                foreach (Step s in steps) Try(s, () => SaveFlags.Remap(l, true, KeyMap(s)));
+            });
             if (notes.Count > 0) UI.TerraChat.Add(Lang.Get("save.worldUpdated", "notes", string.Join(Lang.Get("save.noteSep"), notes.ToArray())), new UnityEngine.Color(1f, 0.85f, 0.4f));
         }
 
@@ -222,10 +227,10 @@ namespace RwTerraria.Saves
         private static void Migrate(List<string> strings, string sep, bool fresh, Action<List<string>, List<Step>> apply)
         {
             string key = VersionKey + sep;
-            string at = strings.Find(e => e.StartsWith(key))?.Substring(key.Length) ?? (fresh ? SaveVersion.Stamp : SaveVersion.Baseline);
+            string at = strings.Find(e => e.StartsWith(key))?.Substring(key.Length) ?? (fresh ? SaveVersion.Stamp : SaveVersion.Oldest);
             if (SaveVersion.TooNew(at)) { Log.Error($"world save part {sep} is from {at}, newer than {SaveVersion.Stamp}; not migrated"); return; }
             List<Step> steps = After(at);
-            if (steps.Count > 0)
+            if (SaveVersion.Compare(at, SaveVersion.Stamp) < 0)
             {
                 apply(strings, steps);
                 Log.Info($"world save part {sep}: migrated {at} -> {SaveVersion.Stamp}, {steps.Count} step(s)");
@@ -240,11 +245,11 @@ namespace RwTerraria.Saves
             var counts = new Dictionary<Step, int>();
             Rewrite(strings, RoomStore.Key, RoomRecord.Decode, r => r.Encode(), rooms =>
             {
-                foreach (Step s in steps) Try(s, () => MapRooms(rooms, s, counts));
+                foreach (Step s in WithRetired(steps, rooms)) Try(s, () => MapRooms(rooms, s, counts));
             });
             Rewrite(strings, RoomStore.ShelfKey, RoomRecord.Decode, r => r.Encode(), shelf =>
             {
-                foreach (Step s in steps)
+                foreach (Step s in WithRetired(steps, shelf))
                     Try(s, () =>
                     {
                         var mapped = new List<RoomRecord>();
@@ -263,6 +268,25 @@ namespace RwTerraria.Saves
                 foreach (Step s in steps) Try(s, () => MapResidents(residents, s));
             });
             foreach (var kv in counts) notes.Add(ItemNote(kv.Key, kv.Value, true));
+        }
+
+        private static List<Step> WithRetired(List<Step> steps, List<RoomRecord> rooms)
+        {
+            var types = new List<int>();
+            foreach (RoomRecord r in rooms)
+            {
+                foreach (RoomRecord.Drop d in r.Drops) types.Add(d.Type);
+                foreach (RoomRecord.Furniture f in r.Furnitures)
+                {
+                    types.Add(f.Item);
+                    if (f.Chest != null)
+                        foreach (ItemStack it in Chests.Decode(f.Chest, out _))
+                            if (it != null) types.Add(it.Type);
+                }
+            }
+            var all = new List<Step>(steps);
+            all.AddRange(Retired(types));
+            return all;
         }
 
         private static void Rewrite<T>(List<string> strings, string key, Func<string, T> decode, Func<T, string> encode, Action<List<T>> edit) where T : class
@@ -292,10 +316,9 @@ namespace RwTerraria.Saves
                     string src = s.Id.TrimEnd('*'), dst = s.ToStr?.TrimEnd('*');
                     return (string k, ref string v) => !(prefix ? k.StartsWith(src) : k == src) ? k : dst == null ? null : dst + k.Substring(src.Length);
                 case "monster":
-                    return Exact("story:kills:", s);
+                    return ById(SaveKeys.Ref.Monster, s);
                 case "boss":
-                    SaveFlags.KeyMap a = Exact("boss:", s), b = Exact("bossCycle:", s);
-                    return (string k, ref string v) => b(a(k, ref v), ref v);
+                    return ById(SaveKeys.Ref.Boss, s);
                 case "room":
                     return (string k, ref string v) =>
                     {
@@ -328,8 +351,11 @@ namespace RwTerraria.Saves
             }
         }
 
-        private static SaveFlags.KeyMap Exact(string prefix, Step s) =>
-            (string k, ref string v) => k == null ? null : k == prefix + s.Id ? (s.Delete ? null : prefix + s.ToStr) : k;
+        private static SaveFlags.KeyMap ById(SaveKeys.Ref kind, Step s) => (string k, ref string v) =>
+        {
+            SaveKeys.Entry e = SaveKeys.Of(k);
+            return e?.Ref != kind || k != e.Pattern + s.Id ? k : s.Delete ? null : e.Pattern + s.ToStr;
+        };
 
         private static void MapRooms(List<RoomRecord> rooms, Step s, Dictionary<Step, int> counts)
         {
@@ -345,7 +371,7 @@ namespace RwTerraria.Saves
                     break;
                 case "item":
                     int id = s.IdInt, n = 0;
-                    ItemDef to = s.Delete || s.Coins ? null : ItemDef.Get(s.ToInt);
+                    ItemDef to = s.Coins ? null : ItemDef.Get(s.ToInt);
                     foreach (RoomRecord r in rooms)
                     {
                         var drops = new List<RoomRecord.Drop>();
@@ -358,6 +384,19 @@ namespace RwTerraria.Saves
                         for (int i = r.Furnitures.Count - 1; i >= 0; i--)
                         {
                             RoomRecord.Furniture f = r.Furnitures[i];
+                            if (f.Chest != null)
+                            {
+                                ItemStack[] items = Chests.Decode(f.Chest, out string name);
+                                for (int k = 0; k < items.Length; k++)
+                                {
+                                    if (items[k]?.Type != id) continue;
+                                    n += items[k].Stack;
+                                    drops.AddRange(Replace(s, items[k].Stack, items[k].Prefix, f.X * TerraTiles.Tile, f.Y * TerraTiles.Tile));
+                                    items[k] = null;
+                                }
+                                f.Chest = Chests.Encode(items, name);
+                                r.Furnitures[i] = f;
+                            }
                             if (f.Item != id) continue;
                             n++;
                             if (to?.Place != null)
@@ -367,7 +406,9 @@ namespace RwTerraria.Saves
                                 continue;
                             }
                             r.Furnitures.RemoveAt(i);
-                            drops.AddRange(Replace(s, 1, 0, f.X * 16, f.Y * 16));
+                            drops.AddRange(Replace(s, 1, 0, f.X * TerraTiles.Tile, f.Y * TerraTiles.Tile));
+                            foreach (ItemStack it in Chests.Decode(f.Chest, out _))
+                                if (it != null) drops.Add(new RoomRecord.Drop { Type = it.Type, Stack = it.Stack, X = f.X * TerraTiles.Tile, Y = f.Y * TerraTiles.Tile, Prefix = it.Prefix });
                         }
                         r.Drops.Clear();
                         r.Drops.AddRange(drops);
@@ -391,7 +432,6 @@ namespace RwTerraria.Saves
 
         private static IEnumerable<RoomRecord.Drop> Replace(Step s, int stack, int prefix, int x, int y)
         {
-            if (s.Delete) yield break;
             if (!s.Coins)
             {
                 ItemDef to = ItemDef.Get(s.ToInt);
@@ -414,7 +454,6 @@ namespace RwTerraria.Saves
             switch (s.Kind)
             {
                 case "npc":
-                    // 改名撞上已有的住户：保留已有的
                     if (s.Delete || residents.Exists(r => r.Id == s.ToStr)) residents.RemoveAll(r => r.Id == s.Id);
                     else foreach (Resident r in residents) if (r.Id == s.Id) r.Id = s.ToStr;
                     break;

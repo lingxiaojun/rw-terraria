@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "世界图 world/worldmap.json",
+  "title": "世界图 worldmap.json",
   "type": "object",
   "properties": {
     "regions": {

@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses
 {
-    internal enum BossState { Idle, Triggered, Emerging, Fight, Defeated }
+    internal enum BossState { Idle, Present, Triggered, Emerging, Fight, Retreat, Defeated }
 
     [AttributeUsage(AttributeTargets.Class)]
     internal sealed class BossBehaviorAttribute : Attribute
@@ -16,8 +16,7 @@ namespace RwTerraria.Bosses
         internal BossBehaviorAttribute(string id) => Id = id;
     }
 
-    // 生命周期：Idle → Triggered → Spawn →（出巢时 Emerging）→ Fight；玩家离开或死亡回到 Idle 并销毁本体；
-    // 本体死亡为 Defeated，过 respawnCycles 个周期重生。游荡型由物品召唤，Spawn 换成 SpawnRoaming / Follow，打败后立即回到 Idle。
+    // Boss 基类：一只 Boss 从待命、开战、脱战到击败重生的生命周期。
     internal abstract class Boss
     {
         internal BossDef Def { get; private set; }
@@ -25,12 +24,33 @@ namespace RwTerraria.Bosses
         internal Room Room { get; set; }
         internal Creature Body { get; set; }
         internal int Phase;
+        /// <summary>场地已清、外面的生物进不来。</summary>
+        internal bool Guarded;
+        /// <summary>对峙中被玩家打过。</summary>
+        internal bool Provoked;
+        /// <summary>本体还没放好，玩家先留在管道或黑屏里等。</summary>
+        internal bool Holding;
+        internal int RetreatTicks;
+        internal int HoldTicks;
+        internal float MirroredAt;
+        internal Room MirroredRoom;
+        internal bool Resuming;
 
         internal void Init(BossDef def) => Def = def;
 
-        internal virtual bool Announced => true;
-
         internal virtual string Move => null;
+
+        internal virtual void Mirror(Room room) { }
+
+        /// <summary>血量不在本体上的 Boss 各部位的血。</summary>
+        internal virtual float[] Parts => null;
+
+        internal virtual void PartHit(int part) { }
+
+        internal virtual void RemoteEvent(string kind, Vector2 at, Vector2 look, Creature target) { }
+
+        /// <summary>默认只有常驻型（战斗全在本体上）能接手别人打到一半的场。</summary>
+        internal virtual bool Adopt(Room room, Creature body) => Def.Resident;
 
         internal virtual bool BarLife(out int life, out int max)
         {
@@ -40,10 +60,14 @@ namespace RwTerraria.Bosses
             return h != null;
         }
 
-        /// <summary>开战时挂到本体上的生物行为（招式、伤害映射）；null 不挂，沿用按怪 id 登记的行为。</summary>
         internal virtual Creatures.CreatureBehavior Behavior => null;
 
-        protected internal void Note(string msg) => Log.Info($"boss {Def.Id}: {msg}");
+        protected internal void Note(string msg)
+        {
+            // 联机测试两个进程共用一份 BepInEx 日志
+            if (AutoTest.Runner.Game != null) AutoTest.Runner.Trace($"boss {Def.Id}: {msg}");
+            else Log.Info($"boss {Def.Id}: {msg}");
+        }
 
         private static readonly System.Collections.Generic.Dictionary<string, object> NoPhase = new System.Collections.Generic.Dictionary<string, object>();
         protected System.Collections.Generic.Dictionary<string, object> PhaseData =>
@@ -58,25 +82,130 @@ namespace RwTerraria.Bosses
 
         internal abstract Creature Spawn(Room room);
 
-        /// <summary>Idle 且玩家在房间里时每 tick 调用；自定义触发在此判断并调 Trigger()。</summary>
         internal virtual void IdleUpdate(Player player) { }
 
         internal virtual void FightUpdate(Player player) { }
 
-        /// <summary>测试器重开开战前调用：准备开战所需的剧情状态。</summary>
+        protected Creature FightTarget(Player player)
+        {
+            var m = Behavior as Creatures.Moves.MoveBehavior;
+            Creature old = m?.Current != null ? m.Target : null;
+            bool alive = old != null && !old.dead && !old.inShortcut && old.room == Body?.room;
+            if (alive && m.Len <= Ticks(2f)) return old;
+            Creature best = Nearest(player);
+            if (old != null && best != old)
+            {
+                Note($"retarget {old.Template.type} -> {best?.Template.type}");
+                m.Rest(0);
+            }
+            return best;
+        }
+
+        private Creature Nearest(Player player)
+        {
+            if (player == null || Body?.room == null) return player;
+            Creature best = player;
+            float bestD = player.room == Body.room ? Vector2.Distance(player.mainBodyChunk.pos, Body.mainBodyChunk.pos) : float.MaxValue;
+            foreach (AbstractCreature ac in Body.room.abstractRoom.creatures)
+                if (ac.realizedCreature is Creature c && !c.dead && !c.inShortcut && c.room == Body.room && PlayerSys.Followers.Leader(c) == player
+                    && Vector2.Distance(c.mainBodyChunk.pos, Body.mainBodyChunk.pos) is float d && d < bestD)
+                {
+                    best = c;
+                    bestD = d;
+                }
+            return best;
+        }
+
+        protected virtual void Act(Creature target) { }
+
+        private Creature _friendFoe;
+
+        internal void FriendUpdate(Creature foe, bool ridden)
+        {
+            if (!(Behavior is Creatures.Moves.MoveBehavior m) || Body == null) return;
+            if (ridden)
+            {
+                if (CreatureBehaviors.Get(Body) == m && m.Update(_friendFoe)) CreatureBehaviors.Detach(Body);
+                return;
+            }
+            if (CreatureBehaviors.Get(Body) == m) foe = _friendFoe;
+            else if (foe == null) return;
+            else
+            {
+                m.Reset();
+                CreatureBehaviors.Attach(Body, m);
+            }
+            _friendFoe = foe;
+            Act(foe);
+            if (m.Current == null) CreatureBehaviors.Detach(Body);
+        }
+
         internal virtual void TesterRestart(RainWorldGame game) { }
 
-        /// <summary>测试用：按招式键直接出招；不支持返回 false。</summary>
         internal virtual bool ForceMove(string key, Player player) => false;
 
         internal virtual void Defeated() { }
+
+        internal virtual bool Conceded => false;
+
+        internal virtual bool Withdrawn => false;
+
+        internal virtual void DownUpdate(Player player) { }
+
+        internal virtual void BeginRetreat()
+        {
+            RetreatTicks = 0;
+            if (Body != null) Creatures.CreatureBehaviors.Detach(Body);
+        }
+
+        internal virtual bool Retreat()
+        {
+            Creature c = Body;
+            if (c == null || c.slatedForDeletetion || c.room != Room || c.inShortcut) return true;
+            int node = HomeNode(Room, Room.GetTilePosition(c.mainBodyChunk.pos));
+            if (node < 0) return ++RetreatTicks > Ticks(1.5f);
+            AbstractRoom ar = Room.abstractRoom;
+            bool late = ++RetreatTicks > Ticks(ContentDb.Float(Def.Raw, "retreatSeconds", 12f));
+            if (ar.nodes[node].type == AbstractRoomNode.Type.SkyExit)
+            {
+                Player soul = PlayerSys.TerraPlayers.Local(Room.game);
+                if (RetreatTicks <= Ticks(2.5f) && soul != null && soul.room == Room)
+                {
+                    Vector2 over = soul.mainBodyChunk.pos + new Vector2(0f, 150f);
+                    c.abstractCreature.abstractAI?.SetDestination(Room.GetWorldCoordinate(over));
+                    foreach (BodyChunk ch in c.bodyChunks) ch.vel = Vector2.Lerp(ch.vel, Vector2.ClampMagnitude((over - c.mainBodyChunk.pos) * 0.08f, 14f), 0.2f);
+                    return false;
+                }
+                c.abstractCreature.abstractAI?.SetDestination(new WorldCoordinate(ar.index, -1, -1, node));
+                foreach (BodyChunk ch in c.bodyChunks) ch.vel.y = Mathf.Min(ch.vel.y + 0.9f, 9f);
+                return !InView(c) && (late || c.mainBodyChunk.pos.y > Room.PixelHeight);
+            }
+            c.abstractCreature.abstractAI?.SetDestination(new WorldCoordinate(ar.index, -1, -1, node));
+            ShortcutData door = Room.ShortcutLeadingToNode(node);
+            if (!RWCustom.Custom.DistLess(c.mainBodyChunk.pos, Room.MiddleOfTile(door.StartTile), 60f))
+            {
+                if (!late || InView(c)) return false;
+                Note("did not reach home in time");
+            }
+            c.LoseAllGrasps();
+            Room.game.shortcuts.SuckInCreature(c, Room, door);
+            return true;
+        }
+
+        /// <summary>退场到家：默认收起本体，留在场上的 Boss 改为就地复位。</summary>
+        internal virtual void Rest() => Despawn();
+
+        internal virtual void Rejoin()
+        {
+            if (Body != null && Behavior != null) Creatures.CreatureBehaviors.Attach(Body, Behavior);
+        }
 
         internal virtual void Despawn()
         {
             if (Body == null) return;
             Creatures.CreatureBehaviors.Detach(Body);
             AbstractCreature ac = Body.abstractCreature;
-            // 还在管道里：撤掉管道容器，否则稍后会被吐进房间
+            // 还在管道里时撤掉管道容器，否则稍后会被吐进房间。
             if (Body.inShortcut && ac.world?.game?.shortcuts is ShortcutHandler sh)
             {
                 Creature body = Body;
@@ -89,80 +218,9 @@ namespace RwTerraria.Bosses
             Body = null;
         }
 
-        internal TerraCarry Carry;
-        internal int Away;
+        internal Player CalledBy;
 
         internal readonly System.Collections.Generic.List<AbstractCreature> Minions = new System.Collections.Generic.List<AbstractCreature>();
-
-        /// <summary>游荡型开战：在玩家附近、尽量高处生成本体让它落下（泰拉召唤从屏外上方落下）。返回的本体必须已放进 room。</summary>
-        internal virtual Creature SpawnRoaming(Room room, Player player)
-        {
-            TerraSpec spec = Def.MonsterDef?.Body?.Terra;
-            Vector2 pc = PlayerTerraCenter(room, player);
-            if (spec == null) return SpawnCreature(room, room.GetTilePosition(player.mainBodyChunk.pos) + new IntVector2(0, 3));
-            var t = new PlayerSys.TerraTiles(WorldSys.FineGrid.For(room));
-            Vector2? top = DropSpot(t, pc, spec.Width, spec.Height);
-            return SpawnTerra(room, top ?? pc - new Vector2(spec.Width * 0.5f, spec.Height * 0.5f));
-        }
-
-        /// <summary>游荡型追进玩家所在房间：在玩家旁生成新本体、拷回上一个身体的泰拉状态；随后由框架设好血量、交 AI 的 Arrive 决定出场。</summary>
-        internal virtual Creature Follow(Room room, Player player, TerraCarry carry)
-        {
-            TerraSpec spec = Def.MonsterDef?.Body?.Terra;
-            Vector2 pc = PlayerTerraCenter(room, player);
-            if (spec == null) return SpawnCreature(room, room.GetTilePosition(player.mainBodyChunk.pos));
-            Creature c = SpawnTerra(room, pc - new Vector2(spec.Width * 0.5f, spec.Height * 0.5f));
-            if (c is TerraCreature n) carry?.Restore(n);
-            return c;
-        }
-
-        private static Vector2 PlayerTerraCenter(Room room, Player player) =>
-            TerraScale.ToTerra(player.mainBodyChunk.pos, WorldSys.FineGrid.For(room).Height * 10f);
-
-        private Creature SpawnTerra(Room room, Vector2 topLeft)
-        {
-            float roomH = WorldSys.FineGrid.For(room).Height * 10f;
-            AbstractCreature ac = NewBody(room, room.GetWorldCoordinate(TerraScale.ToRoom(topLeft, roomH)));
-            if (ac == null) return null;
-            room.abstractRoom.AddEntity(ac);
-            ac.RealizeInRoom();
-            if (ac.realizedCreature is TerraCreature n)
-            {
-                n.PlaceAt(topLeft);
-                n.PlaceAt(n.FreeSpot(topLeft));
-            }
-            return ac.realizedCreature;
-        }
-
-        // 中心离玩家 12~28 格（不够再 6~11 格、玩家头顶）的列里，先找与玩家同高放得下碰撞箱的位置，再往上抬到顶（至多 20 格），下方须有地面接住
-        private static Vector2? DropSpot(PlayerSys.TerraTiles t, Vector2 pc, int w, int h)
-        {
-            var cols = new System.Collections.Generic.List<float>();
-            Shuffled(cols, 12, 28);
-            Shuffled(cols, 6, 11);
-            cols.Add(0f);
-            foreach (float d in cols)
-            {
-                var p = new Vector2(pc.x + d * 16f - w * 0.5f, pc.y - h * 0.5f);
-                if (PlayerSys.TerraCollision.SolidCollision(t, p, w, h)) continue;
-                for (int k = 0; k < 20 && p.y > 16f && !PlayerSys.TerraCollision.SolidCollision(t, p - new Vector2(0f, 16f), w, h); k++) p.y -= 16f;
-                var below = p;
-                while (below.y < t.HeightPx && !PlayerSys.TerraCollision.SolidCollision(t, below + new Vector2(0f, 16f), w, h)) below.y += 16f;
-                if (below.y < t.HeightPx) return p;
-            }
-            return null;
-        }
-
-        private static void Shuffled(System.Collections.Generic.List<float> into, int lo, int hi)
-        {
-            int start = into.Count;
-            for (int d = lo; d <= hi; d++) { into.Add(d); into.Add(-d); }
-            for (int i = into.Count - 1; i > start; i--)
-            {
-                int j = UnityEngine.Random.Range(start, i + 1);
-                float x = into[i]; into[i] = into[j]; into[j] = x;
-            }
-        }
 
         protected System.Collections.Generic.Dictionary<string, object> MonsterData => Def.MonsterDef?.Raw ?? new System.Collections.Generic.Dictionary<string, object>();
 
@@ -174,10 +232,46 @@ namespace RwTerraria.Bosses
 
         internal CreatureHealth Health => Body != null && CreatureHealth.TryGet(Body, out CreatureHealth h) ? h : null;
 
+        internal static bool InView(Creature c) => c.room != null && Array.Exists(c.bodyChunks, ch => c.room.ViewedByAnyCamera(ch.pos, ch.rad + 60f));
+
         internal static int Ticks(float seconds) => UnityEngine.Mathf.Max(1, UnityEngine.Mathf.RoundToInt(seconds * 40f));
 
-        // 本体的怪按其身体生成，实体化前登记怪 id（身体外观在构造时套上）
-        private AbstractCreature NewBody(Room room, WorldCoordinate pos) => Monsters.Create(Def.Monster, room.world, pos, room.game.GetNewID());
+        protected int HomeNode(Room room, IntVector2 near)
+        {
+            if (Def.Den >= 0) return Def.Den;
+            switch (Def.Home)
+            {
+                case "den": return Nearest(room, AbstractRoomNode.Type.Den, Def.Spawn ?? near);
+                case "sky": return Array.FindIndex(room.abstractRoom.nodes, n => n.type == AbstractRoomNode.Type.SkyExit);
+                case "exit": return Nearest(room, AbstractRoomNode.Type.Exit, near);
+                default: return -1;
+            }
+        }
+
+        private static int Nearest(Room room, AbstractRoomNode.Type type, IntVector2 tile)
+        {
+            int best = -1;
+            float bestD = float.MaxValue;
+            AbstractRoomNode[] nodes = room.abstractRoom.nodes;
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                if (nodes[i].type != type) continue;
+                float d = RWCustom.Custom.Dist(room.ShortcutLeadingToNode(i).StartTile.ToVector2(), tile.ToVector2());
+                if (d < bestD) { bestD = d; best = i; }
+            }
+            return best;
+        }
+
+        // 外观在构造时才套上，须实体化前登记怪 id；EntityID 决定外观与性格，死后重生才换新。
+        private AbstractCreature NewBody(Room room, WorldCoordinate pos) => Monsters.Create(Def.Id, room.world, pos, BodyId(room.game));
+
+        private EntityID BodyId(RainWorldGame game)
+        {
+            int.TryParse(Progression.SaveFlags.Value(game, "bossCycle:" + Def.Id), out int died);
+            int h = 17 + died * 7919;
+            foreach (char ch in Def.Id) h = unchecked(h * 31 + ch);
+            return new EntityID(-2, (h & 0x7fffffff) % 1000000);
+        }
 
         protected Creature SpawnCreature(Room room, IntVector2 tile)
         {
@@ -188,11 +282,10 @@ namespace RwTerraria.Bosses
             return ac.realizedCreature;
         }
 
-        /// <summary>有 den 时放进巢穴、经管道出巢；否则在 tile 生成。</summary>
         protected Creature SpawnAtDenOr(Room room, IntVector2 tile)
         {
             AbstractRoom ar = room.abstractRoom;
-            int den = Def.Den;
+            int den = Def.Den >= 0 ? Def.Den : Def.Home == "den" ? Nearest(room, AbstractRoomNode.Type.Den, tile) : -1;
             if (den < 0) return SpawnCreature(room, tile);
             if (den >= ar.nodes.Length || ar.nodes[den].type != AbstractRoomNode.Type.Den || !room.shortCutsReady)
             {
@@ -206,25 +299,33 @@ namespace RwTerraria.Bosses
             Note($"emerging from den {den} at {room.ShortcutLeadingToNode(den).StartTile}");
             return ac.realizedCreature;
         }
-    }
 
-    /// <summary>游荡型 Boss 换房时带走的状态：血量与泰拉身体的 ai/localAI。</summary>
-    internal sealed class TerraCarry
-    {
-        internal int Life;
-        internal float[] Ai, Local;
-
-        internal static TerraCarry Of(Creature c)
+        protected Creature SpawnFromSkyOr(Room room, IntVector2 tile)
         {
-            if (c == null || !CreatureHealth.TryGet(c, out CreatureHealth h)) return null;
-            var t = c as TerraCreature;
-            return new TerraCarry { Life = h.Life, Ai = (float[])t?.AiState.Clone(), Local = (float[])t?.LocalAi.Clone() };
+            AbstractRoom ar = room.abstractRoom;
+            int sky = Array.FindIndex(ar.nodes, n => n.type == AbstractRoomNode.Type.SkyExit);
+            if (sky < 0 || !room.shortCutsReady) return SpawnCreature(room, tile);
+            return EnterFrom(room, sky, "flying in from sky exit");
         }
 
-        internal void Restore(TerraCreature n)
+        protected Creature SpawnFromExitOr(Room room, IntVector2 tile)
         {
-            if (Ai != null) System.Array.Copy(Ai, n.AiState, Ai.Length);
-            if (Local != null) System.Array.Copy(Local, n.LocalAi, Local.Length);
+            int exit = room.shortCutsReady ? Nearest(room, AbstractRoomNode.Type.Exit, tile) : -1;
+            return exit < 0 ? SpawnCreature(room, tile) : EnterFrom(room, exit, "coming in from exit");
+        }
+
+        private Creature EnterFrom(Room room, int node, string how)
+        {
+            AbstractRoom ar = room.abstractRoom;
+            int sky = node;
+            AbstractCreature ac = NewBody(room, new WorldCoordinate(ar.index, -1, -1, sky));
+            if (ac == null) return null;
+            ar.AddEntity(ac);
+            ac.Realize();
+            ac.realizedCreature.inShortcut = true;
+            room.game.shortcuts.CreatureEnterFromAbstractRoom(ac.realizedCreature, ar, sky);
+            Note($"{how} {sky}");
+            return ac.realizedCreature;
         }
     }
 

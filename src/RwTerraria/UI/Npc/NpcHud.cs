@@ -3,12 +3,12 @@ using RwTerraria.Audio;
 using RwTerraria.Core;
 using RwTerraria.Items;
 using RwTerraria.Npcs;
+using RwTerraria.PlayerSys;
 using RwTerraria.VanillaDataSys;
 using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    /// <summary>泰拉屏幕坐标（左上原点、y 向下）；输入每 tick 处理一次，绘制每帧。</summary>
     internal sealed partial class NpcHud : HUD.HudPart
     {
         private const float ShopScale = 0.755f, InvScale = 0.85f;
@@ -20,9 +20,9 @@ namespace RwTerraria.UI
         private readonly PanelView _chatPanel;
         private readonly TextView[] _chat = new TextView[ChatLines];
         private readonly TextView[] _buttons = new TextView[MaxButtons];
-        private readonly FSprite[] _coinIcons = new FSprite[4];
-        private readonly TextView[] _coinCounts = new TextView[4];
-        private readonly TextView _shopLabel, _guideText1, _guideText2, _reforgeText;
+        private readonly TextView _shopLabel, _moodText, _guideText1, _guideText2, _reforgeText;
+        private readonly SavingsView _shopSavings, _reforgeSavings;
+        private readonly FSprite _moodIcon;
         private readonly SlotView[] _shopSlots = new SlotView[NpcShop.Slots];
         private readonly SlotView _guideSlot, _reforgeSlot;
         private readonly FSprite _reforgeButton, _housingIcon, _housingHover, _carried, _flag, _portraitBack, _portrait, _bubble;
@@ -56,8 +56,9 @@ namespace RwTerraria.UI
             _portrait = Hidden(_icons);
             for (int i = 0; i < ChatLines; i++) _chat[i] = new TextView(_text, TerraFontId.MouseText);
             for (int i = 0; i < MaxButtons; i++) _buttons[i] = new TextView(_text, TerraFontId.MouseText);
-            for (int i = 0; i < 4; i++) { _coinIcons[i] = Hidden(_icons); _coinCounts[i] = new TextView(_text, TerraFontId.ItemStack); }
             _shopLabel = new TextView(_text, TerraFontId.MouseText);
+            _moodText = new TextView(_text, TerraFontId.MouseText);
+            _moodIcon = Hidden(_icons);
             _guideText1 = new TextView(_text, TerraFontId.MouseText);
             _guideText2 = new TextView(_text, TerraFontId.MouseText);
             _reforgeText = new TextView(_text, TerraFontId.MouseText);
@@ -65,6 +66,8 @@ namespace RwTerraria.UI
             _guideSlot = new SlotView(_back, _icons, _text);
             _reforgeSlot = new SlotView(_back, _icons, _text);
             _reforgeButton = Hidden(_icons);
+            _shopSavings = new SavingsView(_icons, _text);
+            _reforgeSavings = new SavingsView(_icons, _text);
             for (int i = 0; i < HeadSlots; i++) { _headBack[i] = Hidden(_back); _head[i] = Hidden(_icons); }
             _housingHover = Hidden(_back);
             _housingIcon = Hidden(_icons);
@@ -114,7 +117,6 @@ namespace RwTerraria.UI
                 else { talk.Talking = true; talk.TalkX = NpcUi.PlayerBox(_player).center.x; }
             }
             if (NpcUi.Host != null && (!NpcUi.Host.InReach(_player) || inv.Open)) NpcUi.Close(_player, true);
-            if (NpcUi.StandaloneShop != null && (!inv.Open || _player.room != NpcUi.StandaloneRoom)) NpcUi.Close(_player, true);
             if (!inv.Open) { NpcUi.HousingPage = false; NpcUi.MouseNpc = null; }
 
             Vector2 m = MouseT();
@@ -130,22 +132,16 @@ namespace RwTerraria.UI
             {
                 Wrap(NpcUi.ChatText);
                 List<string> ids = NpcUi.ChatButtons();
-                List<Rect> rects = ButtonRects(ids, ChatRect((ids.Count + 3) / 4), out _);
+                List<Rect> rects = ButtonRects(ids, ChatRect((ids.Count + 3) / 4));
                 for (int i = 0; i < rects.Count; i++)
                     if (left && rects[i].Contains(m))
                     {
                         NpcUi.Press(ids[i], _player);
-                        // 点完按钮：这一下不再落到随之打开的物品栏
                         TerraInput.Consume(TerraAction.UseItem);
                         return;
                     }
             }
-            if (NpcUi.Talk != null && NpcUi.Mode == TalkMode.Craft && left && Ui.In(m, 73f, 331f + AdjY, 52f * InvScale, 52f * InvScale)) SwapSlot(ref NpcUi.GuideItem, inv, true);
-            if (NpcUi.Talk != null && NpcUi.Mode == TalkMode.Reforge)
-            {
-                if (left && Ui.In(m, 50f, 270f, 52f * InvScale, 52f * InvScale)) SwapSlot(ref NpcUi.ReforgeItem, inv, false);
-                else if (left && NpcUi.ReforgeItem != null && ReforgeButtonRect.Contains(m)) NpcUi.DoReforge(_player);
-            }
+            if (NpcUi.Talk != null && NpcUi.Mode == TalkMode.Reforge && left && NpcUi.ReforgeItem != null && ReforgeButtonRect.Contains(m)) NpcUi.DoReforge(_player);
             if (inv.Open) HousingInput(m, left, right);
             else if (right && !over && NpcUi.MouseNpc == null && !PlayerSys.PlayerStats.Of(_player).CCed)
             {
@@ -166,12 +162,11 @@ namespace RwTerraria.UI
                 if (ChatRect(lines).Contains(m)) return true;
             }
             if (!Inv.Open) return false;
-            if (NpcUi.ShopOpen && m.x > 73f && m.x < 73f + 560f * ShopScale && m.y > 258f && m.y < 258f + 224f * ShopScale) return true;
-            if (NpcUi.Mode == TalkMode.Craft && NpcUi.Talk != null && Ui.In(m, 73f, 331f + AdjY, 52f * InvScale, 52f * InvScale + 60f)) return true;
-            if (NpcUi.Mode == TalkMode.Reforge && NpcUi.Talk != null && (Ui.In(m, 50f, 270f, 52f * InvScale, 52f * InvScale) || ReforgeButtonRect.Contains(m))) return true;
+            if (ShopShown && m.x > 73f && m.x < 73f + 560f * ShopScale && m.y > 258f && m.y < 258f + 224f * ShopScale) return true;
+            if (NpcUi.Mode == TalkMode.Reforge && NpcUi.Talk != null && ReforgeButtonRect.Contains(m)) return true;
             Vector2 hp = HousingIconPos;
             if (Ui.In(m, hp.x, hp.y, 40f, 40f)) return true;
-            if (NpcUi.HousingPage)
+            if (NpcUi.HousingShown)
                 for (int k = HeadList().Count - 1; k >= 0; k--)
                 {
                     HeadSlotPos(k, out float x, out float y);
@@ -179,6 +174,8 @@ namespace RwTerraria.UI
                 }
             return false;
         }
+
+        private static bool ShopShown => NpcUi.ShopOpen && !CraftingPanel.CoversChest;
 
         private int ShopHover(Vector2 m)
         {
@@ -194,7 +191,7 @@ namespace RwTerraria.UI
         {
             PlayerInventory inv = Inv;
             NpcShop shop = NpcUi.Shop;
-            if (Paused || !NpcUi.ShopOpen || shop == null || !inv.Open) return;
+            if (Paused || !ShopShown || shop == null || !inv.Open) return;
             int hover = ShopHover(m);
             if (hover < 0) return;
             bool lc = first && TerraInput.Pressed(TerraAction.UseItem);
@@ -222,27 +219,6 @@ namespace RwTerraria.UI
             if (n > 0) TerraSound.PlayUi(paid ? TerraSoundID.Coins : TerraSoundID.Grab);
         }
 
-        private void SwapSlot(ref ItemStack slot, PlayerInventory inv, bool guide)
-        {
-            ItemStack m = inv.Mouse;
-            if (slot != null && TerraInput.HeldRaw(TerraAction.QuickMove))
-            {
-                int left = inv.Add(slot);
-                if (left == slot.Stack) return;
-                TerraSound.PlayUi(InventorySlots.GetItemSound(slot));
-                slot.Stack = left;
-                if (left <= 0) slot = null;
-                TerraSound.PlayUi(TerraSoundID.MenuTick);
-                return;
-            }
-            if (m != null && (guide ? !(m.Base?.Material ?? false) : !Prefixes.CanHave(m.Base))) return;
-            if (m == null && slot == null) return;
-            inv.Mouse = slot;
-            slot = m;
-            if (slot != null) slot.Favorited = false;
-            TerraSound.PlayUi(TerraSoundID.Grab);
-        }
-
         private void HousingInput(Vector2 m, bool left, bool right)
         {
             Vector2 hp = HousingIconPos;
@@ -254,7 +230,7 @@ namespace RwTerraria.UI
                 TerraSound.PlayUi(TerraSoundID.MenuOpen);
                 return;
             }
-            if (!NpcUi.HousingPage) return;
+            if (!NpcUi.HousingShown) return;
             List<Resident> heads = HeadList();
             for (int k = 0; k < heads.Count; k++)
             {
@@ -267,13 +243,13 @@ namespace RwTerraria.UI
                 }
                 return;
             }
-            if (OverUi(m)) return;
+            if (OverUi(m) || TerraHud.SlotHovered) return;
             Vector2 w = MouseWorld();
             if (NpcUi.MouseNpc != null)
             {
                 if (right) { NpcUi.MouseNpc = null; TerraSound.PlayUi(TerraSoundID.MenuTick); return; }
                 if (!left) return;
-                int i = Mathf.FloorToInt(w.x / 16f), j = Mathf.FloorToInt(w.y / 16f);
+                int i = Mathf.FloorToInt(w.x / TerraTiles.Tile), j = Mathf.FloorToInt(w.y / TerraTiles.Tile);
                 if (NpcUi.MouseNpc == "?") NpcUi.QueryAt(_player, i, j);
                 else if (NpcUi.AssignAt(_player, NpcUi.MouseNpc, i, j)) NpcUi.MouseNpc = null;
                 return;
@@ -308,20 +284,21 @@ namespace RwTerraria.UI
             Color tipColor = Color.white;
             _capture = show && (OverUi(m) || NpcUi.MouseNpc != null);
             TerraInput.UiCapturesMouse |= _capture;
-            TerraHud.EquipHidden = show && inv.Open && NpcUi.HousingPage;
+            TerraHud.EquipHidden = show && inv.Open && NpcUi.HousingShown;
             TerraHud.CraftHidden = show && inv.Open && NpcUi.Talk != null && NpcUi.Mode == TalkMode.Reforge;
 
             DrawChatBubble(show && !_player.dead && !TerraInput.UiCapturesMouse);
             DrawChat(show, m);
-            DrawShop(show && NpcUi.ShopOpen && inv.Open, m, ref tip, ref tipColor);
-            DrawGuide(show && NpcUi.Talk != null && NpcUi.Mode == TalkMode.Craft && inv.Open, m, ref tip, ref tipColor);
-            DrawReforge(show && NpcUi.Talk != null && NpcUi.Mode == TalkMode.Reforge && inv.Open, m, ref tip, ref tipColor);
+            DrawShop(show && ShopShown && inv.Open, m, ref tip, ref tipColor);
+            DrawGuide(show && NpcUi.Talk != null && NpcUi.Mode == TalkMode.Craft && inv.Open);
+            DrawReforge(show && NpcUi.Talk != null && NpcUi.Mode == TalkMode.Reforge && inv.Open, m, ref tip);
             DrawHousing(show && inv.Open, m, timeStacker, ref tip);
             DrawQuery(show, timeStacker);
             if (show && tip == null && !TerraInput.UiCapturesMouse)
             {
                 TownNpc n = NpcUnderMouse();
                 if (n != null) tip = new List<TipLine> { new TipLine(n.R.GivenOrTypeName + ": " + n.Life + "/" + n.LifeMax) };
+                else tip = City.Shop.Tip(_player, TerraInput.MouseRoom(Cam));
             }
             TerraHud.ExternalTip = tip;
             TerraHud.ExternalTipItem = _itemTip;
@@ -376,7 +353,6 @@ namespace RwTerraria.UI
                 _chatPanel.Hide();
                 foreach (TextView t in _chat) t.Hide();
                 foreach (TextView t in _buttons) t.Hide();
-                DrawCost(0, 0f, 0f);
                 _portraitBack.isVisible = _portrait.isVisible = false;
                 _portraitFor = null;
                 _hoverButton = -1;
@@ -396,7 +372,7 @@ namespace RwTerraria.UI
                 if (i < lines) _chat[i].Show(_wrapped[i], panel.x + 20f, panel.y + 20f + i * 30f, 1f, textColor);
                 else _chat[i].Hide();
             }
-            List<Rect> rects = ButtonRects(ids, panel, out float coinX);
+            List<Rect> rects = ButtonRects(ids, panel);
             int hover = -1;
             byte b = (byte)_mouseText;
             Color bc = new Color32(b, (byte)(b / 1.1f), (byte)(b / 2), 255);
@@ -409,29 +385,10 @@ namespace RwTerraria.UI
                 float s = (h ? 1.2f : 0.9f) * ButtonFit(text);
                 Vector2 size = _buttons[i].Measure(text, s);
                 float x = rects[i].x - (h ? (1.2f - 0.9f) * rects[i].width * 0.5f : 0f);
-                Color tc = bc;
-                if (ids[i] == "heal" && NpcUi.HealCost(_player) > 0) { tc = Coins.Color(NpcUi.HealCost(_player)); tc.a = _mouseText / 255f; }
-                _buttons[i].Show(text, x, rects[i].center.y - size.y * 0.5f, s, tc);
+                _buttons[i].Show(text, x, rects[i].center.y - size.y * 0.5f, s, bc);
             }
             if (hover != _hoverButton) TerraSound.PlayUi(TerraSoundID.MenuTick);
             _hoverButton = hover;
-            int cost = ids.Contains("heal") ? NpcUi.HealCost(_player) : 0;
-            DrawCost(cost > 0 && coinX > 0f ? cost : 0, coinX, cost > 0 && coinX > 0f ? rects[ids.IndexOf("heal")].y + 6f : 0f);
-        }
-
-        private void DrawCost(long cost, float x, float y)
-        {
-            for (int i = 0; i < 4; i++)
-            {
-                if (cost <= 0) { _coinIcons[i].isVisible = false; _coinCounts[i].Hide(); continue; }
-                int type = 74 - i;
-                long n = System.Math.Min(999, type == 74 ? cost / Coins.Value(type) : cost / Coins.Value(type) % 100);
-                string tex = "Images/Coin_" + (type - 71);
-                Vector2 full = Textures.Size(tex);
-                float fh = full.y / 8f, cx = x + 24f * i;
-                Ui.Stretch(_coinIcons[i], Textures.Part(tex, 0, 0, (int)full.x, (int)fh), cx - full.x / 2f, y - fh / 2f, full.x, fh, Color.white);
-                _coinCounts[i].Show(n.ToString(), cx - 11f, y, 0.75f, Color.white);
-            }
         }
 
         public override void ClearSprites()

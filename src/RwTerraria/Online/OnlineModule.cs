@@ -4,8 +4,7 @@ using RwTerraria.Core;
 
 namespace RwTerraria.Online
 {
-    // 联机入口：启用了 Rain Meadow 时注册“Terraria”联机模式；没启用时这里的查询都按单人回答。
-    // 引用 Meadow 类型的代码在本目录其余文件里，只经这里在 Available 时调用，没装 Meadow 也不会加载它的程序集。
+    // 联机入口：Meadow 类型只在本目录其余文件里引用、经这里在 Available 时调用，没装 Meadow 就不加载它的程序集。
     internal static class OnlineModule
     {
         internal const string MeadowId = "henpemaz_rainmeadow";
@@ -33,7 +32,6 @@ namespace RwTerraria.Online
 
         internal static IEnumerable<Player> RemoteAvatars(RainWorldGame game) => InLobby ? Meadow.RemoteAvatars(game) : Array.Empty<Player>();
 
-        /// <summary>远端玩家的外观；本机玩家为 null。</summary>
         internal static PlayerSys.TerraAppearance LookOf(Player p) => InLobby ? Meadow.LookOf(p) : null;
 
         internal static void SendStrike(AbstractCreature target, int damage, float knockBack, int dir, bool crit, float mult, bool deflected) =>
@@ -41,10 +39,11 @@ namespace RwTerraria.Online
 
         internal static void SendBuff(AbstractCreature target, int type, int time) => TerraCombat.SendBuff(target, type, time);
 
+        internal static void SpendKarma(bool flowerFirst) => TerraWorldSync.SpendKarma(flowerFirst);
+
         /// <summary>正在套用别人发来的改动：这期间的改动不再转发。</summary>
         internal static bool Applying;
 
-        /// <summary>本游戏负责该房间（单人、联机时房间的控制者或还没人控制）。</summary>
         internal static bool OwnsRoom(Room room) => !InLobby || TerraWorldSync.OwnsRoom(room);
 
         internal static void ItemCreated(Items.WorldItem it)
@@ -57,20 +56,75 @@ namespace RwTerraria.Online
             if (InLobby && !Applying) TerraWorldSync.ItemDestroyed(it);
         }
 
-        /// <summary>该物品由别的游戏负责：已发出拾取申请，返回 true。</summary>
+        internal static void MarkReady() => Meadow.MarkReady();
+
+        internal static bool AllReady => Meadow.AllReady;
+
+        internal static int WaitingFor => Meadow.WaitingFor;
+
+        internal static bool AnyoneUp => Meadow.AnyoneUp;
+
+        internal static void SleepHere(string room) => Meadow.SleepHere(room);
+
+        internal static void HandOverRooms(RainWorldGame game)
+        {
+            if (!IsHost) TerraWorldSync.HandOverRooms(game);
+        }
+
         internal static bool RequestPickup(Items.WorldItem it) => InLobby && TerraWorldSync.RequestPickup(it);
+
+        internal static void ShopRequest(Room room, int op, int slot, string seen, int paid, string item) => TerraWorldSync.ShopRequest(room, op, slot, seen, paid, item);
+
+        internal static bool TryUseChest(Room room, Items.PlacedObject o) => !InLobby || TerraWorldSync.TryUseChest(room, o);
+
+        internal static void ChestClosed(Room room, Items.PlacedObject o)
+        {
+            if (InLobby) TerraWorldSync.ChestClosed(room, o);
+        }
+
+        internal static bool StackOnOwner(Room room, UnityEngine.Vector2 pos, int[] slots, Items.ItemStack[] items, bool smart) =>
+            InLobby && TerraWorldSync.StackOnOwner(room, pos, slots, items, smart);
+
+        internal static bool StackPending => InLobby && TerraWorldSync.StackPending;
+
+        internal static bool ChestBusy(Room room, Items.PlacedObject o) => InLobby && TerraWorldSync.ChestBusy(room, o);
 
         internal static void RoomUnloaded(Room room)
         {
             if (InLobby) TerraWorldSync.RoomUnloaded(room);
         }
 
-        /// <summary>别人控制的生物是哪个 Boss 的本体（控制者同步来的）；不是为 null。</summary>
         internal static string BossIdOf(Creature c) => InLobby ? Meadow.BossIdOf(c) : null;
+
+        internal static float[] BossPartsOf(Creature c) => InLobby ? Meadow.BossPartsOf(c) : null;
+
+        internal static void SendLeech(AbstractCreature head, AbstractCreature player, bool bit)
+        {
+            if (InLobby) TerraCombat.SendLeech(head, player, bit);
+        }
+
+        internal static void SendEmote(AbstractCreature player, int emote)
+        {
+            if (InLobby) TerraCombat.SendEmote(player, emote);
+        }
+
+        internal static void SendBossPart(AbstractCreature body, int part)
+        {
+            if (InLobby) TerraCombat.SendBossPart(body, part);
+        }
+
+        internal static void SendBossEvent(AbstractCreature body, string kind, UnityEngine.Vector2 at, UnityEngine.Vector2 look, AbstractCreature target)
+        {
+            if (InLobby) TerraCombat.SendBossEvent(body, kind, at, look, target ?? body);
+        }
+
+        internal static void SummonTo(string region, string room)
+        {
+            if (InLobby) TerraWorldSync.SendSummon(region, room);
+        }
 
         internal enum FlagOp { Set, Clear, Value, Add }
 
-        /// <summary>本机改了剧情标记或键值（value 为 null 是删除）：发给所有人。</summary>
         internal static void FlagChanged(FlagOp op, string key, string value, bool everywhere, bool milestone)
         {
             if (InLobby && !Applying) TerraWorldSync.SendFlag((int)op, key, value, everywhere, milestone);
@@ -86,7 +140,6 @@ namespace RwTerraria.Online
 
         internal static void PublishWorld(Saves.WorldInfo w) => Meadow.PublishWorld(w);
 
-        /// <summary>客户端看到的房主世界（不在本机存盘）；房主未开局时为 null。</summary>
         internal static Saves.WorldInfo HostWorld() => Meadow.HostWorld();
 
         internal static void PrepareLaunch(ProcessManager m)

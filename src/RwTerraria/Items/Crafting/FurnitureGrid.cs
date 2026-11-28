@@ -1,20 +1,22 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.VanillaDataSys;
 using RwTerraria.WorldSys;
 using UnityEngine;
 
 namespace RwTerraria.Items
 {
-    /// <summary>一件多格家具。泰拉格（1 格 = 1 小格），y 向下，(X, Y) 为左上格。</summary>
+    /// <summary>一件多格家具，(X, Y) 为左上泰拉格，y 向下。</summary>
     internal sealed class PlacedObject
     {
         internal int Item, Tile, X, Y, W, H, FrameX, FrameY;
         internal Placement P;
-        /// <summary>1 向右、-1 向左，关着为 0。</summary>
         internal int DoorOpen;
         internal LightSource Light;
-
+        internal CosmeticSprite Glow;
+        internal ItemStack[] Items;
+        internal string Name = "";
+        internal int Anim, Eat;
+        internal int Shape;
 
         internal Vector2Int Frame(int i, int j)
         {
@@ -26,10 +28,10 @@ namespace RwTerraria.Items
         internal int Height(int row) => P.CoordHeights[Mathf.Min(row, P.CoordHeights.Length - 1)];
     }
 
-    // 每个房间的家具层：只给泰拉玩家和掉落物当地形，不回写雨世界格子，生物照旧穿过。
+    // 每个房间的家具层：只给泰拉玩家和掉落物当地形，不回写雨世界格子。
     internal sealed class FurnitureGrid
     {
-        private static readonly ConditionalWeakTable<FineGrid, FurnitureGrid> Table = new ConditionalWeakTable<FineGrid, FurnitureGrid>();
+        private static readonly GameTable<FineGrid, FurnitureGrid> Table = new GameTable<FineGrid, FurnitureGrid>();
 
         internal static FurnitureGrid For(FineGrid g) => Table.GetValue(g, x => new FurnitureGrid(x));
 
@@ -44,6 +46,7 @@ namespace RwTerraria.Items
             Grid = g;
             g.ExtraSolid = (sx, sy) => SolidForPlayer(sx, g.Height - 1 - sy);
             g.ExtraPlatform = (sx, sy) => PlatformTop(sx, g.Height - 1 - sy);
+            g.ExtraShape = (sx, sy) => PlatformTop(sx, g.Height - 1 - sy) ? At(sx, g.Height - 1 - sy).Shape : 0;
         }
 
         private static long Key(int i, int j) => ((long)i << 32) | (uint)j;
@@ -77,44 +80,90 @@ namespace RwTerraria.Items
 
         private bool Wall(int i, int j) => Grid.WallBehind(i, Grid.Height - 1 - j);
 
-        // SolidTile 1、SolidWithTop 2、Table 4、SolidSide 8
-        private bool AnchorOk(int type, int i, int j)
+        private bool Beam(int i, int j) => Grid.Beam(i, Grid.Height - 1 - j);
+
+        // 锚定位：SolidTile 1、SolidWithTop 2、Table 4、SolidSide 8。
+        private bool AnchorOk(int type, int i, int j, FineGrid.Side face)
         {
-            if ((type & 1) != 0 && SolidBlock(i, j)) return true;
-            if ((type & 8) != 0 && SolidBlock(i, j)) return true;
             int sy = Grid.Height - 1 - j;
+            if ((type & 1) != 0 && SolidBlock(i, j) && Grid.ShapeAt(i, sy) == 0) return true;
+            if ((type & 8) != 0 && Grid.EdgeFull(i, sy, face)) return true;
             PlacedObject o = At(i, j);
             TileProps t = o == null ? null : TileProps.Get(o.Tile);
-            if ((type & 2) != 0 && (Grid.Platform(i, sy) || (t != null && t.SolidTop && o.Y == j))) return true;
+            if ((type & 2) != 0 && Grid.ShapeAt(i, sy) == 0 && (Grid.Platform(i, sy) || (t != null && t.SolidTop && o.Y == j))) return true;
             if ((type & 4) != 0 && t != null && t.Table && o.Y == j) return true;
             return false;
         }
 
-        private bool AnchorRow(int[] a, int x0, int y, bool horizontal, int len)
+        private bool AnchorRow(int[] a, int x0, int y, bool horizontal, int len, FineGrid.Side face)
         {
             if (!Placement.Has(a)) return true;
             for (int k = a[2]; k < a[2] + a[1] && k < len; k++)
-                if (!(horizontal ? AnchorOk(a[0], x0 + k, y) : AnchorOk(a[0], x0, y + k))) return false;
+                if (!(horizontal ? AnchorOk(a[0], x0 + k, y, face) : AnchorOk(a[0], x0, y + k, face))) return false;
             return true;
         }
 
-        internal string CanPlace(ItemDef def, int i, int j, out int x0, out int y0, out int frameX)
+        private bool RodInTheWay(int tile, int i, int j)
         {
-            Placement p = def.Place;
-            x0 = i - p.OriginX;
-            y0 = j - p.OriginY;
-            frameX = p.FrameX;
+            int rods = Grid.Rods(i >> 1, (Grid.Height - 1 - j) >> 1);
+            return SmartCursor.PlatformTiles.Contains(tile) ? (rods & FineGrid.HBeam) != 0 : rods != 0;
+        }
+
+        internal string CanPlace(ItemDef def, int i, int j, int dir, out int x0, out int y0, out int frameX, out Placement chosen)
+        {
+            string why = null;
+            x0 = y0 = frameX = 0;
+            chosen = null;
+            foreach (Placement p in def.Place.Variants ?? new[] { def.Place })
+            {
+                if (!Faces(p, dir)) continue;
+                x0 = i - p.OriginX;
+                y0 = j - p.OriginY;
+                frameX = p.FrameX;
+                why = Fits(def.CreateTile, p, x0, y0, ref frameX);
+                if (why == null) { chosen = p; return null; }
+            }
+            return why ?? "facing";
+        }
+
+        private static bool Faces(Placement p, int dir) => !(p.Dir == 1 && dir == 1 || p.Dir == 2 && dir == -1);
+
+        internal static Placement Facing(ItemDef def, int dir)
+        {
+            foreach (Placement p in def.Place.Variants ?? new[] { def.Place })
+                if (Faces(p, dir)) return p;
+            return def.Place;
+        }
+
+        internal Placement FittingVariant(ItemDef def, int x0, int y0)
+        {
+            foreach (Placement p in def.Place.Variants ?? new[] { def.Place })
+            {
+                int fx = p.FrameX;
+                if (Fits(def.CreateTile, p, x0, y0, ref fx) == null) return p;
+            }
+            return def.Place;
+        }
+
+        internal bool Fits(PlacedObject o, int x0, int y0)
+        {
+            int fx = o.FrameX;
+            return Fits(o.Tile, o.P, x0, y0, ref fx) == null;
+        }
+
+        private string Fits(int tile, Placement p, int x0, int y0, ref int frameX)
+        {
             for (int a = 0; a < p.W; a++)
                 for (int b = 0; b < p.H; b++)
-                    if (!Empty(x0 + a, y0 + b)) return "occupied";
-            if (def.CreateTile == 4) return TorchFrame(x0, y0, ref frameX) ? null : "nothing to attach to";
-            if (def.CreateTile == 19) return Supported1x1(x0, y0) ? null : "nothing to attach to";
+                    if (!Empty(x0 + a, y0 + b) || RodInTheWay(tile, x0 + a, y0 + b)) return "occupied";
+            if (tile == 4) return TorchFrame(x0, y0, ref frameX) ? null : "nothing to attach to";
+            if (tile == 19) return Supported1x1(x0, y0) ? null : "nothing to attach to";
             bool any = Placement.Has(p.Bottom) || Placement.Has(p.Top) || Placement.Has(p.Left) || Placement.Has(p.Right) || p.Wall;
             if (!any) return Supported1x1(x0, y0) ? null : "nothing to attach to";
-            if (!AnchorRow(p.Bottom, x0, y0 + p.H, true, p.W)) return "needs ground";
-            if (!AnchorRow(p.Top, x0, y0 - 1, true, p.W)) return "needs ceiling";
-            if (!AnchorRow(p.Left, x0 - 1, y0, false, p.H)) return "needs left wall";
-            if (!AnchorRow(p.Right, x0 + p.W, y0, false, p.H)) return "needs right wall";
+            if (!AnchorRow(p.Bottom, x0, y0 + p.H, true, p.W, FineGrid.Side.Top)) return "needs ground";
+            if (!AnchorRow(p.Top, x0, y0 - 1, true, p.W, FineGrid.Side.Bottom)) return "needs ceiling";
+            if (!AnchorRow(p.Left, x0 - 1, y0, false, p.H, FineGrid.Side.Right)) return "needs left wall";
+            if (!AnchorRow(p.Right, x0 + p.W, y0, false, p.H, FineGrid.Side.Left)) return "needs right wall";
             if (p.Wall)
                 for (int a = 0; a < p.W; a++)
                     for (int b = 0; b < p.H; b++)
@@ -125,8 +174,8 @@ namespace RwTerraria.Items
         private bool TorchFrame(int i, int j, ref int frameX)
         {
             if (SolidBlock(i, j + 1) || PlatformTop(i, j + 1)) { frameX = 0; return true; }
-            if (SolidBlock(i - 1, j)) { frameX = 22; return true; }
-            if (SolidBlock(i + 1, j)) { frameX = 44; return true; }
+            if (SolidBlock(i - 1, j) || Beam(i - 1, j)) { frameX = 22; return true; }
+            if (SolidBlock(i + 1, j) || Beam(i + 1, j)) { frameX = 44; return true; }
             if (Wall(i, j)) { frameX = 0; return true; }
             return false;
         }
@@ -137,15 +186,15 @@ namespace RwTerraria.Items
             for (int k = 0; k < 4; k++)
             {
                 int ni = i + (k == 0 ? 1 : k == 1 ? -1 : 0), nj = j + (k == 2 ? 1 : k == 3 ? -1 : 0);
-                if (SolidBlock(ni, nj) || Wall(ni, nj) || TileAt(ni, nj) == 19) return true;
+                if (SolidBlock(ni, nj) || Wall(ni, nj) || Beam(ni, nj) || Grid.Rope(ni, Grid.Height - 1 - nj) || TileAt(ni, nj) == 19) return true;
             }
             return false;
         }
 
-        internal PlacedObject Place(ItemDef def, int x0, int y0, int frameX)
+        internal PlacedObject Place(ItemDef def, Placement p, int x0, int y0, int frameX)
         {
-            Placement p = def.Place;
-            var o = new PlacedObject { Item = def.Type, Tile = def.CreateTile, X = x0, Y = y0, W = p.W, H = p.H, FrameX = frameX, FrameY = p.FrameY, P = p };
+            var o = new PlacedObject { Item = def.Type, Tile = def.CreateTile, X = x0, Y = y0, W = p.W, H = p.H, FrameX = frameX, FrameY = p.FrameY, P = p,
+                Items = Chests.IsContainer(def.CreateTile) ? new ItemStack[Chests.Slots] : null };
             Add(o);
             return o;
         }
@@ -158,9 +207,13 @@ namespace RwTerraria.Items
 
         private void AddCells(PlacedObject o)
         {
+            Repaint(o);
             for (int a = 0; a < o.W; a++)
                 for (int b = 0; b < o.H; b++)
+                {
                     _cells[Key(o.X + a, o.Y + b)] = o;
+                    if (RodInTheWay(o.Tile, o.X + a, o.Y + b)) Grid.SuppressNativeBeam((o.X + a) >> 1, (Grid.Height - 1 - o.Y - b) >> 1);
+                }
         }
 
         internal void Remove(PlacedObject o)
@@ -168,32 +221,41 @@ namespace RwTerraria.Items
             Objects.Remove(o);
             RemoveCells(o);
             if (o.Light != null) { o.Light.Destroy(); o.Light = null; }
+            o.Glow?.Destroy(); o.Glow = null;
+        }
+
+        private void Repaint(PlacedObject o)
+        {
+            if (!City.PlacedLook.Baked(o)) return;
+            for (int a = 0; a < o.W; a++)
+                for (int b = 0; b < o.H; b++)
+                {
+                    // 平台画面伸进上一小格，所在格在大格顶行时上一大格也要重画
+                    int tx = (o.X + a) >> 1, sy = Grid.Height - 1 - o.Y - b;
+                    foreach (int ty in new[] { sy >> 1, (sy + 1) >> 1 })
+                        if (Grid.InTiles(tx, ty)) Grid.Touch(tx, ty);
+                }
         }
 
         private void RemoveCells(PlacedObject o)
         {
+            Repaint(o);
             for (int a = 0; a < o.W; a++)
                 for (int b = 0; b < o.H; b++)
                     if (At(o.X + a, o.Y + b) == o) _cells.Remove(Key(o.X + a, o.Y + b));
         }
 
-        internal List<PlacedObject> Unsupported()
+        internal bool HasSupport(PlacedObject o)
         {
-            var bad = new List<PlacedObject>();
-            foreach (PlacedObject o in Objects)
+            for(int a=0;a<o.W;a++)for(int b=0;b<o.H;b++)if(At(o.X+a,o.Y+b)==o)_cells.Remove(Key(o.X+a,o.Y+b));
+            try
             {
-                if (o.Tile == 11) continue;
-                ItemDef def = ItemDef.Get(o.Item);
-                if (def?.Place == null) continue;
-                RemoveCells(o);
-                string why = CanPlace(def, o.X + def.Place.OriginX, o.Y + def.Place.OriginY, out _, out _, out int fx);
-                if (why == null && o.Tile == 4) o.FrameX = fx;
-                AddCells(o);
-                if (why != null) bad.Add(o);
+                int fx=o.FrameX;
+                if(o.Tile==11){ItemDef def=ItemDef.Get(o.Item);return def?.Place!=null&&Fits(10,def.Place,o.DoorOpen>0?o.X:o.X+1,o.Y,ref fx)==null;}
+                return Fits(o.Tile,o.P,o.X,o.Y,ref fx)==null;
             }
-            return bad;
+            finally{for(int a=0;a<o.W;a++)for(int b=0;b<o.H;b++)_cells[Key(o.X+a,o.Y+b)]=o;}
         }
-
 
         internal bool ToggleDoor(PlacedObject o, int dir)
         {
@@ -232,16 +294,5 @@ namespace RwTerraria.Items
         }
 
         private static readonly Placement OpenDoorPlacement = new Placement { W = 2, H = 3, CoordWidth = 16, CoordPadding = 2, CoordHeights = new[] { 16, 16, 16 } };
-
-        internal int PlatformColumn(int i, int j)
-        {
-            bool l = TileAt(i - 1, j) == 19, r = TileAt(i + 1, j) == 19;
-            if (l && r) return 0;
-            if (l) return SolidBlock(i + 1, j) ? 72 : 18;
-            if (r) return SolidBlock(i - 1, j) ? 54 : 36;
-            if (SolidBlock(i - 1, j)) return 54;
-            if (SolidBlock(i + 1, j)) return 72;
-            return 90;
-        }
     }
 }

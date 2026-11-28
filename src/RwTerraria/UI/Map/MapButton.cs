@@ -2,7 +2,7 @@ using RwTerraria.PlayerSys;
 
 namespace RwTerraria.UI
 {
-    // 雨世界地图不响应按键（地图键归全屏地图），仍在后台记录探索。须在 MovementModule 之后注册。
+    // 雨世界地图只在后台记录探索、不响应按键；须在 MovementModule 之后注册。
     internal static class MapButton
     {
         internal static void Enable()

@@ -48,7 +48,6 @@ namespace RwTerraria.VanillaDataSys
             catch { return false; }
         }
 
-        // 玩家不做任何设置：依次试 Steam 为该游戏登记的安装位置、雨世界所在的 Steam 库、Steam 的全部库、GOG、各盘常见的库目录。
         private static IEnumerable<string> Candidates()
         {
             string[] views = { "", @"WOW6432Node\" };

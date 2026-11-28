@@ -4,13 +4,12 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>爆炸共用：伤到主人与爆炸粉尘。</summary>
     internal static class Explosions
     {
         internal static void HurtOwner(Proj p)
         {
             Player pl = p.Host.Player;
-            if (pl == null || pl.dead) return;
+            if (pl == null || pl.dead || pl.inShortcut) return;
             ItemUser u = p.Owner;
             Rect body = u.Body;
             if (!p.Box.Overlaps(body)) return;

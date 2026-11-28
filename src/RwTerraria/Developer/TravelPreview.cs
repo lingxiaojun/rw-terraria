@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace RwTerraria.Developer
 {
-    // One background file read at a time. Texture creation and atlas disposal are main-thread only.
+    // 传送预览图：后台一次只读一个文件，建贴图与释放图集只在主线程。
     internal sealed class TravelPreview : IDisposable
     {
         internal sealed class Image
@@ -22,7 +22,8 @@ namespace RwTerraria.Developer
         private readonly Queue<(string Region, string Room, string File)> _order = new Queue<(string, string, string)>();
         private Task<MapGeometry> _read;
         private MapRoom _reading;
-        private int _frame = -1;
+        private int _frame = -1, _liveFrame = -1;
+        private readonly Dictionary<string, Room> _live = new Dictionary<string, Room>();
         private readonly HashSet<string> _dirty = new HashSet<string>();
         internal TravelPreview() { FineGrid.TileChanged += Changed; }
         private void Changed(FineGrid grid, int x, int y) => _dirty.Add(grid.Room.abstractRoom.name);
@@ -34,7 +35,7 @@ namespace RwTerraria.Developer
             if (_images.TryGetValue(key, out Image image))
             {
                 RainWorldGame game = DeveloperModule.Game;
-                Room live = game?.world.region?.name == room.Region ? game.world.GetAbstractRoom(room.Name)?.realizedRoom : null;
+                Room live = game?.world.region?.name == room.Region ? Live(game.world, room.Name) : null;
                 if (live != null && live.ReadyForPlayer && (image.Snapshot != live || _dirty.Remove(room.Name)))
                 {
                     image.Geometry = MapGeometry.FromRoom(live); image.Snapshot = live;
@@ -56,6 +57,18 @@ namespace RwTerraria.Developer
             string path = room.FilePath;
             _read = Task.Run(() => MapGeometry.Read(path));
             return null;
+        }
+
+        // 地图上每间房每帧都要问一次是否已载入，按名字查世界会分配，改成每帧建一次已载入房间的表
+        private Room Live(World world, string name)
+        {
+            if (_liveFrame != Time.frameCount)
+            {
+                _liveFrame = Time.frameCount;
+                _live.Clear();
+                foreach (Room r in world.activeRooms) _live[r.abstractRoom.name] = r;
+            }
+            return _live.TryGetValue(name, out Room live) ? live : null;
         }
 
         internal void Tick()

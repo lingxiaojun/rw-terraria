@@ -2,7 +2,6 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 智能光标开启时换用 Cursor_12 描边与 Cursor_1；快速移动/收藏时只画白色 Cursor_N
     internal sealed class TerraCursor
     {
         private static readonly Color32 MouseColor = new Color32(255, 50, 95, 255);

@@ -8,11 +8,12 @@ namespace RwTerraria.Combat
         {
             PlayerHooks.Enable();
             PlayerConcealment.Enable();
-            DischargeRing.Enable();
-            Projectiles.Blowgun.Enable();
+            CentiArmor.Enable();
+            Projectiles.PoisonNeedle.Enable();
+            Projectiles.SwarmSpiders.Enable();
             CreatureHooks.Enable();
             CreatureRain.Enable();
-            MeleeProcs.Register();
+            CreatureFights.Enable();
             CreatureHealthBars.Enable();
         }
     }

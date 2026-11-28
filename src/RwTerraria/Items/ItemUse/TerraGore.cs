@@ -1,15 +1,11 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using RwTerraria.WorldSys;
 using UnityEngine;
 
 namespace RwTerraria.Items
 {
-    /// <summary>
-    /// 每房间一个：不粘地的烟团（11–13、61–63、435–437）。
-    /// 泰拉 px（y 向下），按 60 帧/秒推进；池满时丢弃新的。
-    /// </summary>
+    // 每房间一个的泰拉烟团池，池满时丢弃新的。
     internal sealed class TerraGore : CosmeticSprite
     {
         private const int GorePool = 128;
@@ -21,7 +17,7 @@ namespace RwTerraria.Items
             internal int Type, Alpha;
         }
 
-        private static readonly ConditionalWeakTable<Room, TerraGore> Table = new ConditionalWeakTable<Room, TerraGore>();
+        private static readonly GameTable<Room, TerraGore> Table = new GameTable<Room, TerraGore>();
 
         private readonly FineGrid _grid;
         private readonly List<Smoke> _smoke = new List<Smoke>();
@@ -29,6 +25,15 @@ namespace RwTerraria.Items
         private float _frameAcc;
 
         private TerraGore(FineGrid grid) { _grid = grid; }
+
+        internal void Shift(float dx)
+        {
+            foreach (Smoke s in _smoke)
+            {
+                s.Position.x += dx / TerraScale.Px;
+                s.LastPos.x += dx / TerraScale.Px;
+            }
+        }
 
         internal static TerraGore For(Room room)
         {

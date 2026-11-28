@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "回响对话 dialogue/echo.json",
+  "description": "泰拉存档里替换原版回响的个别句子，其余照原版。",
+  "type": "object",
+  "properties": {
+    "lines": {
+      "type": "object",
+      "description": "原版对话文件号（1 CC、2 SI、3 LF、4 SH、5 UW、6 SB）→ 第几句（从 1 数，不计空行）→ 替换文本。",
+      "propertyNames": { "pattern": "^[0-9]+$" },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": { "pattern": "^[1-9][0-9]*$" },
+        "additionalProperties": { "$ref": "common.schema.json#/$defs/text" }
+      }
+    }
+  },
+  "additionalProperties": false
+}

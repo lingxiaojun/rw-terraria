@@ -1,17 +1,16 @@
 using System;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 
 namespace RwTerraria.Progression
 {
-    // 本 mod 的世界数据（标记与键值）：回滚类键（Saves.SaveKeys 声明）存在 SaveState、只随冬眠写盘；其余存在 DeathPersistentSaveData、死亡也保存。
-    // 里程碑（Milestone 作用域）期间写的回滚类键在死亡保留处也写一份，读时合并。值不能含 '<' 和 '='。
+    // 本 mod 的世界数据：回滚类键存在 SaveState 随冬眠写盘，其余存在 DeathPersistentSaveData；值不能含 '<' 和 '='。
     internal static class SaveFlags
     {
         private sealed class Store
         {
             internal List<string> Strings;
             internal string Flags, Values, Sep;
+            internal Store Last;
         }
 
         private static readonly Store Dpsd = new Store { Flags = "RWTERRARIA<dpB>", Values = "RWTERRARIAVAL<dpB>", Sep = "<dpC>" };
@@ -44,15 +43,17 @@ namespace RwTerraria.Progression
         private static Store[] WriteTo(RainWorldGame game, string key) =>
             RollsBack(key) && !InMilestone ? new[] { SavedOf(game) } : Of(game, key);
 
-        private static Store With(Store kind, List<string> strings) =>
-            strings == null ? null : new Store { Strings = strings, Flags = kind.Flags, Values = kind.Values, Sep = kind.Sep };
-
-        internal static bool Has(RainWorldGame game, string flag)
+        // 每帧都有查询，同一份存档列表复用上次的 Store
+        private static Store With(Store kind, List<string> strings)
         {
-            foreach (Store s in Of(game, flag))
-                if (Read(s, false).Contains(flag)) return true;
-            return false;
+            if (strings == null) return null;
+            Store last = kind.Last;
+            if (last?.Strings != strings) kind.Last = last = new Store { Strings = strings, Flags = kind.Flags, Values = kind.Values, Sep = kind.Sep };
+            return last;
         }
+
+        internal static bool Has(RainWorldGame game, string flag) =>
+            Find(DpsdOf(game), false, flag, out _) || RollsBack(flag) && Find(SavedOf(game), false, flag, out _);
 
         internal static void Set(RainWorldGame game, string flag)
         {
@@ -94,23 +95,43 @@ namespace RwTerraria.Progression
             return r;
         }
 
-        internal static string Value(RainWorldGame game, string key)
-        {
-            foreach (Store s in Of(game, key))
-            {
-                string v = Value(s, key);
-                if (v != null) return v;
-            }
-            return null;
-        }
+        internal static string Value(RainWorldGame game, string key) =>
+            (RollsBack(key) ? Value(SavedOf(game), key) : null) ?? Value(DpsdOf(game), key);
+
+        internal static string Value(SaveState save, string key) => Value(With(Saved, save?.unrecognizedSaveStrings), key);
 
         internal static string Value(DeathPersistentSaveData d, string key) => Value(With(Dpsd, d?.unrecognizedSaveStrings), key);
 
-        private static string Value(Store s, string key)
+        private static readonly Dictionary<string, KeyValuePair<string, Dictionary<string, string>>> Parsed = new Dictionary<string, KeyValuePair<string, Dictionary<string, string>>>();
+
+        private static string Value(Store s, string key) => Find(s, true, key, out string v) ? v : null;
+
+        private static bool Find(Store s, bool values, string key, out string value)
         {
-            foreach (string e in Read(s, true))
-                if (e.Length > key.Length && e[key.Length] == '=' && e.StartsWith(key)) return e.Substring(key.Length + 1);
-            return null;
+            value = null;
+            if (s == null) return false;
+            string prefix = values ? s.Values : s.Flags;
+            foreach (string e in s.Strings)
+            {
+                if (!e.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                Dictionary<string, string> map;
+                lock (Parsed)
+                {
+                    if (Parsed.TryGetValue(prefix, out var last) && ReferenceEquals(last.Key, e)) map = last.Value;
+                    else
+                    {
+                        map = new Dictionary<string, string>();
+                        foreach (string f in e.Substring(prefix.Length).Split(new[] { s.Sep }, StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            int i = values ? f.IndexOf('=') : f.Length;
+                            if (i > 0 && !map.ContainsKey(f.Substring(0, i))) map[f.Substring(0, i)] = values ? f.Substring(i + 1) : "";
+                        }
+                        Parsed[prefix] = new KeyValuePair<string, Dictionary<string, string>>(e, map);
+                    }
+                }
+                if (map.TryGetValue(key, out value)) return true;
+            }
+            return false;
         }
 
         internal static List<string> Values(RainWorldGame game, string key)
@@ -154,7 +175,6 @@ namespace RwTerraria.Progression
                 string k = map(f, ref none);
                 if (k != null) flags.Add(k);
             }
-            // 改名撞上已有的键：story: 下的计数相加，其余保留已有的值
             var raw = new HashSet<string>();
             var kept = new Dictionary<string, string>();
             var moved = new List<KeyValuePair<string, string>>();
@@ -186,16 +206,25 @@ namespace RwTerraria.Progression
             if (entries.Count > 0) s.Strings.Add(prefix + string.Join(s.Sep, new List<string>(entries).ToArray()));
         }
 
-        private static HashSet<string> Read(Store s, bool values)
+        private static HashSet<string> Read(Store s, bool values) => new HashSet<string>(Entries(s, values));
+
+        private static readonly Dictionary<string, KeyValuePair<string, string[]>> Split = new Dictionary<string, KeyValuePair<string, string[]>>();
+
+        private static IEnumerable<string> Entries(Store s, bool values)
         {
-            var r = new HashSet<string>();
-            if (s == null) return r;
+            if (s == null) yield break;
             string prefix = values ? s.Values : s.Flags;
             foreach (string e in s.Strings)
-                if (e.StartsWith(prefix))
-                    foreach (string f in Regex.Split(e.Substring(prefix.Length), Regex.Escape(s.Sep)))
-                        if (f.Length > 0) r.Add(f);
-            return r;
+            {
+                if (!e.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                string[] parts;
+                lock (Split)
+                {
+                    if (Split.TryGetValue(prefix, out var last) && ReferenceEquals(last.Key, e)) parts = last.Value;
+                    else Split[prefix] = new KeyValuePair<string, string[]>(e, parts = e.Substring(prefix.Length).Split(new[] { s.Sep }, StringSplitOptions.RemoveEmptyEntries));
+                }
+                foreach (string f in parts) yield return f;
+            }
         }
     }
 }

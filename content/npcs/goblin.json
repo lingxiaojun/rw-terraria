@@ -1,0 +1,25 @@
+{
+  "npc": 107,
+  "head": 9,
+  "sprite": "Images/NPC_107",
+  "frames": 25,
+  "extraFrames": 9,
+  "life": 250,
+  "defense": 15,
+  "names": "GoblinTinkererNames",
+  "buttons": ["shop", "reforge"],
+  "shop": [
+    {"item": "RocketBoots"},
+    {"item": "Ruler"},
+    {"item": "TinkerersWorkshop"},
+    {"item": "GrapplingHook"},
+    {"item": "Toolbelt"},
+    {"item": "SpikyBall"}
+  ],
+  "lines": [
+    "LegacyDialog.132",
+    "LegacyDialog.133",
+    "LegacyDialog.134",
+    "LegacyDialog.135"
+  ]
+}

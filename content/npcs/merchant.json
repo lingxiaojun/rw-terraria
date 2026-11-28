@@ -1,0 +1,73 @@
+{
+  "npc": 17,
+  "head": 2,
+  "sprite": "Images/NPC_17",
+  "frames": 25,
+  "extraFrames": 9,
+  "life": 250,
+  "defense": 15,
+  "names": "MerchantNames",
+  "buttons": [
+    "shop"
+  ],
+  "shop": [
+    {
+      "item": "MiningHelmet",
+      "price": 40000
+    },
+    {
+      "item": "IronAnvil",
+      "price": 5000,
+      "when": {
+        "has": "IronBar"
+      }
+    },
+    {
+      "item": "CopperPickaxe",
+      "price": 500
+    },
+    {
+      "item": "rw:GelLantern",
+      "price": 50
+    },
+    {
+      "item": "Bottle",
+      "price": 20
+    },
+    {
+      "item": "LesserHealingPotion",
+      "price": 300
+    },
+    {
+      "item": "LesserManaPotion",
+      "price": 100
+    },
+    {
+      "item": "Shuriken",
+      "price": 15
+    },
+    {
+      "item": "Rope",
+      "price": 10
+    },
+    {
+      "item": "PiggyBank"
+    },
+    {
+      "item": "Safe",
+      "price": 200000
+    },
+    {
+      "item": "Sickle",
+      "price": 6000
+    }
+  ],
+  "lines": [
+    "LegacyDialog.4",
+    "LegacyDialog.5",
+    "LegacyDialog.10",
+    {"say": {"zh": "老兄，今天真闷热啊！我这就有通风透气性能良好的盔甲。", "en": "Boy, it's muggy today! I do have some perfectly ventilated armor."}},
+    "LegacyDialog.8",
+    "LegacyDialog.9"
+  ]
+}

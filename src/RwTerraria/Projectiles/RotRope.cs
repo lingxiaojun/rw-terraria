@@ -84,12 +84,12 @@ namespace RwTerraria.Projectiles
         {
             int x = TerraCollision.Cell(p.x), y = TerraCollision.Cell(p.y);
             if (!t.Solid(x, y)) return;
-            float left = p.x - x * 16f, top = p.y - y * 16f;
-            float edge = Mathf.Min(Mathf.Min(left, 16f - left), Mathf.Min(top, 16f - top));
-            if (edge == left) p.x = x * 16f - 0.1f;
-            else if (edge == 16f - left) p.x = (x + 1) * 16f + 0.1f;
-            else if (edge == top) p.y = y * 16f - 0.1f;
-            else p.y = (y + 1) * 16f + 0.1f;
+            float left = p.x - x * TerraTiles.Tile, top = p.y - y * TerraTiles.Tile;
+            float edge = Mathf.Min(Mathf.Min(left, TerraTiles.Tile - left), Mathf.Min(top, TerraTiles.Tile - top));
+            if (edge == left) p.x = x * TerraTiles.Tile - 0.1f;
+            else if (edge == TerraTiles.Tile - left) p.x = (x + 1) * TerraTiles.Tile + 0.1f;
+            else if (edge == top) p.y = y * TerraTiles.Tile - 0.1f;
+            else p.y = (y + 1) * TerraTiles.Tile + 0.1f;
         }
 
         public override void Update(bool eu)

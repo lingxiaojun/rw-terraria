@@ -1,0 +1,10 @@
+{
+  "body": {"from": "JetFish"},
+  "bestiary": {"region": "SL"},
+  "lethality": "low",
+  "damageRatio": { "hit": 0.73 },
+  "knockbackResist": 0.9,
+  "drops": {
+    "items": []
+  }
+}

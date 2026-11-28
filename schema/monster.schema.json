@@ -1,26 +1,37 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "怪 base/monsters/<id>/monster.json",
-  "description": "一只怪。id 即目录名：雨世界生物的派生怪用雨世界类型名（如 PinkLizard），泰拉怪与 Boss 用小写下划线（如 green_slime）。图片约定见 DEV.md。数值写出场阶段的值，之后按 growth 成长；作 Boss 本体时开战再按难度倍率缩放血量与伤害。行为类与招式的参数也写在这里（未列出的键；单位为秒、雨世界 px、px/tick）。",
+  "title": "怪 monsters/<id>/monster.json",
+  "description": "一只怪。id 即目录名：雨世界生物的派生怪用雨世界类型名（如 PinkLizard），泰拉怪与 Boss 用小写下划线（如 green_slime）。图片约定见 DEV.md。作 Boss 本体时开战再按难度倍率缩放血量与伤害。行为类与招式的参数也写在这里（未列出的键；单位为秒、雨世界 px、px/tick）。",
   "type": "object",
-  "required": ["stage"],
   "properties": {
-    "textures": { "$ref": "textures.schema.json", "description": "本怪专用图片替换；键为 Images/...、atlas:元素名，或 icon、feather 等已命名部件；值为 content 内 PNG 路径。身体及本怪弹幕共用，其他怪不受影响。" },
+    "regions": { "type": "object", "additionalProperties": { "type": "object" }, "description": "区域代码 → 在该区域时叠加的覆盖，字段同本文件。" },
+    "ascendImmune": { "type": "boolean", "description": "回响超度对它无效（最终 Boss 不该被一下打掉）。缺省 false。" },
     "standalone": { "type": "boolean", "description": "false：只能依附本体或由别的怪放出的短命弹体（如月亮领主的手），单独放置即消失；测试器不单独列出，到对应 Boss 战里测。缺省 true。" },
-    "stage": { "type": "integer", "minimum": 1, "description": "出场阶段（必填）。" },
+    "slugcat": {
+      "type": "object",
+      "description": "NPC 猫（body.from 为 SlugNPC）的成年职业。有 hue、saturation、lightness 时毛色按 ID 种子在范围内取（HSL 各分量 0~1），没有时用原版 NPC 按 ID 种子的毛色。没有此块的是原版幼崽。伤害键 throw、slam、roll 乘雨世界伤害值，default 是接触伤害。",
+      "required": ["class"],
+      "properties": {
+        "class": { "type": "string", "description": "SlugcatStats.Name，如 Gourmand。" },
+        "hue": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+        "saturation": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+        "lightness": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+      },
+      "additionalProperties": false
+    },
     "bestiary": {
       "type": "object",
-      "description": "有此块即进图鉴（击杀过即解锁）；编号按 阶段 → 区域（各 stage.json 的 regions 列出顺序，没列出的按字母排在后面）→ order → 怪 id 排序自动生成，只用于显示，不进存档。显示名在文本表 monster.<id>，简介 bestiary.<id>。",
+      "description": "有此块即进图鉴（击杀过即解锁）；编号按 区域（各 stage.json 的 regions 列出顺序，没列出的按字母排在后面）→ order → 怪 id 排序自动生成，只用于显示，不进存档。显示名在文本表 monster.<id>，简介 bestiary.<id>。",
       "required": ["region"],
       "properties": {
         "region": { "type": "string", "description": "典型区域代码（图框背景用该区域的插画）。" },
-        "order": { "type": "integer", "description": "同阶段同区域内的排序微调，缺省 0，小的在前。" }
+        "order": { "type": "integer", "description": "同区域内的排序微调，缺省 0，小的在前。" }
       },
       "additionalProperties": false
     },
     "body": {
       "type": "object",
-      "description": "身体来源。雨世界：{from: CreatureTemplate.Type, scale, speed, tint, tongue, jump}（scale/speed/tint/tongue/jump 对蜥蜴类有效；狼蛛类接 scale、tint 与 legs、bulk、bristle；蜈蚣类接 segments、speed）；泰拉：{from: \"terra\", npc, aiStyle, width, height, scale, frames, color, alpha, addHeight, noGravity, noTileCollide, sprite, variants}，伤害键 hit（缺省 default）为接触伤害。没有 body 的怪由 Boss 生成本体。",
+      "description": "身体来源。雨世界：{from: CreatureTemplate.Type, scale, speed, tint, hitScale}（狼蛛类另接 legs、bulk、bristle；蜈蚣类接 segments）；泰拉：{from: \"terra\", npc, aiStyle, width, height, scale, frames, color, alpha, noGravity, noTileCollide, sprite}，伤害键 hit（缺省 default）为接触伤害。没有 body 的怪由 Boss 生成本体。",
       "required": ["from"],
       "properties": {
         "from": { "type": "string" },
@@ -36,53 +47,12 @@
         "bristle": { "type": "number", "description": "狼蛛类：鬃毛按 tint 着色的强度，不随房间暗度褪色。" },
         "speed": { "type": "number", "description": "蜥蜴类提速；蜈蚣类放大飞行的身体前推与头部牵引。" },
         "segments": { "type": "integer", "minimum": 3, "description": "蜈蚣类：节数，粗细、质量随之重算。" },
-        "tongue": { "type": "boolean", "description": "蜥蜴类：长舌头（照 Remix 的 Alpha 红蜥蜴）。" },
-        "jump": {
-          "type": "object",
-          "description": "蜥蜴类：加青蜥蜴的跳（连跳、跳跃环，喷气按 effectColor 着色）。",
-          "properties": { "search": { "type": "integer", "description": "每 tick 试算弹道的倍数，越大落点越准；缺省 1 同青蜥蜴。" } }
-        },
         "frames": { "type": "integer", "description": "Main.npcFrameCount。" },
         "color": { "$ref": "#/$defs/rgba" },
         "alpha": { "type": "integer" },
         "tint": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
         "noGravity": { "type": "boolean" },
-        "noTileCollide": { "type": "boolean" },
-        "addHeight": { "type": "number", "description": "贴图下移（泰拉 px）。" },
-        "variants": {
-          "type": "array",
-          "description": "外观变体：同 AI 同帧数、只换贴图的泰拉类型，每只按 EntityID 照权重抽一张。",
-          "items": { "type": "object", "properties": { "npc": { "type": "integer" }, "sprite": { "type": "string", "description": "可指定本项目 PNG；省略时取该 npc 的泰拉图。" }, "weight": { "type": "number", "description": "缺省 1。" } } }
-        }
-      }
-    },
-    "spit": {
-      "type": "object",
-      "description": "蜥蜴口水（雨世界红蜥蜴）粘上玩家时给的减益。",
-      "properties": { "buff": { "type": "integer", "description": "泰拉增益号。" }, "seconds": { "type": "number", "description": "缺省 3。" } }
-    },
-    "growth": {
-      "type": "object",
-      "description": "成长：当前阶段比 from 高几个等效级（game.json 的 growthSteps）就线性加几份；缺项用 game.json 的 growth，0 为不长。小动物、伤害全为 0 的不成长；Boss 本体同样成长。",
-      "properties": {
-        "from": { "type": "integer", "description": "开始成长的阶段，缺省为 stage。" },
-        "life": { "type": "number" },
-        "damage": { "type": "number" },
-        "defense": { "type": "number" }
-      },
-      "additionalProperties": false
-    },
-    "spawn": {
-      "type": "array",
-      "description": "刷怪规则：雨世界生成的生物按 EntityID 确定性抽签决定属于哪只怪（同一只每次读档一样）；不中任何规则就是与类型同名的怪（没有定义用默认数值）。按当前阶段合并后的定义取，从某阶段起才出现就在该阶段的 monsters.json 里写 spawn+。",
-      "items": {
-        "type": "object",
-        "required": ["replaces"],
-        "properties": {
-          "replaces": { "type": "string", "description": "雨世界类型，应与 body.from 相同。" },
-          "regions": { "$ref": "#/$defs/strings", "description": "不写为任意区域。" },
-          "chance": { "type": "number", "minimum": 0, "maximum": 1 }
-        }
+        "noTileCollide": { "type": "boolean" }
       }
     },
     "appear": {
@@ -92,9 +62,7 @@
         "type": "object",
         "properties": {
           "regions": { "$ref": "#/$defs/strings", "description": "不写为任意区域。" },
-          "subregions": { "$ref": "#/$defs/strings", "description": "不写为任意子区域。" },
           "time": { "enum": ["day", "night", "worldNight", "any"], "description": "day / night 同雨世界的昼夜：只有带 DayNight 效果的房间在周期结束、天色转入夜晚后才算夜，其余房间永远是白天；worldNight 只看全局时刻（周期结束后过黄昏，同落星），不要求 DayNight 效果；any 不限。" },
-          "noRain": { "type": "boolean", "description": "只在从不下雨的房间（DangerType 为 None，如高墙顶部）。" },
           "weight": { "type": "number" },
           "max": { "type": "integer", "minimum": 1, "description": "已加载房间里该怪同时存活达到这个数就不再按这条刷。" },
           "meteorite": { "type": "boolean", "description": "只在陨石区刷：玩家所在房间有不少于 75 块陨石时现象层只刷这些、间隔 ×0.4。" },
@@ -103,77 +71,54 @@
       }
     },
     "ai": { "type": "object", "description": "泰拉 aiStyle 行为类的参数。" },
-    "life": { "$ref": "#/$defs/stat" },
+    "life": { "type": "number", "description": "雨世界生物不写时按原版抗伤 R 算血量 150×R^0.8、防御 10×√R（≤20），伤害 40×√(杀伤/0.33)，钱 250×(血/150)^0.7×(伤/40)^0.3；写了 life 就全部手写。蜈蚣类按每只体型换算等效韧性。defense、damage、drops.value 单独写时也覆盖公式。" },
+    "lethality": { "enum": ["none", "low", "mid", "high"], "description": "非蜥蜴雨世界生物的杀伤档（0 / 0.33 / 1 / 4），缺省 mid；蜥蜴取原版 biteDamage × biteDamageChance。" },
+    "damageRatio": { "type": "object", "description": "公式伤害下其他伤害键相对 default 的倍率。", "additionalProperties": { "type": "number" } },
     "defense": { "type": "number" },
     "knockbackResist": { "type": "number" },
     "damage": {
       "type": "object",
-      "description": "伤害键（grab/shock/hit/throw/explosion/tusk/dart/swarm/招式键/default）→ 伤害，缺项取 default；可写 [最小, 最大] 按蜈蚣体型插值。swarm 是每只粘在玩家身上的小蜘蛛每秒的持续伤害，粘几只叠几份。",
+      "description": "伤害键（grab/shock/hit/throw/tusk/dart/swarm/招式键/default）→ 伤害，缺项取 default。swarm 是每只粘在玩家身上的小蜘蛛每秒的持续伤害，粘几只叠几份。",
       "patternProperties": { "^_": {} },
-      "additionalProperties": { "$ref": "#/$defs/stat" }
+      "additionalProperties": { "type": "number" }
     },
     "knockback": { "type": "object", "description": "伤害键 → 击退倍率。", "patternProperties": { "^_": {} }, "additionalProperties": { "type": "number" } },
-    "difficulty": {
-      "type": "object",
-      "description": "按类型的难度系数：expert 项专家起生效，master 项大师再乘，叠在 game.json 的 life / damage 上；Boss 本体写了它就不用 bossLife / bossDamage。",
-      "properties": {
-        "expert": { "$ref": "#/$defs/lifeDamage" },
-        "master": { "$ref": "#/$defs/lifeDamage" }
-      },
-      "additionalProperties": false
-    },
     "drops": { "$ref": "#/$defs/drops" },
     "hitBuff": {
       "description": "接触命中玩家（含雨世界生物的咬、抓）后掷的减益（如陨石头 1/3 着火）；写成列表时按顺序掷、中一项即停。",
       "oneOf": [{ "$ref": "#/$defs/hitBuff" }, { "type": "array", "items": { "$ref": "#/$defs/hitBuff" } }]
     },
-    "plates": { "type": "object", "description": "蜈蚣类甲片：每节一片，挡下打在上面的伤害（减半防御后扣甲片血），扣完脱落。", "properties": { "life": { "type": "number" } }, "additionalProperties": false },
-    "hold": { "type": "object", "description": "拟态草、巨藻抓住玩家后的拖拽。", "properties": { "pull": { "type": "number", "description": "每 tick 把玩家往根部挪这么多（泰拉 px/帧），玩家自己的移动照常叠加。" } } },
-    "critter": { "type": "boolean", "description": "小动物：一击即死、不成长。" },
+    "critter": { "type": "boolean", "description": "小动物：一击即死。" },
+    "passive": { "type": "boolean", "description": "中立生物：召唤物和追踪弹不主动追，被鞭子标记或手动指定时才打。" },
+    "invulnerable": { "type": "boolean", "description": "完全免伤（如守卫）。" },
     "buffImmune": { "description": "免疫的增益号，或 \"all\"。", "oneOf": [{ "const": "all" }, { "type": "array", "items": { "type": "integer" } }] },
-    "hitSound": { "type": "string", "description": "雨世界 SoundID 名。" },
-    "deathSound": { "type": "string", "description": "雨世界 SoundID 名。" },
     "blood": { "type": "integer", "description": "受击血尘粒子（如史莱姆 4，按 color 着色），-1 不出。" },
-    "bloodAlpha": { "type": "integer", "description": "血尘 alpha；缺省时泰拉身体取 body 的 alpha。" },
-    "bloodColor": { "$ref": "#/$defs/rgba", "description": "血尘颜色；缺省时泰拉身体取 body 的 color。" },
     "smashPlaced": { "type": "boolean", "description": "打碎碰到的玩家放置物。" }
   },
   "$defs": {
     "item": { "$ref": "common.schema.json#/$defs/item" },
     "strings": { "type": "array", "items": { "type": "string" } },
     "rgba": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 4 },
-    "stat": { "oneOf": [{ "type": "number" }, { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }] },
     "chance": { "$ref": "common.schema.json#/$defs/chance" },
     "hitBuff": { "type": "object", "properties": { "buff": { "type": "integer" }, "time": { "type": "integer" }, "chance": { "$ref": "#/$defs/chance" } } },
-    "lifeDamage": { "type": "object", "properties": { "life": { "type": "number" }, "damage": { "type": "number" } }, "additionalProperties": false },
     "drops": {
       "type": "object",
       "properties": {
         "value": { "type": "integer", "description": "铜币。" },
-        "common": { "type": "boolean", "description": "false 时不掷公共掉落。" },
-        "bag": { "$ref": "#/$defs/item", "description": "专家以上改掉的宝藏袋；开袋按 expertChance / expertPick 掷 items。" },
-        "potion": { "$ref": "#/$defs/item", "description": "Boss 治疗药水。" },
+        "bag": { "$ref": "#/$defs/item", "description": "专家以上改掉的宝藏袋；开袋按 expertChance 掷 items。" },
+        "relic": { "$ref": "#/$defs/item", "description": "大师难度必掉的圣物，直接掉、不进宝藏袋。" },
         "items": {
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
               "item": { "$ref": "#/$defs/item" },
-              "alt": { "$ref": "#/$defs/item", "description": "与 item 各占一半。" },
-              "pool": { "type": "string", "description": "从 base/pools.json 里该池按死亡所在区域与困难模式前后抽一件。" },
-              "oneOf": { "type": "array", "items": { "$ref": "#/$defs/item" }, "description": "掷中时不重复地抽 pick 件。" },
-              "pick": { "type": "integer", "description": "oneOf 抽几件，缺省 1。" },
-              "expertPick": { "type": "integer", "description": "专家以上抽几件，缺省同 pick。" },
               "chance": { "$ref": "#/$defs/chance" },
               "expertChance": { "$ref": "#/$defs/chance", "description": "专家以上的概率；缺省时稀有项（< 1/5）×1.25，要与经典相同须写明。" },
               "min": { "type": "integer" },
               "max": { "type": "integer" },
               "expertMin": { "type": "integer", "description": "专家以上的 min，缺省同 min。" },
-              "expertMax": { "type": "integer", "description": "专家以上的 max，缺省同 max。" },
-              "bagOnly": { "type": "boolean", "description": "只在开宝藏袋时掷（泰拉袋子独有的专家物品）。" },
-              "bagUnlessOwned": { "type": "boolean", "description": "开宝藏袋时背包里已有该物品就不给（泰拉月总袋的传送枪）；直接掉落不受影响。" },
-              "loose": { "type": "boolean", "description": "不进宝藏袋，专家以上也在尸体处直接掷（泰拉的纪念章、大师圣物、大师宠物）。" },
-              "master": { "type": "boolean", "description": "只在大师难度掷。" }
+              "expertMax": { "type": "integer", "description": "专家以上的 max，缺省同 max。" }
             }
           }
         }

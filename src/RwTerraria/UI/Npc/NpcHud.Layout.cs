@@ -1,16 +1,14 @@
 using System.Collections.Generic;
 using RwTerraria.Core;
 using RwTerraria.Npcs;
+using RwTerraria.PlayerSys;
 using RwTerraria.WorldSys;
 using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 布局与坐标：对话框、按钮、商店格与房屋图标的位置；房间泰拉 px 与屏幕坐标互换，鼠标下的 NPC 与横幅。
     internal sealed partial class NpcHud
     {
-        private static int AdjY => Ui.H < 700f ? (int)(Ui.H - 508f) / 2 : (int)(Ui.H - 600f) / 2;
-
         private void Wrap(string text)
         {
             if (text == _wrappedFor) return;
@@ -45,20 +43,18 @@ namespace RwTerraria.UI
 
         private float ButtonFit(string text) => Mathf.Min(1f, 260f / _buttons[0].Measure(text, 0.9f).x);
 
-        private List<Rect> ButtonRects(List<string> ids, Rect panel, out float coinX)
+        private List<Rect> ButtonRects(List<string> ids, Rect panel)
         {
             var r = new List<Rect>();
             int lines = (ids.Count + 3) / 4;
             float x0 = panel.x + 30f, y0 = panel.yMax - 22 * lines + Mathf.Max(0, 2 * (lines - 1)) - 4;
             float x = x0;
-            coinX = -1f;
             for (int i = 0; i < ids.Count; i++)
             {
                 if (i % 4 == 0) x = x0;
                 float w = _buttons[0].Measure(NpcUi.ButtonText(ids[i]), 0.9f).x * ButtonFit(NpcUi.ButtonText(ids[i]));
                 r.Add(new Rect(x, y0 + i / 4 * 22, w, 22f));
                 x += w + 30f;
-                if (ids[i] == "heal" && NpcUi.HealCost(_player) > 0) { coinX = x; x += 106f; }
             }
             return r;
         }
@@ -109,7 +105,7 @@ namespace RwTerraria.UI
 
         private Vector2 WorldToScreen(Vector2 tp, float timeStacker = 1f)
         {
-            Vector2 f = TerraScale.RoomToScreen(Cam, TerraScale.ToRoom(tp, FineGrid.For(_player.room).Height * 10f), timeStacker);
+            Vector2 f = TerraScale.RoomToScreen(Cam, TerraScale.ToRoom(tp, FineGrid.For(_player.room).Height * 10f));
             return new Vector2(f.x, Ui.H - f.y);
         }
 
@@ -149,7 +145,7 @@ namespace RwTerraria.UI
                 if (!r.Alive || r.Homeless || r.Room != _player.room.abstractRoom.name) continue;
                 int stack = l.FindAll(b => b.R.HomeX == r.HomeX && b.R.HomeY == r.HomeY).Count;
                 int row = Housing.BannerRow(g, r.HomeX, r.HomeY, out bool plat);
-                var c = new Vector2(r.HomeX * 16f + 8f, row * 16f + (plat ? 10f : 18f) + stack * 26f);
+                var c = new Vector2(r.HomeX * TerraTiles.Tile + 8f, row * TerraTiles.Tile + (plat ? 10f : 18f) + stack * 26f);
                 l.Add(new BannerAt { R = r, Center = c, Frame = new Rect(c.x - fw / 2f, c.y - fh / 2f, fw, fh - 8f) });
             }
             return l;

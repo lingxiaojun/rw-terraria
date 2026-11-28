@@ -2,19 +2,18 @@ using System.Collections.Generic;
 using RwTerraria.Combat;
 using RwTerraria.Core;
 using RwTerraria.Creatures;
-using RwTerraria.Progression;
 using RwTerraria.WorldSys;
 using UnityEngine;
 
 namespace RwTerraria.Bosses.MoonLord
 {
-    // 月亮领主：本体为心脏（Ai077MoonLordCore），双手、头、真眼与月蛭凝块是随从；打 SB_L01 的裂缝后出场，三只眼都毁后心脏露出可受伤，打败即裂缝闭合（见 Progression.Aftermath）。
-    // 血条为心脏、头、双手（眼睛未毁的）血量之和，上限为四者之和（泰拉 MoonLordProgressBar），出场即满；arena.bounds 限心脏的活动范围；light 为战斗中跟随玩家的光源强度。
     [BossBehavior("moon_lord")]
     internal sealed class MoonLordBoss : Boss
     {
         private bool _forced;
         private LightSource _light;
+        private Room _waitRoom;
+        private int _wait;
 
         internal override string Move
         {
@@ -34,17 +33,36 @@ namespace RwTerraria.Bosses.MoonLord
             }
         }
 
+        // 画面扭曲按 60 帧/秒的拍数算。
         internal override void IdleUpdate(Player player)
         {
-            Rift.Ensure(player.room, this);
-            if (_forced) Trigger();
+            Room room = player.room;
+            RiftSpace.Ensure(room);
+            if (_waitRoom != room)
+            {
+                _waitRoom = room;
+                _wait = 0;
+                UI.TerraChat.Add(VanillaDataSys.TerraLang.Get("LegacyMisc.52"), new Color32(50, 255, 130, 255));
+            }
+            bool again = Progression.Story.Get("moon_lord_seen", room.game);
+            int total = Mathf.Max(1, Mathf.RoundToInt(ContentDb.Float(Def.Raw, again ? "delayAgain" : "delay", again ? 15f : 60f) * 40f));
+            float left = (total - ++_wait) * 1.5f, max = total * 1.5f;
+            RiftSpace s = RiftSpace.In(room);
+            if (s != null) s.Shake = again && left / 120f > Mathf.PI ? 0f : Mathf.Clamp01(Mathf.Sin(left / 60f * 0.5f) * 2f) * (0.75f - 0.5f * left / max);
+            if (!_forced && _wait < total) return;
+            _forced = false;
+            _waitRoom = null;
+            Progression.Story.Set("moon_lord_seen", true, room.game);
+            Trigger();
         }
 
         internal override void TesterRestart(RainWorldGame game) => _forced = true;
 
-        internal override void Defeated() => Aftermath.Close(Room?.game ?? Stages.CurrentGame);
+        internal override void Defeated()
+        {
+            RiftSpace.In(Room)?.Collapse();
+        }
 
-        // 从裂缝中心出场（没有裂缝时玩家中心上方 150）；中心夹在活动范围内，嵌进实心时就近找空处
         internal override Creature Spawn(Room room)
         {
             float roomH = FineGrid.For(room).Height * 10f;
@@ -52,11 +70,11 @@ namespace RwTerraria.Bosses.MoonLord
             TerraSpec spec = Def.MonsterDef?.Body?.Terra;
             int w = spec?.Width ?? 46, h = spec?.Height ?? 66;
             Player p = PlayerSys.TerraPlayers.Nearest(room, TerraScale.ToRoom(area.center, roomH));
-            Rift rift = Rift.In(room);
-            Vector2 c = rift != null ? TerraScale.ToTerra(rift.Center, roomH)
+            RiftSpace space = RiftSpace.In(room);
+            Vector2 c = space != null ? TerraScale.ToTerra(space.Entry, roomH)
                 : p != null ? PlayerSys.PlayerBody.For(p).Center - new Vector2(0f, 150f + h / 2f) : area.center;
             c = Open(room, area, Clamp(area, c), w, h);
-            AbstractCreature ac = Monsters.Create(Def.Monster, room.world, room.GetWorldCoordinate(TerraScale.ToRoom(c, roomH)), room.game.GetNewID());
+            AbstractCreature ac = Monsters.Create(Def.Id, room.world, room.GetWorldCoordinate(TerraScale.ToRoom(c, roomH)), room.game.GetNewID());
             if (ac == null) return null;
             room.abstractRoom.AddEntity(ac);
             ac.RealizeInRoom();
@@ -70,14 +88,12 @@ namespace RwTerraria.Bosses.MoonLord
 
         private static Vector2 Clamp(Rect r, Vector2 c) => new Vector2(Mathf.Clamp(c.x, r.xMin, r.xMax), Mathf.Clamp(c.y, r.yMin, r.yMax));
 
-        // 碰撞箱不碰实心的最近点（范围内按 16 px 一圈往外找，先找上方），都不行原样返回
         private static Vector2 Open(Room room, Rect area, Vector2 c, int w, int h)
         {
             var t = new PlayerSys.TerraTiles(FineGrid.For(room));
             for (int r = 0; r <= 640; r += 16)
                 for (int a = 0; a < (r == 0 ? 1 : 16); a++)
                 {
-                    // 从正上方起左右交替转开
                     float ang = -Mathf.PI / 2f + (a + 1) / 2 * (a % 2 == 0 ? 1 : -1) * Mathf.PI / 8f;
                     Vector2 q = Clamp(area, c + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * r);
                     if (!PlayerSys.TerraCollision.SolidCollision(t, q - new Vector2(w, h) * 0.5f, w, h)) return q;
@@ -85,7 +101,6 @@ namespace RwTerraria.Bosses.MoonLord
             return c;
         }
 
-        // arena.bounds 换成泰拉 px 的矩形；没写为整个房间
         private Rect Area(Room room, float roomH)
         {
             int[] b = ContentDb.Ints(ContentDb.Obj(Def.Raw, "arena"), "bounds");
@@ -96,13 +111,12 @@ namespace RwTerraria.Bosses.MoonLord
 
         internal override void FightUpdate(Player player)
         {
-            // 心脏的血量下限由 AI 管（死亡演出结束前打不死），这里在框架清零后补回
+            // 心脏的血量下限由 AI 管（死亡演出结束前打不死），这里在框架清零后补回。
             CreatureHealth h = Health;
-            if (h != null && Body is TerraCreature n) h.LifeFloor = n.AiState[0] == Ai077MoonLordCore.Dying && n.AiState[1] >= 600f ? 0 : 1;
+            if (h != null && Body is TerraCreature n) h.LifeFloor = n.AiState[0] == Ai077MoonLordCore.Dying && n.AiState[1] >= Ai077MoonLordCore.FadeTicks ? 0 : 1;
             Light(player);
         }
 
-        // 跟随玩家的光源
         private void Light(Player player)
         {
             float k = ContentDb.Float(Def.Raw, "light", 0f);
@@ -118,12 +132,14 @@ namespace RwTerraria.Bosses.MoonLord
             _light.setAlpha = k;
         }
 
+        internal override void Mirror(Room room) => MoonLordView.For(room);
+
         internal override bool BarLife(out int life, out int max)
         {
             life = max = 0;
             if (!(Body is TerraCreature core)) return false;
             var parts = new List<TerraCreature> { core, MoonLordParts.HeadOf(core), MoonLordParts.HandOf(core, 0), MoonLordParts.HandOf(core, 1) };
-            // 部件生成（心脏第一次 AI）前不显示，免得只算心脏
+            // 部件生成前不显示，免得血条只算心脏。
             if (parts.Contains(null)) return false;
             foreach (TerraCreature p in parts)
             {
@@ -135,7 +151,6 @@ namespace RwTerraria.Bosses.MoonLord
             return true;
         }
 
-        // 测试用：expose 三只眼全毁（生成真眼、露心），kill 心脏进入死亡演出，leech 头立即放舌，deathray 头立即放死光
         internal override bool ForceMove(string key, Player player)
         {
             if (!(Body is TerraCreature core)) return false;

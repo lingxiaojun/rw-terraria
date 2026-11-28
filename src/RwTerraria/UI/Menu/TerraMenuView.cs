@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RwTerraria.Core;
 using RwTerraria.Progression;
 using RwTerraria.Saves;
@@ -8,9 +9,7 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 单人 / 多人、选角色、选世界、等待加入、删除确认、载入中 各页（新建角色、世界另有面板）。单击一行即进入（角色 → 选世界，世界 → 开始；
-    // 联机客户端角色 → 等待加入），行右侧删除钮；角色行左侧是角色预览（悬停时走动）。滚轮滚动，上下键换选、回车进入、Delete 删除，Esc 返回上一页。
-    // 按钮 id（"single"、"multi"、"row:序号"、"del:序号"、"back"、"new"、"join"、"cancel"、"confirm"）供测试点击，"row=名字"、"del=名字" 按名字找行。
+    // 泰拉菜单各页；按钮 id 供测试点击。
     internal sealed class TerraMenuView
     {
         private enum Page { Mode, Characters, Worlds, Join, ConfirmDelete, Loading }
@@ -217,7 +216,7 @@ namespace RwTerraria.UI
                     else if (id == "back") Go(Page.Mode);
                     else if (id == "new") TerraMenu.OpenCharacterView();
                     else if (id.StartsWith("del:") && Char != null) { _deleteFrom = Page.Characters; Go(Page.ConfirmDelete); }
-                    else if ((id.StartsWith("row:") || id == "next") && Char != null && !Char.Broken && !SaveVersion.TooNew(Char.SavedBy))
+                    else if ((id.StartsWith("row:") || id == "next") && Char != null && !Char.Broken && VersionProblem(Char.SavedBy, Char.SavedBy) == null)
                     {
                         if (!RwTerraria.Online.OnlineModule.IsHost) { Go(Page.Join); break; }
                         _worldSel = _worlds.Count > 0 ? Mathf.Max(0, _worldSel) : -1;
@@ -231,7 +230,7 @@ namespace RwTerraria.UI
                     else if (id == "new") TerraMenu.OpenWorldView();
                     else if (id.StartsWith("del:") && World != null) { _deleteFrom = Page.Worlds; Go(Page.ConfirmDelete); }
                     else if ((id.StartsWith("row:") || id == "next") && World?.Ended != null) { Click(); TerraMenu.ShowStats(World); }
-                    else if ((id.StartsWith("row:") || id == "next") && World != null && Char != null && !World.Broken && !World.TooNew)
+                    else if ((id.StartsWith("row:") || id == "next") && World != null && Char != null && !World.Broken && WorldVersionProblem(World) == null)
                     {
                         _page = Page.Loading;
                         TerraMenu.Start(Char, World);
@@ -269,22 +268,23 @@ namespace RwTerraria.UI
 
         private static void Click() => TerraMenu.Play(SoundID.MENU_Button_Standard_Button_Pressed);
 
-        private static string CharDetail(CharacterData c) => c.Broken ? Lang.Get("menu.broken.detail") : SaveVersion.TooNew(c.SavedBy) ? TooNew(c.SavedBy) :
+        private static string CharDetail(CharacterData c) => c.Broken ? Lang.Get("menu.broken.detail") : VersionProblem(c.SavedBy, c.SavedBy) ??
             Lang.Get("menu.char.stats", "life", c.MaxLife, "mana", c.MaxMana) + (c.LastPlayed > DateTime.MinValue ? $"  ·  {c.LastPlayed:yyyy-MM-dd HH:mm}" : "");
 
-        // 比当前 mod 新的存档不能进入，也不会被写回
-        private static string TooNew(string v) => Lang.Get("menu.tooNew", "save", v, "current", SaveVersion.Stamp);
+        private static string VersionProblem(string newest, string oldest) =>
+            SaveVersion.TooNew(newest) ? Lang.Get("menu.tooNew", "save", newest, "current", SaveVersion.Stamp)
+            : SaveVersion.TooOld(oldest) ? Lang.Get("menu.tooOld", "save", oldest) : null;
+
+        private static string WorldVersionProblem(WorldInfo w) => VersionProblem(SaveVersion.Newer(w.SavedBy, w.SavNewest), w.Oldest);
 
         private static string WorldDetail(WorldInfo w)
         {
             if (w.Broken) return Lang.Get("menu.broken.detail");
-            if (w.TooNew) return TooNew(SaveVersion.Newer(w.SavedBy, w.SavNewest));
+            if (WorldVersionProblem(w) is string problem) return problem;
             if (w.Ended != null) return Lang.Get("menu.world.ended", "cycle", w.Cycle);
-            WorldChoice o = w.Options;
-            string diff = Lang.Get(o.Difficulty == Difficulty.Expert ? "menu.world.expert" : o.Difficulty == Difficulty.Master ? "menu.world.master" : "menu.world.classic");
-            string route = Lang.Get(o.HardmodeRoute == HardmodeRoute.Palladium ? "menu.world.palladium" : "menu.world.cobalt");
-            string progress = w.HasSave ? Lang.Get("menu.world.progress", "stage", w.Tier, "cycle", w.Cycle) : Lang.Get("menu.world.notStarted");
-            return $"{diff} · {route}  ·  {progress}";
+            string diff = Lang.Get("menu.world." + w.Difficulty.ToString().ToLowerInvariant());
+            string progress = w.HasSave ? Lang.Get("menu.world.progress", "cycle", w.Cycle) : Lang.Get("menu.world.notStarted");
+            return $"{diff}  ·  {progress}";
         }
 
         private void Title(string text, float x0) => _ui.Text("title", text, TerraFontId.MouseText, x0 + PW / 2f, Mathf.Round(Ui.H / 2f - PH / 2f), 0.5f, 0f, 1f, Color.white);
@@ -295,11 +295,8 @@ namespace RwTerraria.UI
             Ui.Put(_ui.Sprite("row:" + i + "#back"), "Images/UI/PlayerBackground", r.x, r.y, 1f, Color.white);
             if (c.Broken) return;
             if (!_invs.TryGetValue(c.Id, out Items.PlayerInventory inv)) _invs[c.Id] = inv = c.Inventory != null ? Items.InventorySave.Decode(c.Inventory) : null;
-            int Slot(int k, Func<ItemDef, int> slot) => inv?.Armor[k]?.Def is ItemDef d ? Mathf.Max(0, slot(d)) : 0;
-            var armor = new PlayerSys.ArmorLook { Head = Slot(0, d => d.HeadSlot), Body = Slot(1, d => d.BodySlot), Legs = Slot(2, d => d.LegSlot) }.Matched(c.Look.Male);
-            var accs = new List<ItemDef>();
-            if (inv != null) foreach (Items.ItemStack s in inv.Accessories) accs.Add(s?.Def);
-            PlayerPreview.Body(_ui.Sprite("row:" + i + "#body"), "row" + (i - _scroll), c.Look, armor, PlayerSys.AccessoryLook.Preview(armor, accs), hover, _time, r.x + 10f, r.y - 2f, 1f, false);
+            var (armor, acc) = PlayerPreview.Gear(c, inv);
+            PlayerPreview.Body(_ui.Sprite("row:" + i + "#body"), "row" + (i - _scroll), c.Look, armor, acc, hover, _time, r.x + 10f, r.y - 2f, 1f, false);
         }
 
         private void List(int n, int sel, Func<int, string> name, Func<int, string> detail, string empty, Rect inner, Vector2 m, Action<int, Rect, bool> icon = null)

@@ -4,17 +4,14 @@ using UnityEngine;
 
 namespace RwTerraria.Projectiles
 {
-    /// <summary>小雀随从：待命时停在玩家头饰上，有目标时追击。</summary>
     [AiStyle(158)]
     internal sealed class Ai158BabyBird : ProjAi
     {
-        internal override bool AutoDirection => false;
-
         internal override void AI(Proj p)
         {
             ProjectileHost host = p.Host;
             var owner = host.Owner;
-            if (p.Type == 759 && ++p.FrameCounter >= 6)
+            if (++p.FrameCounter >= 6)
             {
                 p.FrameCounter = 0;
                 if (++p.Frame >= p.Def.Frames - 1) p.Frame = 0;
@@ -50,7 +47,7 @@ namespace RwTerraria.Projectiles
                 return;
             }
             p.TileCollide = false;
-            Minions.GroupIndex(p, out int index, out _, o => o.Type != 759 || Perched(o));
+            Minions.GroupIndex(p, out int index, out _, Perched);
             p.LocalAi[0] = index;
             Vector2 home = Home(p, index);
             float d = p.Distance(home);

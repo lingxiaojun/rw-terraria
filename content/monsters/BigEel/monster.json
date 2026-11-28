@@ -1,0 +1,9 @@
+{
+  "body": {"from": "BigEel"},
+  "bestiary": {"region": "SL"},
+  "lethality": "high",
+  "knockbackResist": 0.0,
+  "drops": {
+    "items": [{ "item": "rw:LeviathanMaw" }]
+  }
+}

@@ -7,9 +7,7 @@ namespace RwTerraria.Creatures.Moves
     // 跳跃弹道规划与地形查询（雨世界 px，y 向上；身体三节刚性平移）。
     internal static class LeapArc
     {
-        // 顶点候选：两端较高者 + height 起（横速不够先抬高），向上每 20 px 到天花板（至多较高者 + maxRise），再向下到较高者 + 20；
-        // 取第一条横速 < maxVx 且沿途不碰实心的。都不行返回 false（仍给出首个候选）。
-        internal static bool Solve(Lizard l, Vector2 from, Vector2 to, Vector2[] offs, float maxVx, float height, float maxRise, out float vx, out float vy, out float top, out float time)
+        internal static IEnumerable<bool> Solve(Lizard l, Vector2 from, Vector2 to, Vector2[] offs, float maxVx, float height, float maxRise, Arc a)
         {
             float g = Mathf.Max(0.1f, l.gravity);
             float hi = Mathf.Max(from.y, to.y);
@@ -23,21 +21,16 @@ namespace RwTerraria.Creatures.Moves
             if (tops.Count == 0) tops.Add(start);
             for (int i = 0; i < tops.Count; i++)
             {
-                top = tops[i];
-                time = Flight(from.y, to.y, top, g);
-                vy = Mathf.Sqrt(2f * g * (top - from.y));
-                vx = Mathf.Clamp((to.x - from.x) / Mathf.Max(1f, time), -maxVx, maxVx);
-                if (Mathf.Abs(vx) < maxVx - 0.01f && Clear(l, from, offs, vx, vy, g, time)) return true;
+                float top = tops[i], time = Flight(from.y, to.y, top, g), vy = Mathf.Sqrt(2f * g * (top - from.y)), vx = Mathf.Clamp((to.x - from.x) / Mathf.Max(1f, time), -maxVx, maxVx);
+                if (Mathf.Abs(vx) >= maxVx - 0.01f) continue;
+                bool clear = Clear(l, from, offs, vx, vy, g, time);
+                yield return false;
+                if (clear) { a.Set(vx, vy, tops[i], time, true); yield break; }
             }
-            top = tops[0];
-            time = Flight(from.y, to.y, top, g);
-            vy = Mathf.Sqrt(2f * g * (top - from.y));
-            vx = Mathf.Clamp((to.x - from.x) / Mathf.Max(1f, time), -maxVx, maxVx);
-            return false;
+            float t0 = Flight(from.y, to.y, tops[0], g);
+            a.Set(Mathf.Clamp((to.x - from.x) / Mathf.Max(1f, t0), -maxVx, maxVx), Mathf.Sqrt(2f * g * (tops[0] - from.y)), tops[0], t0, false);
         }
 
-        // 每 tick 分 4 步防穿格；三节同速平移，每节查中心、四向（半径 + 3）与四个斜向（各轴 0.75 倍）；
-        // 起跳后 3 tick 只查中心与上半（还贴着地面），最后 3 tick 落地不查
         internal static bool Clear(Lizard l, Vector2 from, Vector2[] offs, float vx, float vy, float g, float time)
         {
             Vector2 pos = from;
@@ -68,25 +61,20 @@ namespace RwTerraria.Creatures.Moves
             return false;
         }
 
-        // Solve 的补充：只要求弹道经过 to（上升或下降途中都行，之后撞到什么不管）。经过时刻 T 从横速上限允许的最小值起每 2 tick 试到 maxT，
-        // vx = dx/T、vy = (dy + ½gT²)/T，顶点不超过较高者 + maxRise；取第一条 ClearPass 通的
-        internal static bool SolvePass(Lizard l, Vector2 from, Vector2 to, Vector2[] offs, float maxVx, float maxRise, float maxT, float reach, out float vx, out float vy, out float top, out float time)
+        internal static IEnumerable<bool> SolvePass(Lizard l, Vector2 from, Vector2 to, Vector2[] offs, float maxVx, float maxRise, float maxT, float reach, Arc a)
         {
             float g = Mathf.Max(0.1f, l.gravity), dx = to.x - from.x, dy = to.y - from.y, hi = Mathf.Max(from.y, to.y);
             for (float t = Mathf.Max(4f, Mathf.Ceil(Mathf.Abs(dx) / maxVx) + 1f); t <= maxT; t += 2f)
             {
-                vx = dx / t;
-                vy = (dy + 0.5f * g * t * t) / t;
-                top = vy > 0f ? from.y + vy * vy / (2f * g) : from.y;
-                time = t;
-                if (vy > 0f && top <= hi + maxRise && ClearPass(l, from, offs, vx, vy, g, t, to, reach)) return true;
+                float vx = dx / t, vy = (dy + 0.5f * g * t * t) / t, top = vy > 0f ? from.y + vy * vy / (2f * g) : from.y;
+                if (vy <= 0f || top > hi + maxRise) continue;
+                bool clear = ClearPass(l, from, offs, vx, vy, g, t, to, reach);
+                yield return false;
+                if (clear) { a.Set(vx, vy, top, t, true); yield break; }
             }
-            vx = vy = time = 0f;
-            top = from.y;
-            return false;
+            a.Set(0f, 0f, from.y, 0f, false);
         }
 
-        // 沿弹道直到主节离 to 不超过 reach（够得着玩家）都不碰实心，查法同 Clear；到 time + 4 tick 还够不着返回 false
         private static bool ClearPass(Lizard l, Vector2 from, Vector2[] offs, float vx, float vy, float g, float time, Vector2 to, float reach)
         {
             Vector2 pos = from;
@@ -145,6 +133,18 @@ namespace RwTerraria.Creatures.Moves
             for (int y = t.y; y < room.TileHeight; y++)
                 if (room.GetTile(t.x, y).Solid) return y * 20f;
             return room.TileHeight * 20f;
+        }
+    }
+
+    internal sealed class Arc
+    {
+        internal float Vx, Vy, Top, Time;
+        internal bool Ok, Pass;
+        internal Vector2 Target;
+
+        internal void Set(float vx, float vy, float top, float time, bool ok)
+        {
+            Vx = vx; Vy = vy; Top = top; Time = time; Ok = ok;
         }
     }
 }

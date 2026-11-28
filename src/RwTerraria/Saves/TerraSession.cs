@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using UnityEngine;
 
 namespace RwTerraria.Saves
@@ -16,16 +16,16 @@ namespace RwTerraria.Saves
 
         internal static string SaveFileName => RootName + "/worlds/" + World.Id + "/" + WorldInfo.SaveFile;
 
-        internal static void Enable()
-        {
-            On.Options.GetSaveFileName_SavOrExp += (orig, self) => Active ? SaveFileName : orig(self);
-        }
+        private static string SaveFile(On.Options.orig_GetSaveFileName_SavOrExp orig, Options self) => Active ? SaveFileName : orig(self);
 
         internal static void Begin(CharacterData c, WorldInfo w)
         {
             CharacterStore.Use(c);
             World = w;
-            Progression.WorldOptions.Pending = w.Options;
+            // Meadow 联机时也换存档文件名且不调内层：开局时重挂，保证世界用自己的存档
+            On.Options.GetSaveFileName_SavOrExp -= SaveFile;
+            On.Options.GetSaveFileName_SavOrExp += SaveFile;
+            Progression.WorldOptions.Pending = w.Difficulty;
             Core.GameplayHooks.Apply();
             Core.Log.Info($"session: character '{c.Name}' ({c.Id}), world '{w.Name}' ({w.Id})");
         }
@@ -33,6 +33,7 @@ namespace RwTerraria.Saves
         internal static void End()
         {
             Developer.DeveloperModule.Reset();
+            Projectiles.MinionRespawner.Reset();
             World = null;
             CharacterStore.Use(null);
             Core.GameplayHooks.Undo();

@@ -1,0 +1,9 @@
+{
+  "body": { "from": "CicadaB" },
+  "bestiary": {"region": "SU"},
+  "lethality": "low",
+  "passive": true,
+  "drops": {
+    "items": []
+  }
+}

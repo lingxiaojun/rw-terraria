@@ -191,6 +191,11 @@ namespace RwTerraria.Developer
             string region = _region.Code;
             h.Button("travel", Lang.Get("developer.travel.go", "room", room.Name), new Rect(h.X + 12, y, DeveloperHud.Width - 24, 28), () => h.Message(DeveloperTravel.Go(h.Owner, region, room.Name, _tile)), enabled: !DeveloperTravel.Busy && landing.HasValue && room.Error == null);
             y += DeveloperHud.Row;
+            if (room.Shelter && ModManager.MSC && region == ContentDb.Str(Tribes.Roster.Cfg, "region"))
+            {
+                h.Button("clanPin", DeveloperHud.L("travel.clanPin"), new Rect(h.X + 12, y, DeveloperHud.Width - 24, 28), () => h.Message(Tribes.Clans.Pin(h.Owner.room.game, room.Name)));
+                y += DeveloperHud.Row;
+            }
         }
 
         private void GateDetails(DeveloperHud h, string gate, string a, string b, ref float y)

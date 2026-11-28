@@ -7,26 +7,26 @@ using UnityEngine;
 
 namespace RwTerraria.Progression
 {
-    // 用泰拉站立轮廓生成一帧投影，躯干里嵌原色方尖碑，保留雨世界扫描描边并提亮内部。
+    // 用泰拉站立轮廓生成一帧扫描投影，肚子里嵌原色墓碑。
     internal static class FpScan
     {
-        private const int Scale = 4, Pad = 20, W = 40 * Scale + 2 * Pad, H = 56 * Scale + 2 * Pad, Gap = Scale + 1;
+        private const int Scale = 4, Pad = 20, Belly = Pad + 34 * Scale, W = 40 * Scale + 2 * Pad, H = 56 * Scale + 2 * Pad, Gap = Scale + 1;
         private static List<string> _frames;
         private static string _shape;
 
-        internal static List<string> Frames()
+        internal static List<string> Frames(int tombstone)
         {
             TerraAppearance appearance = Saves.CharacterStore.Current.Look;
-            string shape = appearance.HairStyle + "/" + appearance.SkinVariant;
+            string shape = appearance.HairStyle + "/" + appearance.SkinVariant + "/" + tombstone;
             if (_frames != null && shape == _shape) return _frames;
             if (_frames != null) foreach (string f in _frames) Futile.atlasManager.UnloadAtlas(f);
             _frames = null;
             _shape = shape;
-            Texture2D stone = Textures.Load("Images/Item_1177");
+            Texture2D stone = Tombstones.Sprite(tombstone);
             if (!appearance.Available || stone == null) return null;
             var back = new List<TerraLayer>();
             var front = new List<TerraLayer>();
-            TerraBodyLayers.Build(appearance, new TerraFrames(), default, AccessoryLook.None, default, 0, back, front);
+            TerraBodyLayers.Build(appearance, new TerraFrames(), default, AccessoryLook.None, false, back, front);
             back.AddRange(front);
             var canvas = new TerraCanvas();
             Color32[] body;
@@ -96,10 +96,10 @@ namespace RwTerraria.Progression
             {
                 int width = bounds.width * scale, height = bounds.height * scale;
                 int best = int.MaxValue, bx = -1, by = -1;
-                for (int y = Pad + 20 * Scale; y + height <= Pad + 41 * Scale; y++)
+                for (int y = Pad + 20 * Scale; y + height <= Pad + 44 * Scale; y++)
                     for (int x = Pad + 8 * Scale; x + width <= Pad + 33 * Scale; x++)
                     {
-                        int score = (x * 2 + width - W) * (x * 2 + width - W) + (y * 2 + height - H - Scale) * (y * 2 + height - H - Scale);
+                        int score = (x * 2 + width - W) * (x * 2 + width - W) + (y * 2 + height - 2 * Belly) * (y * 2 + height - 2 * Belly);
                         if (score >= best || !Fits(x, y, scale)) continue;
                         best = score; bx = x; by = y;
                     }
@@ -113,7 +113,7 @@ namespace RwTerraria.Progression
                     }
                 return a;
             }
-            throw new InvalidDataException("FP 方尖碑无法完整放入身体轮廓");
+            throw new InvalidDataException("FP 墓碑无法完整放入身体轮廓");
 
             Color32 Pixel(int x, int y, int scale) => stone[(sh - 1 - bounds.y - y / scale) * sw + bounds.x + x / scale];
             bool Fits(int ox, int oy, int scale)
@@ -135,7 +135,7 @@ namespace RwTerraria.Progression
                         left = Math.Min(left, x); right = Math.Max(right, x);
                         top = Math.Min(top, y); bottom = Math.Max(bottom, y);
                     }
-            if (right < left) throw new InvalidDataException("FP 方尖碑贴图为空");
+            if (right < left) throw new InvalidDataException("FP 墓碑贴图为空");
             return new RectInt(left, top, right - left + 1, bottom - top + 1);
         }
 

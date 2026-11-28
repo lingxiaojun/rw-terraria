@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using MoreSlugcats;
 using RwTerraria.Combat;
@@ -8,11 +7,11 @@ using UnityEngine;
 
 namespace RwTerraria.Bosses.FpTrial
 {
-    // 茅草裂片的激光、业力网格物件借用 STOracleBehavior 数据壳（oracle 指向五块卵石）；它们对玩家的 Die 与爆炸 Violence 按招式伤害键结算成泰拉命中，Boss 不在战斗中时不伤害。
+    // 借用 STOracleBehavior 数据壳，让茅草裂片的激光、业力网格对玩家的伤害结算成泰拉命中。
     internal sealed class StShell
     {
-        private static readonly ConditionalWeakTable<STOracleBehavior, StShell> Shells = new ConditionalWeakTable<STOracleBehavior, StShell>();
-        private static readonly ConditionalWeakTable<UpdatableAndDeletable, string> Keys = new ConditionalWeakTable<UpdatableAndDeletable, string>();
+        private static readonly GameTable<STOracleBehavior, StShell> Shells = new GameTable<STOracleBehavior, StShell>();
+        private static readonly GameTable<UpdatableAndDeletable, string> Keys = new GameTable<UpdatableAndDeletable, string>();
         private static bool _hooked;
 
         internal readonly STOracleBehavior B;

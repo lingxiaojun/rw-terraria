@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 雨世界生物靠听觉索敌（黑蜥蜴全靠听），泰拉移动不走雨世界的脚步与地形撞击，在这里补发噪音：
-    // 着地奔跑每走一步（蛞蝓猫约 7 tick 一步、28 房间 px，折 45 泰拉 px）一次 150；落地按撞击速度照 PhysicalObject.TerrainImpact 的公式。
+    // 泰拉移动不走雨世界的脚步与地形撞击，在这里补发噪音供生物听声索敌。
     internal sealed partial class TerraBody
     {
         private const float StepNoise = 150f, StepPx = 45f;

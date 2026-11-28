@@ -1,5 +1,5 @@
+using System.Collections.Generic;
 using System;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using UnityEngine;
 
@@ -11,18 +11,17 @@ namespace RwTerraria.Combat
         private sealed class Sprayed
         {
             internal int Body = -1;
-            internal int[] Tentacles;
             internal float Pending;
         }
 
-        private static readonly ConditionalWeakTable<Creature, Sprayed> Spraying = new ConditionalWeakTable<Creature, Sprayed>();
+        private static readonly GameTable<Creature, Sprayed> Spraying = new GameTable<Creature, Sprayed>();
 
         private sealed class Touch
         {
             internal int Tentacle = -1, Frame = -1;
         }
 
-        private static readonly ConditionalWeakTable<Creature, Touch> Touches = new ConditionalWeakTable<Creature, Touch>();
+        private static readonly GameTable<Creature, Touch> Touches = new GameTable<Creature, Touch>();
 
         internal static bool Touched(Creature c, int tentacle)
         {
@@ -42,31 +41,31 @@ namespace RwTerraria.Combat
             return true;
         }
 
-        internal static int TentacleAt(Creature c, Rect box, float roomH)
+        internal static int TentacleAt(Creature c, Rect box, float roomH, Vector2 sweep = default)
         {
             if (!(c is DaddyLongLegs d)) return -1;
             for (int i = 0; i < d.tentacles.Length; i++)
                 foreach (Tentacle.TentacleChunk ch in d.tentacles[i].tChunks)
-                {
-                    Vector2 tc = TerraScale.ToTerra(ch.pos, roomH);
-                    float r = ch.rad / TerraScale.Px;
-                    if ((tc - new Vector2(Mathf.Clamp(tc.x, box.xMin, box.xMax), Mathf.Clamp(tc.y, box.yMin, box.yMax))).sqrMagnitude <= r * r) return i;
-                }
+                    if (Items.ItemUser.Touches(box, TerraScale.ToTerra(ch.pos, roomH), ch.rad, sweep)) return i;
             return -1;
         }
 
         private static void Strike(Creature c, int tentacle, int damage) =>
-            Hurt((DaddyLongLegs)c, tentacle, Mathf.Min(1f, (float)damage / Math.Max(1, CreatureHealth.For(c).LifeMax) * c.Template.baseDamageResistance));
+            Hurt((DaddyLongLegs)c, tentacle, Mathf.Min(1f, (float)damage / Math.Max(1, CreatureHealth.For(c).LifeMax) * c.Template.baseDamageResistance) / (((DaddyLongLegs)c).SizeClass ? 2.2f : 1.7f));
 
         private static void Hurt(DaddyLongLegs d, int i, float damage)
         {
             if (!(d.State is DaddyLongLegs.DaddyState st) || i >= st.tentacleHealth.Length) return;
-            damage /= d.SizeClass ? 2.2f : 1.7f;
             st.tentacleHealth[i] -= damage;
             DaddyTentacle t = d.tentacles[i];
             t.stun = Math.Max(t.stun, Math.Max(1, (int)(damage * 48f)));
             t.grabChunk = null;
-            AutoTest.Runner.Trace($"tentacle {i} hurt {damage:0.###}: health {st.tentacleHealth[i]:0.##}, stun {t.stun}");
+        }
+
+        private static float BodySeconds(DaddyLongLegs d)
+        {
+            Dictionary<string, object> t = ContentDb.Obj(ContentDb.Obj(ContentDb.Game, "rotSpray"), "bodySeconds");
+            return ContentDb.Float(t, d.Template.type.value, ContentDb.Float(t, "DaddyLongLegs", 4f));
         }
 
         internal static void Spray(Player by, Room room, Rect box, float roomH)
@@ -77,21 +76,18 @@ namespace RwTerraria.Combat
                 bool body = Items.ItemUser.OverlapsBody(d, box, roomH);
                 int tentacle = body ? -1 : TentacleAt(d, box, roomH);
                 if (!body && tentacle < 0) continue;
-                Sprayed s = Spraying.GetValue(d, x => new Sprayed { Tentacles = new int[d.tentacles.Length] });
-                int tick = room.game.clock;
                 if (tentacle >= 0)
                 {
-                    if (s.Tentacles[tentacle] == tick) continue;
-                    s.Tentacles[tentacle] = tick;
-                    Hurt(d, tentacle, WorldSys.RotGrowth.Tuning("tentacleDps") / 40f);
+                    if (d.State is DaddyLongLegs.DaddyState st && tentacle < st.tentacleHealth.Length && st.tentacleHealth[tentacle] > 0f) Hurt(d, tentacle, st.tentacleHealth[tentacle]);
                     continue;
                 }
-                if (s.Body == tick) continue;
-                s.Body = tick;
-                float dps = WorldSys.RotGrowth.Tuning("bodyDps");
+                Sprayed s = Spraying.GetOrCreateValue(d);
+                if (s.Body == room.game.clock) continue;
+                s.Body = room.game.clock;
+                CreatureHealth h = CreatureHealth.For(d);
+                float dps = h.LifeMax / Mathf.Max(BodySeconds(d), 0.1f);
                 s.Pending += dps / 40f;
                 if (s.Pending < dps / 4f) continue;
-                CreatureHealth h = CreatureHealth.For(d);
                 h.LastAttacker = by.abstractCreature;
                 h.HurtByDebuff((int)s.Pending);
                 s.Pending -= (int)s.Pending;

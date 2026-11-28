@@ -4,8 +4,7 @@ using UnityEngine;
 
 namespace RwTerraria.UI
 {
-    // 泰拉式设置菜单：从物品栏的“设置”按钮打开，Esc 或物品栏键关闭；有 TerraHud 时接管雨世界 PauseMenu 的所有入口；暂停复用 RainWorldGame.paused。
-    // 退出走雨世界 ExitToMenu：周期开始 30 秒后按死亡存档、扣 1 级业力。声音开 10、关 11、悬停 12、换页 10、右侧操作 12。
+    // 泰拉式设置菜单，接管雨世界 PauseMenu 的所有入口。
     internal static class PauseMenu
     {
         internal enum Page { Main, Settings, ConfirmQuit }
@@ -40,7 +39,7 @@ namespace RwTerraria.UI
                 float f = Mathf.Lerp(_lastFade, _fade, timeStacker);
                 foreach (RoomCamera cam in self.cameras) cam.virtualMicrophone.DrawUpdate(timeStacker, 1f - 0.3f * f);
             };
-            // 手柄断开：雨世界先 ShowPauseMenu 再弹重连对话框
+            // 手柄断开时雨世界先开暂停菜单再弹重连框
             On.RainWorldGame.ShowPauseMenu += (orig, self) =>
             {
                 if (!Available(self)) { orig(self); return; }
@@ -65,7 +64,7 @@ namespace RwTerraria.UI
             return true;
         }
 
-        // 菜单开着时 Esc 或物品栏键关闭它；改键页只认 Esc，免得新绑的键同时关菜单
+        // 改键页只认 Esc 关菜单，免得新绑的键同时关掉它。
         private static bool CloseKey()
         {
             if (TerraInput.RawKey(KeyCode.Escape)) return true;
@@ -81,7 +80,7 @@ namespace RwTerraria.UI
             _focusLost = false;
             if (game == _game)
             {
-                // 开菜单那一帧暂停才生效，TerraSound 随即压住在播的声音；开菜单声挪到下一帧再播
+                // 这一帧暂停后在播的声音会被压住，开菜单声挪到下一帧播
                 if (_openSound) { _openSound = false; Play(TerraSoundID.MenuOpen); }
                 bool key = CloseKey(), edge = key && !_lastKey;
                 _lastKey = key;
@@ -94,10 +93,9 @@ namespace RwTerraria.UI
             }
             _lastKey = true;
             if (IsOpen || !Available(game)) return;
-            // 雨世界的 Esc 暂停归物品栏：菜单只从物品栏的“设置”按钮、失去焦点或雨世界系统菜单打开
+            // Esc 归物品栏，菜单不从 Esc 打开
             game.lastPauseButton = true;
             if (game.GamePaused || !game.processActive) return;
-            // 失焦只暂停、不开设置窗口，没有对应声音：静默打开
             if (focusLost && TerraSettings.PauseOnFocusLoss && CanPause(game)) Open(game, false);
         }
 
@@ -173,7 +171,7 @@ namespace RwTerraria.UI
             get
             {
                 RainWorldGame g = _game;
-                if (g == null || !g.IsStorySession) return null;
+                if (g == null || !g.IsStorySession || Saves.Suspend.Possible(g)) return null;
                 if (g.clock > 200 && (g.GetStorySession.RedIsOutOfCycles || (ModManager.Expedition && g.rainWorld.ExpeditionMode && g.GetStorySession.saveState.deathPersistentSaveData.karma == 0)))
                     return Lang.Get("menu.pause.warnPermadeath");
                 if (g.clock > 1200 && g.GetStorySession.saveState.cycleNumber > 0) return Lang.Get("menu.pause.warnDeath");
@@ -202,6 +200,7 @@ namespace RwTerraria.UI
             _quitting = true;
             Rebinding = null;
             Log.Info($"pause menu: quit to main menu (clock {game.clock})");
+            Saves.Suspend.Write(game);
             game.ExitToMenu();
         }
 
@@ -214,6 +213,12 @@ namespace RwTerraria.UI
         internal static void FinishRebind(KeyCode key)
         {
             if (!Rebinding.HasValue) return;
+            KeyCode[] old = TerraInput.Bindings[Rebinding.Value];
+            if (TerraInput.Holder(key, Rebinding.Value) is TerraAction other)
+            {
+                TerraInput.Bindings[other] = old;
+                Log.Info($"rebind: {other} takes {string.Join("+", old)} in exchange");
+            }
             TerraInput.Bindings[Rebinding.Value] = new[] { key };
             Log.Info($"rebind {Rebinding.Value} -> {key}");
             Rebinding = null;

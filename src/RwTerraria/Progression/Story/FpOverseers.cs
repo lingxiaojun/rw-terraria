@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using RWCustom;
 using RwTerraria.Core;
 using RwTerraria.Items;
@@ -32,20 +32,6 @@ namespace RwTerraria.Progression
             return n;
         }
 
-        private static bool SeedInWorld(World world)
-        {
-            if (world?.abstractRooms == null) return false;
-            foreach (AbstractRoom r in world.abstractRooms)
-            {
-                if (r == null) continue;
-                foreach (AbstractWorldEntity e in r.entities)
-                    if (e is OverseerCarcass.AbstractOverseerCarcass c && c.ownerIterator == RwItems.SeedOwner && !c.slatedForDeletion) return true;
-                foreach (AbstractWorldEntity e in r.entitiesInDens)
-                    if (e is OverseerCarcass.AbstractOverseerCarcass c && c.ownerIterator == RwItems.SeedOwner && !c.slatedForDeletion) return true;
-            }
-            return false;
-        }
-
         private static bool TakeSeed(PlayerInventory inv)
         {
             if (inv.Mouse?.Type == RwItems.OverseerSeed) { if (--inv.Mouse.Stack <= 0) inv.Mouse = null; return true; }
@@ -64,7 +50,7 @@ namespace RwTerraria.Progression
         private static bool CanDeploy(Player p) =>
             p?.room != null && p.room.abstractRoom.name == VentRoom && !p.dead && !p.inShortcut && !Deployed(p.room.game) && SeedCount(PlayerInventory.For(p)) > 0;
 
-        /// <summary>通风口高出地面几格，泰拉交互距离够不着：离最近一格通风口 ReachPx 内即可。</summary>
+        /// <summary>通风口高出地面几格，泰拉交互距离够不着。</summary>
         private const float ReachPx = 140f;
 
         private static bool NearVent(Player p)
@@ -97,7 +83,8 @@ namespace RwTerraria.Progression
         {
             Room room = p.room;
             if (!TakeSeed(PlayerInventory.For(p))) return;
-            Story.SetState(FpTalk.Line, "deployed", room.game);
+            using (SaveFlags.Milestone()) Story.SetState(FpTalk.Line, "deployed", room.game);
+            room.game.rainWorld.progression.SaveDeathPersistentDataOfCurrentState(false, false);
             Vector2 at = room.MiddleOfTile(VentHover + new IntVector2(0, 2));
             room.PlaySound(SoundID.Overseer_Withdraw, at, 1f, 0.8f);
             for (int i = 0; i < 12; i++)
@@ -168,6 +155,8 @@ namespace RwTerraria.Progression
                 p.room.AddObject(new OverseerEffect(at, Custom.RNV() * 0.3f, RwItems.FpOverseerColor, Mathf.Lerp(20f, 50f, Random.value), 0.8f));
             }
             if (p?.room == null || !Deployed(game)) return;
+            // 部署后死亡回退会把胚体退回背包
+            if (PlayerSys.TerraPlayers.Local(game) is Player me) while (TakeSeed(PlayerInventory.For(me))) { }
             if (_wait > 0 && --_wait == 0 && p.room.abstractRoom.name == VentRoom) Emerge(p.room);
             if (_follower != null && (_follower.world != game.world || !Candidate(_follower))) _follower = null;
             if (_follower == null && _wait <= 0 && --_find <= 0)
@@ -220,7 +209,7 @@ namespace RwTerraria.Progression
         {
             Player p = cam.followAbstractCreature?.realizedCreature as Player;
             bool can = p != null && p.room == cam.room && CanDeploy(p);
-            bool hover = can && Hovering(p, TerraInput.MouseRoom(cam, timeStacker));
+            bool hover = can && Hovering(p, TerraInput.MouseRoom(cam));
             Outline.Draw(cam, hover ? new Rect(VentLo.x * 20f, VentLo.y * 20f, (VentHi.x - VentLo.x + 1) * 20f, (VentHi.y - VentLo.y + 1) * 20f) : (Rect?)null, timeStacker);
             if (can && (_glow == null || _glow.slatedForDeletetion || _glow.room != cam.room))
             {
@@ -236,7 +225,6 @@ namespace RwTerraria.Progression
 
         internal static void Enable()
         {
-            Conditions.Extra["seedNearby"] = (v, g) => (PlayerSys.TerraPlayers.Local(g)?.room?.world is World w && SeedInWorld(w)) == System.Convert.ToBoolean(v);
             On.Player.Update += (orig, self, eu) =>
             {
                 orig(self, eu);
@@ -260,7 +248,7 @@ namespace RwTerraria.Progression
             };
             On.Overseer.Update += (orig, self, eu) =>
             {
-                if (self.room != null && self.abstractCreature.abstractAI is OverseerAbstractAI ai && ai.ownerIterator == 0 && self.room.game.IsStorySession && !Deployed(self.room.game))
+                if (self.room != null && self.abstractCreature.abstractAI is OverseerAbstractAI ai && ai.ownerIterator == 0 && self.room.game.IsStorySession && !Deployed(self.room.game) && Online.OnlineModule.IsMine(self.abstractCreature))
                 {
                     AbstractCreature ac = self.abstractCreature;
                     self.Destroy();
@@ -282,7 +270,7 @@ namespace RwTerraria.Progression
         }
     }
 
-    // 远程传话：雨世界 HUD 对话框，台词见分支的 lines；从 start 所在段落（para）开头讲起，start > 0 时先说分支的 resume
+    // 远程传话：雨世界 HUD 对话框。
     internal sealed class RemoteReport : Conversation, Conversation.IOwnAConversation
     {
         internal bool Finished;

@@ -1,16 +1,15 @@
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using RwTerraria.Items;
 using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 手持的提灯、管虫和头盔栏的面具各保留一个雨世界实体，让原版识别抓取；换装、死亡、过管和存档时清理，偷走或手上的管虫死掉时同步扣物品。
-    // 背包里有小面条蝇或面条蝇蛋时，母面条蝇照原版“抱着孩子”攻击。
+    // 手持的部分物品各保留一个雨世界实体，让雨世界照常识别抓取；手里的实体不画（管虫除外）。
     internal static class HeldRwObject
     {
         private sealed class State { internal PhysicalObject Obj; internal ItemStack Stack; internal bool Held; }
-        private static readonly ConditionalWeakTable<Player, State[]> All = new ConditionalWeakTable<Player, State[]>();
+        private static readonly GameTable<Player, State[]> All = new GameTable<Player, State[]>();
+        private static readonly GameTable<PhysicalObject, object> Hidden = new GameTable<PhysicalObject, object>();
 
         internal static PhysicalObject Of(Player p) => All.TryGetValue(p, out State[] s) ? s[0].Obj : null;
         // 联机时别人的面具实体由 Meadow 同步，在其化身的 1 号手里
@@ -24,6 +23,30 @@ namespace RwTerraria.PlayerSys
             {
                 orig(self, eu);
                 Update(self);
+            };
+            // 雨世界画面更新后会把它挪回蛞蝓猫手上，所以之后再摆一次
+            On.Player.GraphicsModuleUpdated += (orig, self, actuallyViewed, eu) =>
+            {
+                orig(self, actuallyViewed, eu);
+                if (!All.TryGetValue(self, out State[] states)) return;
+                for (int i = 0; i < 2; i++)
+                    if (states[i].Held && states[i].Obj != null && states[i].Obj.room == self.room) Place(self, states[i].Obj, i == 1);
+            };
+            On.RoomCamera.SpriteLeaser.Update += (orig, self, timeStacker, rCam, camPos) =>
+            {
+                orig(self, timeStacker, rCam, camPos);
+                PhysicalObject o = self.drawableObject as PhysicalObject ?? (self.drawableObject as GraphicsModule)?.owner;
+                if (o == null) return;
+                bool hide = !(o is TubeWorm) && o.grabbedBy.Count > 0 && o.grabbedBy[0].grabber is Player p && Of(p) == o;
+                if (hide) Hidden.GetValue(o, _ => null);
+                else if (!Hidden.Remove(o)) return;
+                foreach (FSprite sp in self.sprites) sp.isVisible = !hide;
+            };
+            // 泰拉玩家手里的蝇诱花引到的蝠蝇一直跟着，不因怕玩家而逃开
+            On.FlyAI.Update += (orig, self) =>
+            {
+                if (self.lure != null && self.lure.grabbedBy.Count > 0 && self.lure.grabbedBy[0].grabber is Player p && Of(p) == self.lure) self.luredCounter = Mathf.Max(self.luredCounter, 2);
+                orig(self);
             };
             On.BigNeedleWormAI.IUseARelationshipTracker_UpdateDynamicRelationship += (orig, self, rel) =>
             {
@@ -43,9 +66,7 @@ namespace RwTerraria.PlayerSys
 
         private static bool CarriesChild(PlayerInventory inv)
         {
-            foreach (int t in new[] { CritterItems.NeedleWorm, RwItems.NeedleEgg })
-                if (inv.HasInMain(t) || inv.Mouse?.Type == t) return true;
-            return false;
+            return inv.HasInMain(RwItems.NeedleEgg) || inv.Mouse?.Type == RwItems.NeedleEgg;
         }
 
         private static void Update(Player p)
@@ -57,6 +78,23 @@ namespace RwTerraria.PlayerSys
             ItemStack worn = active && inv.Armor[0]?.Type == RwItems.VultureMask ? inv.Armor[0] : null;
             Update(p, states[1], inv, worn, 1);
             Update(p, states[0], inv, active ? inv.Held : null, 0);
+            if (states[0].Obj is global::FlyLure lure && p.room?.fliesRoomAi != null) CatchFly(p, lure);
+        }
+
+        private const float CatchReach = 40f;
+
+        // 不经手抓：抓蝠蝇会让手里的蝇诱花实体被松开
+        private static void CatchFly(Player p, global::FlyLure lure)
+        {
+            foreach (Fly fly in p.room.fliesRoomAi.flies)
+                if (!fly.dead && !fly.slatedForDeletetion && fly.grabbedBy.Count == 0 && RWCustom.Custom.DistLess(fly.mainBodyChunk.pos, lure.firstChunk.pos, CatchReach))
+                {
+                    RwItem r = RwItems.For(fly);
+                    if (r == null || PlayerInventory.For(p).Add(new ItemStack(r.Type) { Data = RwItems.DataOf(r, fly) }) > 0) return;
+                    p.room.PlaySound(SoundID.Slugcat_Pick_Up_Creature, p.mainBodyChunk);
+                    RwItems.Delete(fly);
+                    return;
+                }
         }
 
         private static void Update(Player p, State s, PlayerInventory inv, ItemStack want, int grasp)
@@ -67,14 +105,12 @@ namespace RwTerraria.PlayerSys
             {
                 if (s.Obj.grabbedBy.Exists(g => g.grabber != p))
                 {
-                    AutoTest.Runner.Trace($"held {r?.Name ?? s.Obj.abstractPhysicalObject.type.value} snatched by {s.Obj.grabbedBy.Find(g => g.grabber != p).grabber.Template.type}");
                     Take(p, inv, s.Stack);
                     s.Obj = null;
                     return;
                 }
-                if (s.Obj is Creature c && c.dead && RwItems.For(c)?.Type != r?.Type)
+                if (s.Obj is Creature c && c.dead)
                 {
-                    AutoTest.Runner.Trace($"held {r?.Name} died");
                     Take(p, inv, s.Stack);
                     p.ReleaseGrasp(grasp);
                     s.Obj = null;
@@ -100,12 +136,13 @@ namespace RwTerraria.PlayerSys
             TerraPlayerState st = TerraPlayerState.For(p);
             Vector2 at = worn
                 ? st.Feet + new Vector2(st.Direction * 4f, (TerraScale.PlayerH - 12f) * st.GravDir) * TerraScale.Px
-                : st.Feet + new Vector2(st.Direction * (TerraScale.PlayerW * 0.5f + 6f), 18f * st.GravDir) * TerraScale.Px;
+                : st.Feet + new Vector2(st.Direction * 9f, 21f * st.GravDir) * TerraScale.Px;
             foreach (BodyChunk ch in o.bodyChunks)
             {
                 ch.HardSetPosition(at);
                 ch.vel = Vector2.zero;
             }
+            if (o is TubeWorm worm && !worm.tongues[0].Attached) worm.bodyChunks[0].HardSetPosition(at + new Vector2(st.Direction * 5f, 5f * st.GravDir));
         }
 
         private static void Remove(State s)
@@ -115,7 +152,6 @@ namespace RwTerraria.PlayerSys
             s.Obj = null;
         }
 
-        /// <summary>手上这件物品的实体交出去（扔、放下），之后不归手持管；不是手持实物的现放一个进手里。grasp 为它所在的手，放不进返回 null。</summary>
         internal static PhysicalObject TakeOut(Player p, ItemStack stack, out int grasp)
         {
             grasp = 0;
@@ -151,6 +187,5 @@ namespace RwTerraria.PlayerSys
                 PlayerStats.Invalidate(p);
             }
         }
-
     }
 }

@@ -1,0 +1,11 @@
+{
+  "body": { "from": "BlueLizard" },
+  "bestiary": {"region": "HI"},
+  "knockbackResist": 0.8,
+  "drops": {
+    "items": [
+      { "item": "rw:LizardScale", "chance": "1/2" },
+      { "item": "Bone", "chance": "1/2" }
+    ]
+  }
+}

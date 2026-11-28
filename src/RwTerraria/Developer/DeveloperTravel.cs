@@ -28,7 +28,7 @@ namespace RwTerraria.Developer
         internal static string LastError { get; private set; }
         internal static bool Busy => _destination != null || RoomWarp.Busy || RegionWarp.Busy;
         internal static string Status => _destination != null
-            ? Lang.Get("developer.travel.progress", "room", _destination.Room, "phase", Lang.Get("developer.travel." + (_crossRegion ? RegionWarp.PhaseName : RoomWarp.PhaseName)), "seconds", (Time.realtimeSinceStartup - _started).ToString("0.0"))
+            ? Lang.Get("developer.travel.progress", "room", _destination.Room, "phase", Lang.Get("travel." + (_crossRegion ? RegionWarp.PhaseName : RoomWarp.PhaseName)), "seconds", (Time.realtimeSinceStartup - _started).ToString("0.0"))
             : Time.realtimeSinceStartup < _statusUntil ? _status : null;
         private static float _started;
         private static string _status;
@@ -115,7 +115,8 @@ namespace RwTerraria.Developer
 
         internal static Vector2? Landing(Room room, IntVector2? near)
         {
-            IntVector2? at = MapGeometry.FromRoom(room).Landing(near, room.abstractRoom.gate);
+            // 避难所舱底常有竖井，找不到站立点：用玩家出生位置
+            IntVector2? at = near == null && room.shelterDoor != null ? room.shelterDoor.playerSpawnPos : MapGeometry.FromRoom(room).Landing(near, room.abstractRoom.gate);
             return at.HasValue ? room.MiddleOfTile(at.Value) + new Vector2(0f, -5f) : (Vector2?)null;
         }
     }

@@ -4,8 +4,7 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 遮挡（headcovered，吸脑怪贴头的减益 163）：遮挡度每帧以 0.3 趋近 0.95（解除后以同速退回 0），
-    // 画面除玩家周围一圈（Extra_49 的镂空圆，中心在玩家中心上方 10 px）外盖黑；画在 HUD 之下。
+    // 遮挡减益：画面除玩家周围一圈外盖黑，画在 HUD 之下。
     internal static class Obstruction
     {
         private const string Hole = "Images/Extra_49";
@@ -18,11 +17,11 @@ namespace RwTerraria.PlayerSys
             On.RoomCamera.DrawUpdate += (orig, self, timeStacker, timeSpeed) =>
             {
                 orig(self, timeStacker, timeSpeed);
-                if (self.cameraNumber == 0) Draw(self, timeStacker);
+                if (self.cameraNumber == 0) Draw(self);
             };
         }
 
-        private static void Draw(RoomCamera cam, float timeStacker)
+        private static void Draw(RoomCamera cam)
         {
             Player p = TerraPlayers.Local(cam.room);
             bool on = p != null && TerraBody.Of(p) != null && PlayerStats.Of(p).Flag("headcovered");
@@ -47,7 +46,7 @@ namespace RwTerraria.PlayerSys
             }
             ItemUser u = ItemUser.For(p);
             float zoom = TerraScale.Zoom(cam), size = (hole != null ? Textures.Size(Hole).x : 400f) * TerraScale.Px * zoom;
-            Vector2 mid = TerraScale.RoomToScreen(cam, TerraScale.ToRoom(u.Body.center - new Vector2(0f, 10f), u.RoomH), timeStacker);
+            Vector2 mid = TerraScale.RoomToScreen(cam, TerraScale.ToRoom(u.Body.center - new Vector2(0f, 10f), u.RoomH));
             float h = size + 10f * TerraScale.Px * zoom;
             Rect r = new Rect(mid.x - size / 2f, mid.y - h / 2f, size, h);
             Vector2 s = cam.sSize;

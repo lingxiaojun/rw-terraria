@@ -6,7 +6,7 @@ using RWCustom;
 
 namespace RwTerraria.WorldSys
 {
-    // Plain room geometry, shared by preview and landing selection. No realized World is needed to browse.
+    // 预览与落点选择共用的房间几何，浏览时不需要实体化的 World。
     internal sealed class MapGeometry
     {
         internal int Width, Height, Water = -1;

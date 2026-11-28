@@ -25,14 +25,13 @@ namespace RwTerraria.VanillaDataSys
         private static void Load()
         {
             _all = new Dictionary<int, ProjDef>();
-            foreach (int type in new[] { Items.RwItems.MirosShears, Items.RwItems.GreaterMirosShears })
-                _all[type] = new ProjDef { Type = type, AiStyle = 19, Width = 2, Height = 2,
-                    TileCollide = false, IgnoreWater = true, Friendly = true, Melee = true, OwnerHitCheck = true,
-                    LocalImmunity = true, LocalCooldown = -1, Penetrate = -1, TimeLeft = 120, TrailLength = 1 };
+            _all[Items.RwItems.MirosShears] = new ProjDef { Type = Items.RwItems.MirosShears, AiStyle = 19, Width = 2, Height = 2,
+                TileCollide = false, IgnoreWater = true, Friendly = true, Melee = true, OwnerHitCheck = true,
+                LocalImmunity = true, LocalCooldown = -1, Penetrate = -1, TimeLeft = 120, TrailLength = 1 };
             foreach (int type in new[] { Items.RwItems.BlueRotHook, Items.RwItems.YellowRotHook, Items.RwItems.KingTuskHook })
                 _all[type] = new ProjDef { Type = type, AiStyle = 7, Width = 10, Height = 10,
                     TileCollide = false, IgnoreWater = true, Penetrate = -1, TimeLeft = 36000 };
-            List<object> rows = VanillaData.List("projectiles");
+            List<object> rows = VanillaData.Take("projectiles");
             if (rows == null)
             {
                 _all[1] = new ProjDef { Type = 1, AiStyle = 1, TimeLeft = 1200, Friendly = true, Ranged = true, Arrow = true };
@@ -90,23 +89,36 @@ namespace RwTerraria.VanillaDataSys
                 };
                 _all[d.Type] = d;
             }
-            _all[Items.RwItems.Blowgun] = new ProjDef { Type = Items.RwItems.Blowgun, Width = 6, Height = 6, Friendly = true, Ranged = true, ExtraUpdates = 1, TimeLeft = 600 };
+            _all[Items.RwItems.PoisonNeedle] = new ProjDef { Type = Items.RwItems.PoisonNeedle, Width = 6, Height = 6, Friendly = true, Ranged = true, ExtraUpdates = 1, TimeLeft = 600 };
+            _all[Items.RwItems.SpiderEgg] = new ProjDef { Type = Items.RwItems.SpiderEgg, Width = 12, Height = 12, Friendly = true, Ranged = true, TimeLeft = 300,
+                _texture = "items/sprites/spider_egg.png" };
+            // 三只合占一栏：加起来超过 1 会被当成超出召唤上限。
+            if (_all.TryGetValue(390, out ProjDef venom))
+            {
+                var d = (ProjDef)venom.MemberwiseClone();
+                d.Type = Items.RwItems.SwarmSpider;
+                d.MinionSlots = 0.333f;
+                d.TileCollide = false;
+                _all[d.Type] = d;
+            }
             _all[Items.RwItems.MirosEye] = new ProjDef { Type = Items.RwItems.MirosEye, Width = 2, Height = 2, TileCollide = false, IgnoreWater = true,
                 Friendly = true, Ranged = true, Penetrate = -1, LocalImmunity = true, LocalCooldown = -1, TimeLeft = 2, TrailLength = 1 };
+            _all[Items.RwItems.LeviathanMaw] = new ProjDef { Type = Items.RwItems.LeviathanMaw, Width = 2, Height = 2, TileCollide = false, IgnoreWater = true,
+                Friendly = true, Magic = true, Penetrate = -1, TimeLeft = 2, TrailLength = 1 };
             for (int i = 0; i < 4; i++)
                 if (_all.TryGetValue(625 + i, out ProjDef dragon))
                 {
                     var centi = (ProjDef)dragon.MemberwiseClone();
                     centi.Type = Items.RwItems.CentiwingMinion + i;
                     centi.AiStyle = 0;
-                    centi.LocalCooldown = 20;
+                    centi.LocalCooldown = 30;
                     _all[centi.Type] = centi;
                 }
             if (_all.TryGetValue(841, out ProjDef leather))
             {
                 var kelp = (ProjDef)leather.MemberwiseClone();
                 kelp.Type = Items.RwItems.KelpWhip;
-                kelp._texture = "base/items/sprites/kelp_whip_proj.png";
+                kelp._texture = "items/sprites/kelp_whip_proj.png";
                 _all[kelp.Type] = kelp;
             }
             _all[Items.RwItems.SpiderGland] = new ProjDef { Type = Items.RwItems.SpiderGland, Width = 8, Height = 8, Friendly = true, ExtraUpdates = 1, TimeLeft = 90,

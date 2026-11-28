@@ -1,11 +1,10 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
+using RWCustom;
 using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    // 切屏时拍下原图快照；改动只把受影响的格子重画进当前画面（原图的副本，首次改动时才建），再按格子行上传到显示的贴图。
-    // 显示的贴图是 levelTexture，或 SBCameraScroll 的 RenderTexture（单屏或整房拼图；那时 levelTexture 按机位序号缓存，可能是别的房间的图）。
+    // 切屏时拍原图快照，改动只把受影响的格子重画后上传到显示贴图。
     internal static class LevelPainter
     {
         private class CamState
@@ -16,9 +15,14 @@ namespace RwTerraria.WorldSys
             internal bool Pending;
             internal Color32[] Current;
             internal readonly HashSet<int> Painted = new HashSet<int>();
+            internal Texture2D DecalView;
+            internal Color32[] CurrentBuf, DecalBuf;
+            internal Texture2D SpareDecal;
         }
 
-        private static readonly ConditionalWeakTable<RoomCamera, CamState> States = new ConditionalWeakTable<RoomCamera, CamState>();
+        private static readonly GameTable<RoomCamera, CamState> States = new GameTable<RoomCamera, CamState>();
+
+        internal static System.Func<Room, ICollection<int>> Uncolored;
         private static readonly Color32[] Block = new Color32[400];
 
         internal static void Enable()
@@ -27,15 +31,28 @@ namespace RwTerraria.WorldSys
             On.RoomCamera.DrawUpdate += RoomCamera_DrawUpdate;
             FineGrid.TileChanged += OnTileChanged;
             FineGrid.WallChanged += (g, sx, sy) => OnTileChanged(g, sx >> 1, sy >> 1);
-            // 雨世界读 levelTexture、SBCameraScroll 读它缓存的原图，都看不到重画的格子：落在这些格子里改读我们画的像素，解码同原版。
-            // 玩法钩子在会话开始时挂上，晚于 SBCameraScroll 在 OnModsInit 挂的同名钩子，所以总是先于它执行。
+            // 雨世界与 SBCameraScroll 改读我们画的像素；本钩子挂得晚于 SBCameraScroll，所以先于它执行。
             On.RoomCamera.PixelColorAtCoordinate += (orig, self, coord) => Painted(self, coord) is Color32 c ? PaletteColor(self, c) : orig(self, coord);
             On.RoomCamera.DepthAtCoordinate += (orig, self, coord) => Painted(self, coord) is Color32 c ? LevelPixel.Depth(c) / 30f : orig(self, coord);
             On.RoomCamera.LitAtCoordinate += (orig, self, coord) =>
                 Painted(self, coord) is Color32 c ? (LevelPixel.IsSky(c) ? null : (bool?)(c.r > 90)) : orig(self, coord);
+            // 贴花着色器按 _LevelTex 深度决定印不印，所以每张贴花材质改读 DecalView。
+            On.Futile.LateUpdate += (orig, self) =>
+            {
+                orig(self);
+                if (!(Custom.rainWorld?.processManager?.currentMainLoop is RainWorldGame game)) return;
+                foreach (RoomCamera cam in game.cameras)
+                {
+                    Texture level = States.TryGetValue(cam, out CamState st) && st.DecalView != null ? st.DecalView : Shader.GetGlobalTexture(RainWorld.ShadPropLevelTex);
+                    foreach (RoomCamera.SpriteLeaser l in cam.spriteLeasers)
+                        if (l.drawableObject is CustomDecal) l.sprites[0]._renderLayer?._material.SetTexture(RainWorld.ShadPropLevelTex, level);
+                }
+            };
         }
 
         private static Color32? Painted(RoomCamera cam, Vector2 coord) => ShownPixel(cam, Mathf.FloorToInt(coord.x), Mathf.FloorToInt(coord.y), true);
+
+        internal static Color Displayed(RoomCamera cam, Color32 c) => PaletteColor(cam, c);
 
         private static Color PaletteColor(RoomCamera cam, Color32 c)
         {
@@ -117,11 +134,14 @@ namespace RwTerraria.WorldSys
         {
             st.Snapshot = s;
             st.Current = null;
+            if (st.DecalView != null) { Object.Destroy(st.SpareDecal); st.SpareDecal = st.DecalView; }
+            st.DecalView = null;
             Decorations.Prepare(FineGrid.For(s.Room), s);
             MarkEdited(st, s.Room);
+            s.Restoring = st.Dirty.Count > 0;
         }
 
-        // 照抄 SBCameraScroll 的拼图规则：剔除坐标绝对值超过 20000 的机位，原点为其余机位的最小值截断取整，各屏放在 (int)(机位 - 原点)
+        // 须与 SBCameraScroll 的拼图规则一致
         private static List<Vector2Int> SbcsScreens(Room room, out Vector2Int origin)
         {
             var valid = new List<Vector2>();
@@ -135,7 +155,7 @@ namespace RwTerraria.WorldSys
             return screens;
         }
 
-        // 拼图里没有机位覆盖的缺角（L 形房间），SBCameraScroll 只在图换尺寸时清成 (1,0,0)，否则留着上一间的图；补清并写回，免得显示和取样到旧图
+        // SBCameraScroll 不清拼图里没有机位覆盖的缺角，会留着上一间的图。
         private static bool ClearUncovered(Color32[] px, int w, int h, List<Vector2Int> screens)
         {
             var cuts = new SortedSet<int> { 0, h };
@@ -171,15 +191,42 @@ namespace RwTerraria.WorldSys
         private static void MarkEdited(CamState st, Room room)
         {
             FineGrid grid = FineGrid.For(room);
-            foreach (int i in grid.EditedTiles) MarkAround(st, grid, i % grid.TilesW, i / grid.TilesW);
+            foreach (int i in grid.EditedTiles)
+                if (grid.Reshaped(i)) MarkAround(st, grid, i % grid.TilesW, i / grid.TilesW);
+                else st.Dirty.Add(i);
             foreach (int k in grid.Walls.Keys) MarkAround(st, grid, k % grid.Width >> 1, k / grid.Width >> 1);
+            foreach (int i in Uncolored?.Invoke(room) ?? new int[0]) st.Dirty.Add(i);
+            var shadowFrom = new HashSet<int>();
+            foreach (int k in grid.Placed.Keys)
+            {
+                int t = grid.Index(k % grid.Width >> 1, k / grid.Width >> 1);
+                if (grid.OrigSolid(k % grid.Width, k / grid.Width)) st.Dirty.Add(t);
+                if (shadowFrom.Add(t)) MarkShadow(st, grid, t % grid.TilesW, t / grid.TilesW);
+            }
         }
 
         private static void OnTileChanged(FineGrid grid, int tx, int ty)
         {
             foreach (RoomCamera cam in grid.Room.game.cameras)
                 if (cam.room == grid.Room && States.TryGetValue(cam, out CamState st) && st.Snapshot?.Room == grid.Room)
+                {
                     MarkAround(st, grid, tx, ty);
+                    MarkShadow(st, grid, tx, ty);
+                }
+        }
+
+        internal static void Repaint(Room room, IEnumerable<int> tiles)
+        {
+            foreach (RoomCamera cam in room.game.cameras)
+                if (cam.room == room && States.TryGetValue(cam, out CamState st) && st.Snapshot?.Room == room) st.Dirty.UnionWith(tiles);
+        }
+
+        private static void MarkShadow(CamState st, FineGrid grid, int tx, int ty)
+        {
+            Vector2 away = -LevelSnapshot.ToLight(grid.Room);
+            int reach = LevelSnapshot.ShadowReach(grid.Room);
+            for (int d = 10; d <= reach + 20; d += 10)
+                MarkAround(st, grid, Mathf.FloorToInt((tx * 20 + 10 + away.x * d) / 20f), Mathf.FloorToInt((ty * 20 + 10 + away.y * d) / 20f));
         }
 
         private static void MarkAround(CamState st, FineGrid grid, int tx, int ty)
@@ -195,6 +242,7 @@ namespace RwTerraria.WorldSys
             if (s == null || s.Room != cam.room) { st.Dirty.Clear(); return; }
             FineGrid grid = FineGrid.For(s.Room);
             Decorations.Update(grid, s, st.Dirty);
+            s.Restoring = false;
             var rows = new Dictionary<int, RectInt>();
             foreach (int i in st.Dirty)
             {
@@ -206,29 +254,59 @@ namespace RwTerraria.WorldSys
             }
             st.Dirty.Clear();
             if (rows.Count == 0) return;
-            Texture2D upload = null;
-            if (st.Shown != null)
-            {
-                int maxW = 0;
-                foreach (RectInt r in rows.Values) maxW = Mathf.Max(maxW, r.width);
-                upload = new Texture2D(maxW, 20, TextureFormat.ARGB32, false);
-            }
+            if (st.DecalView == null) st.DecalView = NewDecalView(grid, s, st);
+            int maxW = 0;
+            foreach (RectInt r in rows.Values) maxW = Mathf.Max(maxW, r.width);
+            var upload = new Texture2D(maxW, 20, TextureFormat.ARGB32, false);
             foreach (RectInt r in rows.Values)
             {
                 var px = new Color32[r.width * r.height];
                 for (int y = 0; y < r.height; y++) System.Array.Copy(st.Current, (r.y + y) * s.W + r.x, px, y * r.width, r.width);
-                if (upload == null) cam.levelTexture.SetPixels32(r.x, r.y, r.width, r.height, px);
-                else
-                {
-                    upload.SetPixels32(0, 0, r.width, r.height, px);
-                    upload.Apply(false);
-                    Graphics.CopyTexture(upload, 0, 0, 0, 0, r.width, r.height, st.Shown, 0, 0, r.x, r.y);
-                }
+                if (st.Shown == null) cam.levelTexture.SetPixels32(r.x, r.y, r.width, r.height, px);
+                else Upload(upload, px, r, st.Shown);
+                HideDecals(grid, s, r, px);
+                Upload(upload, px, r, st.DecalView);
             }
-            if (upload == null) cam.levelTexture.Apply(false);
-            else Object.Destroy(upload);
+            if (st.Shown == null) cam.levelTexture.Apply(false);
+            Object.Destroy(upload);
             // 雪图由关卡图生成，雨世界只在切屏时重算
             if (cam.room.snow) cam.snowChange = true;
+        }
+
+        private static void Upload(Texture2D via, Color32[] px, RectInt r, Texture to)
+        {
+            via.SetPixels32(0, 0, r.width, r.height, px);
+            via.Apply(false);
+            Graphics.CopyTexture(via, 0, 0, 0, 0, r.width, r.height, to, 0, 0, r.x, r.y);
+        }
+
+        private static Texture2D NewDecalView(FineGrid grid, LevelSnapshot s, CamState st)
+        {
+            Texture2D view = st.SpareDecal;
+            st.SpareDecal = null;
+            if (view == null || view.width != s.W || view.height != s.H)
+            {
+                Object.Destroy(view);
+                view = new Texture2D(s.W, s.H, TextureFormat.ARGB32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            }
+            Color32[] px = Copy(st.Current, ref st.DecalBuf);
+            HideDecals(grid, s, new RectInt(0, 0, s.W, s.H), px);
+            view.SetPixels32(px);
+            view.Apply(false);
+            return view;
+        }
+
+        private static void HideDecals(FineGrid grid, LevelSnapshot s, RectInt r, Color32[] px)
+        {
+            City.Structures.HideFromDecals(grid, s, r, px);
+            Decorations.HideDecals(grid, s, r, px);
+        }
+
+        private static Color32[] Copy(Color32[] from, ref Color32[] into)
+        {
+            if (into == null || into.Length != from.Length) into = new Color32[from.Length];
+            System.Array.Copy(from, into, from.Length);
+            return into;
         }
 
         private static RectInt PaintTile(FineGrid grid, LevelSnapshot s, CamState st, int tx, int ty)
@@ -236,8 +314,11 @@ namespace RwTerraria.WorldSys
             int x0 = tx * 20 - s.CamX, y0 = ty * 20 - s.CamY;
             int cx0 = Mathf.Max(x0, 0), cy0 = Mathf.Max(y0, 0), cx1 = Mathf.Min(x0 + 20, s.W), cy1 = Mathf.Min(y0 + 20, s.WritableH);
             if (cx0 >= cx1 || cy0 >= cy1) return default;
-            if (st.Current == null) st.Current = (Color32[])s.Pixels.Clone();
+            if (st.Current == null) st.Current = Copy(s.Pixels, ref st.CurrentBuf);
             TileArt.Paint(grid, s, tx, ty, Block);
+            if (Uncolored?.Invoke(grid.Room)?.Contains(grid.Index(tx, ty)) == true)
+                for (int k = 0; k < Block.Length; k++)
+                    if (Block[k].g % 4 == 2 && !LevelPixel.IsSky(Block[k])) { Block[k].g -= 2; Block[k].b = 0; }
             if (s.PaletteRows != null)
                 foreach (Vector3Int r in s.PaletteRows)
                     if (r.z >= y0 && r.z < y0 + 20)

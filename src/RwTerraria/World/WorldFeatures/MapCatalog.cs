@@ -9,8 +9,7 @@ using UnityEngine;
 
 namespace RwTerraria.WorldSys
 {
-    // Session-scoped navigation index. Browsing never constructs a World or spawns its population.
-    // File resolution and native condition evaluation stay on the main thread; work yields between rooms.
+    // 会话内的地图导航索引：浏览时不构建 World、不生成生物。
     internal sealed class MapCatalog
     {
         internal readonly List<MapRegion> Regions = new List<MapRegion>();
@@ -26,9 +25,11 @@ namespace RwTerraria.WorldSys
         internal MapCatalog(RainWorldGame game)
         {
             _game = game;
-            var anchors = ContentDb.Obj(ContentDb.Read("world/worldmap.json"), "regions");
+            var anchors = ContentDb.Obj(ContentDb.Read("worldmap.json"), "regions");
+            var included = new HashSet<string>(ContentDb.Layers.RegionCodes(), StringComparer.Ordinal);
             foreach (Region r in game.overWorld.regions)
             {
+                if (!included.Contains(r.name) || !Progression.Stages.RegionExists(r.name)) continue;
                 float[] a = ContentDb.Floats(anchors, r.name);
                 Regions.Add(new MapRegion { Code = r.name, Anchor = a.Length == 2 ? new Vector2(a[0], a[1]) : new Vector2(0.12f + Regions.Count % 5 * .18f, .92f) });
             }
@@ -173,7 +174,7 @@ namespace RwTerraria.WorldSys
                 AbstractRoom actual = live?.GetAbstractRoom(room.Name);
                 room.Size = actual != null ? actual.size.ToVector2() : sizes.TryGetValue(room.Name, out Vector2 size) ? size : new Vector2(48, 35);
                 if (room.Gate) room.FakeGate = new RoomSettings(file, _game.overWorld.GetRegion(code), false, false, _game.TimelinePoint, _game).GetEffectAmount(RoomSettings.RoomEffect.Type.FakeGate) > 0;
-                room.Center = positions.TryGetValue(room.Name, out Vector2 at) ? at : new Vector2(region.Rooms.Count % 8 * 180, -600 - region.Rooms.Count / 8 * 100);
+                room.Center = positions.TryGetValue(room.Name, out Vector2 at) ? at + MapFlat.Offset(code, room.Name) : new Vector2(region.Rooms.Count % 8 * 180, -600 - region.Rooms.Count / 8 * 100);
                 if (live == null) foreach (string[] c in conditions)
                 {
                     if (c[1] != room.Name) continue;

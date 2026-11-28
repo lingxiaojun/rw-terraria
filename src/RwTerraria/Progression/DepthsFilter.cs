@@ -1,10 +1,8 @@
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 
 namespace RwTerraria.Progression
 {
-    // 深处（带 VoidMelt 房间特效的房间，含虚空之海）的金色效果对泰拉人按 game.json voidSea.depthsFilter 减弱，
-    // 即把该房间的 VoidMelt 强度乘上比例。着色器 alpha 非线性：金色描边只在 MeltFloor 以上出现，故原值高于 MeltFloor 时比例只作用在其上那段，否则按比例缩放。
+    // 深处的金色效果对泰拉人减弱；着色器 alpha 非线性，原值高于 MeltFloor 时只缩放其上那段。
     internal static class DepthsFilter
     {
         private const float MeltFloor = 0.6f;
@@ -43,6 +41,6 @@ namespace RwTerraria.Progression
 
         private static float Map(float raw, float s) => raw > MeltFloor ? MeltFloor + (raw - MeltFloor) * s : raw * s;
 
-        private static readonly ConditionalWeakTable<RoomCamera, float[]> Filtered = new ConditionalWeakTable<RoomCamera, float[]>();
+        private static readonly GameTable<RoomCamera, float[]> Filtered = new GameTable<RoomCamera, float[]>();
     }
 }

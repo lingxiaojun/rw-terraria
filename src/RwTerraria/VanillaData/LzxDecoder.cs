@@ -71,7 +71,6 @@ namespace Microsoft.Xna.Framework.Content
 			m_state.window_size = wndsize;
 			m_state.window_posn = 0;
 			
-			/* initialize static tables */
 			if(extra_bits == null)
 			{
 				extra_bits = new byte[52];
@@ -91,7 +90,6 @@ namespace Microsoft.Xna.Framework.Content
 				}
 			}
 			
-			/* calculate required position slots */
 			if(window == 20) posn_slots = 42;
 			else if(window == 21) posn_slots = 50;
 			else posn_slots = window << 1;
@@ -113,7 +111,6 @@ namespace Microsoft.Xna.Framework.Content
 			m_state.LENGTH_len = new byte[LzxConstants.LENGTH_MAXSYMBOLS + LzxConstants.LENTABLE_SAFETY];
 			m_state.ALIGNED_table = new ushort[(1 << LzxConstants.ALIGNED_TABLEBITS) + (LzxConstants.ALIGNED_MAXSYMBOLS << 1)];
 			m_state.ALIGNED_len = new byte[LzxConstants.ALIGNED_MAXSYMBOLS + LzxConstants.LENTABLE_SAFETY];
-			/* initialise tables to 0 (because deltas will be applied to them) */
 			for(int i = 0; i < LzxConstants.MAINTREE_MAXSYMBOLS; i++) m_state.MAINTREE_len[i] = 0;
 			for(int i = 0; i < LzxConstants.LENGTH_MAXSYMBOLS; i++) m_state.LENGTH_len[i] = 0;
 		}
@@ -138,27 +135,23 @@ namespace Microsoft.Xna.Framework.Content
 			
 			bitbuf.InitBitStream();
 			
-			/* read header if necessary */
 			if(m_state.header_read == 0)
 			{
 				uint intel = bitbuf.ReadBits(1);
 				if(intel != 0)
 				{
-					// read the filesize
 					i = bitbuf.ReadBits(16); j = bitbuf.ReadBits(16);
 					m_state.intel_filesize = (int)((i << 16) | j);
 				}
 				m_state.header_read = 1;
 			}
 			
-			/* main decoding loop */
 			while(togo > 0)
 			{
-				/* last block finished, new block expected */
 				if(m_state.block_remaining == 0)
 				{
 					if(m_state.block_type == LzxConstants.BLOCKTYPE.UNCOMPRESSED) {
-						if((m_state.block_length & 1) == 1) inData.ReadByte(); /* realign bitstream to word */
+						if((m_state.block_length & 1) == 1) inData.ReadByte();
 						bitbuf.InitBitStream();
 					}
 					
@@ -173,7 +166,6 @@ namespace Microsoft.Xna.Framework.Content
 						for(i = 0, j = 0; i < 8; i++) { j = bitbuf.ReadBits(3); m_state.ALIGNED_len[i] = (byte)j; }
 						MakeDecodeTable(LzxConstants.ALIGNED_MAXSYMBOLS, LzxConstants.ALIGNED_TABLEBITS,
 						                m_state.ALIGNED_len, m_state.ALIGNED_table);
-						/* rest of aligned header is same as verbatim */
 						goto case LzxConstants.BLOCKTYPE.VERBATIM;
 						
 					case LzxConstants.BLOCKTYPE.VERBATIM:
@@ -189,9 +181,9 @@ namespace Microsoft.Xna.Framework.Content
 						break;
 						
 					case LzxConstants.BLOCKTYPE.UNCOMPRESSED:
-						m_state.intel_started = 1; /* because we can't assume otherwise */
-						bitbuf.EnsureBits(16); /* get up to 16 pad bits into the buffer */
-						if(bitbuf.GetBitsLeft() > 16) inData.Seek(-2, SeekOrigin.Current); /* and align the bitstream! */
+						m_state.intel_started = 1;
+						bitbuf.EnsureBits(16);
+						if(bitbuf.GetBitsLeft() > 16) inData.Seek(-2, SeekOrigin.Current);
 						byte hi, mh, ml, lo;
 						lo = (byte)inData.ReadByte(); ml = (byte)inData.ReadByte(); mh = (byte)inData.ReadByte(); hi = (byte)inData.ReadByte();
 						R0 = (uint)(lo | ml << 8 | mh << 16 | hi << 24);
@@ -206,17 +198,8 @@ namespace Microsoft.Xna.Framework.Content
 					}
 				}
 				
-				/* buffer exhaustion check */
 				if(inData.Position > (startpos + inLen))
 				{
-					/* it's possible to have a file where the next run is less than
-				     * 16 bits in size. In this case, the READ_HUFFSYM() macro used
-				     * in building the tables will exhaust the buffer, so we should
-				     * allow for this, but not allow those accidentally read bits to
-				     * be used (so we check that there are at least 16 bits
-				     * remaining - in this boundary case they aren't really part of
-				     * the compressed data)
-					 */
 
 					if(inData.Position > (startpos+inLen+2) || bitbuf.GetBitsLeft() < 16) return -1;
 				}
@@ -227,9 +210,7 @@ namespace Microsoft.Xna.Framework.Content
 					togo -= this_run;
 					m_state.block_remaining -= (uint)this_run;
 					
-					/* apply 2^x-1 mask */
 					window_posn &= window_size - 1;
-					/* runs can't straddle the window wraparound */
 					if((window_posn + this_run) > window_size)
 						return -1;
 					
@@ -243,13 +224,11 @@ namespace Microsoft.Xna.Framework.Content
 							                           bitbuf);
 							if(main_element < LzxConstants.NUM_CHARS)
 							{
-								/* literal: 0 to NUM_CHARS-1 */
 								window[window_posn++] = (byte)main_element;
 								this_run--;
 							}
 							else
 							{
-								/* match: NUM_CHARS + ((slot<<3) | length_header (3 bits)) */
 								main_element -= LzxConstants.NUM_CHARS;
 								
 								match_length = main_element & LzxConstants.NUM_PRIMARY_LENGTHS;
@@ -266,7 +245,6 @@ namespace Microsoft.Xna.Framework.Content
 								
 								if(match_offset > 2)
 								{
-									/* not repeated offset */
 									if(match_offset != 3)
 									{
 										extra = extra_bits[match_offset];
@@ -278,7 +256,6 @@ namespace Microsoft.Xna.Framework.Content
 										match_offset = 1;
 									}
 									
-									/* update repeated offset LRU queue */
 									R2 = R1; R1 = R0; R0 = (uint)match_offset;
 								}
 								else if(match_offset == 0)
@@ -290,7 +267,7 @@ namespace Microsoft.Xna.Framework.Content
 									match_offset = (int)R1;
 									R1 = R0; R0 = (uint)match_offset;
 								}
-								else /* match_offset == 2 */
+								else
 								{
 									match_offset = (int)R2;
 									R2 = R0; R0 = (uint)match_offset;
@@ -299,10 +276,8 @@ namespace Microsoft.Xna.Framework.Content
 								rundest = (int)window_posn;
 								this_run -= match_length;
 								
-								/* copy any wrapped around source data */
 								if(window_posn >= match_offset)
 								{
-									/* no wrap */
 									runsrc = rundest - match_offset;
 								}
 								else
@@ -319,7 +294,6 @@ namespace Microsoft.Xna.Framework.Content
 								}
 								window_posn += (uint)match_length;
 								
-								/* copy match data - no worries about destination wraps */
 								while(match_length-- > 0) window[rundest++] = window[runsrc++];
 							}
 						}
@@ -334,13 +308,11 @@ namespace Microsoft.Xna.Framework.Content
 							
 							if(main_element < LzxConstants.NUM_CHARS)
 							{
-								/* literal 0 to NUM_CHARS-1 */
 								window[window_posn++] = (byte)main_element;
 								this_run--;
 							}
 							else
 							{
-								/* match: NUM_CHARS + ((slot<<3) | length_header (3 bits)) */
 								main_element -= LzxConstants.NUM_CHARS;
 								
 								match_length = main_element & LzxConstants.NUM_PRIMARY_LENGTHS;
@@ -357,12 +329,10 @@ namespace Microsoft.Xna.Framework.Content
 								
 								if(match_offset > 2)
 								{
-									/* not repeated offset */
 									extra = extra_bits[match_offset];
 									match_offset = (int)position_base[match_offset] - 2;
 									if(extra > 3)
 									{
-										/* verbatim and aligned bits */
 										extra -= 3;
 										verbatim_bits = (int)bitbuf.ReadBits((byte)extra);
 										match_offset += (verbatim_bits << 3);
@@ -373,24 +343,21 @@ namespace Microsoft.Xna.Framework.Content
 									}
 									else if(extra == 3)
 									{
-										/* aligned bits only */
 										aligned_bits = (int)ReadHuffSym(m_state.ALIGNED_table, m_state.ALIGNED_len,
 										                           LzxConstants.ALIGNED_MAXSYMBOLS, LzxConstants.ALIGNED_TABLEBITS,
 										                           bitbuf);
 										match_offset += aligned_bits;
 									}
-									else if (extra > 0) /* extra==1, extra==2 */
+									else if (extra > 0)
 									{
-										/* verbatim bits only */
 										verbatim_bits = (int)bitbuf.ReadBits((byte)extra);
 										match_offset += verbatim_bits;
 									}
-									else /* extra == 0 */
+									else
 									{
 										match_offset = 1;
 									}
 									
-									/* update repeated offset LRU queue */
 									R2 = R1; R1 = R0; R0 = (uint)match_offset;
 								}
 								else if( match_offset == 0)
@@ -402,7 +369,7 @@ namespace Microsoft.Xna.Framework.Content
 									match_offset = (int)R1;
 									R1 = R0; R0 = (uint)match_offset;
 								}
-								else /* match_offset == 2 */
+								else
 								{
 									match_offset = (int)R2;
 									R2 = R0; R0 = (uint)match_offset;
@@ -411,10 +378,8 @@ namespace Microsoft.Xna.Framework.Content
 								rundest = (int)window_posn;
 								this_run -= match_length;
 								
-								/* copy any wrapped around source data */
 								if(window_posn >= match_offset)
 								{
-									/* no wrap */
 									runsrc = rundest - match_offset;
 								}
 								else
@@ -431,7 +396,6 @@ namespace Microsoft.Xna.Framework.Content
 								}
 								window_posn += (uint)match_length;
 								
-								/* copy match data - no worries about destination wraps */
 								while(match_length-- > 0) window[rundest++] = window[runsrc++];
 							}
 						}
@@ -462,7 +426,6 @@ namespace Microsoft.Xna.Framework.Content
 			m_state.R1 = R1;
 			m_state.R2 = R2;
 			
-			/* intel E8 decoding */
 			if((m_state.frames_read++ < 32768) && m_state.intel_filesize != 0)
 			{
 				if(outLen <= 6 || m_state.intel_started == 0)
@@ -492,12 +455,11 @@ namespace Microsoft.Xna.Framework.Content
 			uint leaf;
 			byte bit_num = 1;
 			uint fill;
-			uint pos			= 0; /* the current position in the decode table */
+			uint pos			= 0;
 			uint table_mask		= (uint)(1 << (int)nbits);
-			uint bit_mask		= table_mask >> 1; /* don't do 0 length codes */
-			uint next_symbol	= bit_mask;	/* base of allocation for long codes */
+			uint bit_mask		= table_mask >> 1;
+			uint next_symbol	= bit_mask;
 			
-			/* fill entries for codes short enough for a direct mapping */
 			while (bit_num <= nbits )
 			{
 				for(sym = 0; sym < nsyms; sym++)
@@ -506,9 +468,8 @@ namespace Microsoft.Xna.Framework.Content
 					{
 						leaf = pos;
 						
-						if((pos += bit_mask) > table_mask) return 1; /* table overrun */
+						if((pos += bit_mask) > table_mask) return 1;
 						
-						/* fill all possible lookups of this symbol with the symbol itself */
 						fill = bit_mask;
 						while(fill-- > 0) table[leaf++] = sym;
 					}
@@ -517,13 +478,10 @@ namespace Microsoft.Xna.Framework.Content
 				bit_num++;
 			}
 			
-			/* if there are any codes longer than nbits */
 			if(pos != table_mask)
 			{
-				/* clear the remainder of the table */
 				for(sym = (ushort)pos; sym < table_mask; sym++) table[sym] = 0;
 				
-				/* give ourselves room for codes to grow by up to 16 more bits */
 				pos <<= 16;
 				table_mask <<= 16;
 				bit_mask = 1 << 15;
@@ -537,14 +495,12 @@ namespace Microsoft.Xna.Framework.Content
 							leaf = pos >> 16;
 							for(fill = 0; fill < bit_num - nbits; fill++)
 							{
-								/* if this path hasn't been taken yet, 'allocate' two entries */
 								if(table[leaf] == 0)
 								{
 									table[(next_symbol << 1)] = 0;
 									table[(next_symbol << 1) + 1] = 0;
 									table[leaf] = (ushort)(next_symbol++);
 								}
-								/* follow the path and select either left or right for next bit */
 								leaf = (uint)(table[leaf] << 1);
 								if(((pos >> (int)(15-fill)) & 1) == 1) leaf++;
 							}
@@ -558,10 +514,8 @@ namespace Microsoft.Xna.Framework.Content
 				}
 			}
 			
-			/* full talbe? */
 			if(pos == table_mask) return 0;
 			
-			/* either erroneous table, or all elements are 0 - let's find out. */
 			for(sym = 0; sym < nsyms; sym++) if(length[sym] != 0) return 1;
 			return 0;
 		}
@@ -695,16 +649,16 @@ namespace Microsoft.Xna.Framework.Content
 		#endregion
 		
 		struct LzxState {
-			public uint						R0, R1, R2;			/* for the LRU offset system				*/
-			public ushort					main_elements;		/* number of main tree elements				*/
-			public int						header_read;		/* have we started decoding at all yet? 	*/
-			public LzxConstants.BLOCKTYPE	block_type;			/* type of this block						*/
-			public uint						block_length;		/* uncompressed length of this block 		*/
-			public uint						block_remaining;	/* uncompressed bytes still left to decode	*/
-			public uint						frames_read;		/* the number of CFDATA blocks processed	*/
-			public int						intel_filesize;		/* magic header value used for transform	*/
-			public int						intel_curpos;		/* current offset in transform space		*/
-			public int						intel_started;		/* have we seen any translateable data yet?	*/
+			public uint						R0, R1, R2;
+			public ushort					main_elements;
+			public int						header_read;
+			public LzxConstants.BLOCKTYPE	block_type;
+			public uint						block_length;
+			public uint						block_remaining;
+			public uint						frames_read;
+			public int						intel_filesize;
+			public int						intel_curpos;
+			public int						intel_started;
 			
 			public ushort[]		PRETREE_table;
 			public byte[]		PRETREE_len;
@@ -722,7 +676,6 @@ namespace Microsoft.Xna.Framework.Content
 		}
 	}
 	
-	/* CONSTANTS */
 	struct LzxConstants {
 		public const ushort MIN_MATCH =				2;
 		public const ushort NUM_CHARS =				256;
@@ -749,7 +702,6 @@ namespace Microsoft.Xna.Framework.Content
 		public const ushort LENTABLE_SAFETY =		64;
 	}
 	
-	/* EXCEPTIONS */
 	class UnsupportedWindowSizeRange : Exception
 	{
 	}

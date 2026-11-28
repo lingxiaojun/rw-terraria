@@ -12,11 +12,6 @@ namespace RwTerraria.PlayerSys
             if (p.room != null) TerraSound.Play(type, p.room, Pos(p, false), style);
         }
 
-        internal static void At(Player p, TerraSoundStyle s)
-        {
-            if (p.room != null) TerraSound.Play(s, p.room, Pos(p, false));
-        }
-
         internal static void AtCenter(Player p, int type, int style = 1)
         {
             if (p.room != null) TerraSound.Play(type, p.room, Pos(p, true), style);

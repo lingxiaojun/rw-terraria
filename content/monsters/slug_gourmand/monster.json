@@ -1,0 +1,8 @@
+{
+  "body": { "from": "SlugNPC" },
+  "life": 500,
+  "defense": 16,
+  "knockbackResist": 0.5,
+  "damage": { "default": 30, "throw": 32 },
+  "slugcat": { "class": "Gourmand", "hue": [0.05, 0.11], "saturation": [0.6, 0.85], "lightness": [0.68, 0.82] }
+}

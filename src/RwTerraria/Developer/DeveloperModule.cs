@@ -21,7 +21,7 @@ namespace RwTerraria.Developer
             On.RainWorldGame.Update += (orig, game) =>
             {
                 if (Game != game) { Reset(); Game = game; }
-                if (!TerraSettings.DeveloperEnabled && (Visible || Invincible || Progression.Stages.HasOverride(game) || WorldControl.Active)) ResetControls();
+                if (!TerraSettings.DeveloperEnabled && (Visible || Invincible || WorldControl.Active)) ResetControls();
                 SetProtection(Player);
                 orig(game);
                 if (!Saves.TerraSession.Active || !TerraSettings.DeveloperEnabled || game.GamePaused) return;
@@ -82,7 +82,6 @@ namespace RwTerraria.Developer
             SetProtection(null);
             _hud?.Hide();
             WorldControl.Reset();
-            if (Game != null) StageControl.Set(Game, 0);
         }
 
         internal static void Disable() => ResetControls();

@@ -1,7 +1,6 @@
 namespace RwTerraria.Saves
 {
-    // 从菜单进入会话：换成该世界存档的 PlayerProgression（异步加载），载入完后以生存者开局：有存档读档，否则新游戏（直接进 Game，不播开场动画）；
-    // 回主菜单或联机房间菜单时（旧进程已关闭后）结束会话、摘掉玩法钩子并换回雨世界存档槽。
+    // 从菜单进入会话：换成该世界存档并以生存者开局，回主菜单或联机房间时换回雨世界存档槽。
     internal static class GameLauncher
     {
         private static ProcessManager _waiting;
@@ -12,7 +11,7 @@ namespace RwTerraria.Saves
         {
             On.SaveState.GetSaveStateDenToUse += (orig, save) =>
             {
-                string room = orig(save);
+                string room = PlayerSys.BedSleep.DenFor(save, orig(save));
                 if (TerraSession.Active && room != save.denPosition && save != _reportedFallback)
                 {
                     _fallbackSave = save; _fallbackFrom = save.denPosition; _fallbackTo = room;
@@ -22,7 +21,7 @@ namespace RwTerraria.Saves
             On.RainWorldGame.Update += (orig, game) =>
             {
                 orig(game);
-                if (!TerraSession.Active || _fallbackSave == null || game.GetStorySession?.saveState != _fallbackSave
+                if (!TerraSession.Active || _fallbackSave == null || game.manager.upcomingProcess != null || game.GetStorySession?.saveState != _fallbackSave
                     || PlayerSys.TerraPlayers.Local(game)?.room == null) return;
                 UI.TerraChat.Add(Core.Lang.Get("msg.shelter.fallback", "from", _fallbackFrom, "to", _fallbackTo), UnityEngine.Color.yellow);
                 _reportedFallback = _fallbackSave; _fallbackSave = null;

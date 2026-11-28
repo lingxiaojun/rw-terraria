@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using RwTerraria.Core;
 using RwTerraria.PlayerSys;
 using RwTerraria.WorldSys;
@@ -7,24 +6,36 @@ using UnityEngine;
 
 namespace RwTerraria.Items
 {
-    /// <summary>
-    /// 每房间一个：方块裂纹、泰拉粉尘、智能光标描边。须放在 Foreground 关卡图之后，否则被实心地形盖住。粉尘为泰拉 px（y 向下）。
-    /// </summary>
+    // 每房间一个的方块裂纹、粉尘与光标描边；须放在 Foreground 关卡图之后，否则被地形盖住。
     internal sealed class TileFeedback : CosmeticSprite
     {
-        private const int CrackPool = 12, DustPool = 400, OutlineSprites = 5;
+        private const int CrackPool = 12, DustPool = 400, OutlineSprites = 6;
 
-        private static readonly ConditionalWeakTable<Room, TileFeedback> Table = new ConditionalWeakTable<Room, TileFeedback>();
+        private static readonly GameTable<Room, TileFeedback> Table = new GameTable<Room, TileFeedback>();
 
         private readonly FineGrid _grid;
         private readonly List<TerraDust> _dust = new List<TerraDust>();
         private readonly Stack<TerraDust> _free = new Stack<TerraDust>();
         private float _frameAcc;
 
-        /// <summary>细网格坐标；null 时不画描边。</summary>
         internal Vector2Int? SmartTarget;
+        /// <summary>实际作用的小格范围（原生地形、中景墙按整格）。</summary>
+        internal RectInt SmartBox;
+
+        internal Vector2Int? Arrow;
 
         private TileFeedback(FineGrid grid) { _grid = grid; }
+
+        internal void Shift(float dx)
+        {
+            var d = new Vector2(dx / TerraScale.Px, 0f);
+            foreach (TerraDust t in _dust)
+            {
+                t.Position += d;
+                t.LastPos += d;
+                if (t.OwnerLastPos != Vector2.zero) t.OwnerLastPos += d;
+            }
+        }
 
         internal static TileFeedback For(Room room)
         {
@@ -38,7 +49,7 @@ namespace RwTerraria.Items
 
         internal void SpawnDust(int sx, int sy, int type, int count)
         {
-            Vector2 corner = new Vector2(sx * 16f, (_grid.Height - 1 - sy) * 16f);
+            Vector2 corner = new Vector2(sx * TerraTiles.Tile, (_grid.Height - 1 - sy) * TerraTiles.Tile);
             for (int k = 0; k < count; k++) NewDustDirect(corner, 16, 16, type);
         }
 
@@ -59,7 +70,6 @@ namespace RwTerraria.Items
             return d;
         }
 
-        /// <summary>泰拉 px，y 向下；speedMul 在随机速度加上 speed 之后再乘。</summary>
         internal void NewDust(Vector2 pos, int w, int h, int type, Vector2 speed, int alpha = 0, float scale = 1f, bool noGravity = false, float speedMul = 1f)
         {
             TerraDust d = NewDustDirect(pos, w, h, type, speed.x, speed.y, alpha, default, scale);
@@ -75,11 +85,12 @@ namespace RwTerraria.Items
                 d.LastPos = d.Position;
                 d.LastRot = d.Rotation;
             }
+            System.Func<Vector2, bool> solid = SolidAround;
             for (_frameAcc += TerraScale.FramesPerTick; _frameAcc >= 1f; _frameAcc -= 1f)
                 for (int i = _dust.Count - 1; i >= 0; i--)
                 {
                     TerraDust d = _dust[i];
-                    if (d.Update(room, SolidAround)) continue;
+                    if (d.Update(room, solid)) continue;
                     d.Active = false;
                     _dust.RemoveAt(i);
                     _free.Push(d);
@@ -89,8 +100,8 @@ namespace RwTerraria.Items
         private bool SolidAround(Vector2 t)
         {
             var tiles = new TerraTiles(_grid);
-            for (int i = Mathf.FloorToInt((t.x - 5f) / 16f); i <= Mathf.FloorToInt((t.x + 5f) / 16f); i++)
-                for (int j = Mathf.FloorToInt((t.y - 5f) / 16f); j <= Mathf.FloorToInt((t.y + 5f) / 16f); j++)
+            for (int i = Mathf.FloorToInt((t.x - 5f) / TerraTiles.Tile); i <= Mathf.FloorToInt((t.x + 5f) / TerraTiles.Tile); i++)
+                for (int j = Mathf.FloorToInt((t.y - 5f) / TerraTiles.Tile); j <= Mathf.FloorToInt((t.y + 5f) / TerraTiles.Tile); j++)
                     if (tiles.Solid(i, j)) return true;
             return false;
         }
@@ -119,8 +130,7 @@ namespace RwTerraria.Items
             base.DrawSprites(sLeaser, rCam, timeStacker, camPos);
         }
 
-        // 黑线裂纹在近乎全黑的雨世界地形上看不见，缩到 10 px 时细线会被点采样丢掉：
-        // 所以按 alpha 最大值缩小并改成白线，再按光照着色。
+        // 黑线裂纹在雨世界地形上看不见，细线缩小又会被点采样丢掉，所以按 alpha 最大值缩小并改成白线
         private const int CrackPx = 10;
         private static FAtlas _cracks;
 
@@ -143,8 +153,8 @@ namespace RwTerraria.Items
                                 for (int ox = 0; ox < CrackPx; ox++)
                                 {
                                     byte a = 0;
-                                    for (int y = oy * 16 / CrackPx; y < (oy + 1) * 16 / CrackPx; y++)
-                                        for (int x = ox * 16 / CrackPx; x < (ox + 1) * 16 / CrackPx; x++)
+                                    for (int y = oy * TerraTiles.Tile / CrackPx; y < (oy + 1) * TerraTiles.Tile / CrackPx; y++)
+                                        for (int x = ox * TerraTiles.Tile / CrackPx; x < (ox + 1) * TerraTiles.Tile / CrackPx; x++)
                                         {
                                             // 源帧左上原点，Unity 贴图第 0 行在底部
                                             Color32 v = sp[(src.height - 1 - (st * 18 + y)) * src.width + c * 18 + x];
@@ -172,9 +182,9 @@ namespace RwTerraria.Items
             foreach (TileDamage.Entry e in TileDamage.For(_grid).Entries)
             {
                 if (n >= CrackPool) break;
-                int pct = e.Beam ? e.Damage * 100 / Core.ContentDb.Int(Core.ContentDb.Game, "poleLife", 100) : e.Damage;
+                int pct = e.Damage * 100 / e.Target;
                 if (pct < 20) continue;
-                if (e.Beam ? !_grid.InTiles(e.X, e.Y) || !(room.Tiles[e.X, e.Y].verticalBeam || room.Tiles[e.X, e.Y].horizontalBeam) : !_grid.Solid(e.X, e.Y)) continue;
+                if (e.Beam ? !_grid.InTiles(e.X, e.Y) || !(room.Tiles[e.X, e.Y].verticalBeam || room.Tiles[e.X, e.Y].horizontalBeam) : !(_grid.Solid(e.X, e.Y) || e.Whole && _grid.NativeFloor(e.X >> 1, e.Y >> 1))) continue;
                 int stage = pct >= 80 ? 3 : pct >= 60 ? 2 : pct >= 40 ? 1 : 0;
                 int col = e.Beam ? 4 + e.CrackStyle / 2 : e.CrackStyle;
                 FAtlasElement el = CrackElement(col, stage);
@@ -182,7 +192,7 @@ namespace RwTerraria.Items
                 FSprite sp = sLeaser.sprites[n++];
                 sp.element = el;
                 sp.isVisible = true;
-                sp.scale = 1f;
+                sp.scale = e.Whole ? 2f : 1f;
                 Vector2 corner = e.Beam ? new Vector2(e.X * 20f + 5f, e.Y * 20f + 5f) : new Vector2(e.X * 10f, e.Y * 10f);
                 sp.SetPosition(corner - cam);
                 sp.color = TerraLight.Tint(room, rCam, corner + new Vector2(5f, 5f));
@@ -196,15 +206,25 @@ namespace RwTerraria.Items
             int n = 0;
             foreach (TerraDust d in _dust)
             {
-                string el = Core.Textures.Element("Images/Dust", new RectInt(10 * (d.Type % 100), d.FrameY + 30 * (d.Type / 100), 8, 8));
-                if (el == null) break;
                 FSprite sp = sLeaser.sprites[CrackPool + n++];
-                sp.element = Futile.atlasManager.GetElementWithName(el);
                 Vector2 t = Vector2.Lerp(d.LastPos, d.Position, timeStacker);
                 Vector2 r = new Vector2(t.x * TerraScale.Px, roomH - t.y * TerraScale.Px);
                 sp.SetPosition(r - cam);
-                sp.scale = d.Scale * TerraScale.Px;
                 sp.rotation = Mathf.Lerp(d.LastRot, d.Rotation, timeStacker) * Mathf.Rad2Deg;
+                if (d.Flat)
+                {
+                    sp.element = Futile.atlasManager.GetElementWithName("pixel");
+                    sp.scaleX = sp.scaleY = Mathf.Max(1.5f, d.Scale * 3.5f);
+                    Color fc = d.Color;
+                    fc.a = d.Opacity;
+                    sp.color = fc;
+                    sp.isVisible = true;
+                    continue;
+                }
+                string el = Core.Textures.Element("Images/Dust", new RectInt(10 * (d.Type % 100), d.FrameY + 30 * (d.Type / 100), 8, 8));
+                if (el == null) { sp.isVisible = false; continue; }
+                sp.element = Futile.atlasManager.GetElementWithName(el);
+                sp.scale = d.Scale * TerraScale.Px;
                 Color c = d.Glows ? Color.white : TerraLight.Tint(room, rCam, r);
                 if (d.Color.a > 0f || d.Color.r + d.Color.g + d.Color.b > 0f) c = new Color(c.r * d.Color.r, c.g * d.Color.g, c.b * d.Color.b);
                 c.a = d.Opacity;
@@ -217,20 +237,41 @@ namespace RwTerraria.Items
         private void DrawOutline(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam, Vector2 cam)
         {
             int b = CrackPool + DustPool;
-            if (!SmartTarget.HasValue)
+            if (!SmartTarget.HasValue || UI.TerraHud.HideUI)
             {
                 for (int i = 0; i < OutlineSprites; i++) sLeaser.sprites[b + i].isVisible = false;
                 return;
             }
-            Vector2 o = new Vector2(SmartTarget.Value.x * 10f, SmartTarget.Value.y * 10f);
-            Color l = TerraLight.Tint(room, rCam, o + new Vector2(5f, 5f));
-            const float s = 10f, w = 2f * TerraScale.Px;
-            Rect(sLeaser.sprites[b], o, s, s, new Color(l.r, l.g * 0.9f, l.b * 0.1f, 0.6f), cam);
+            Vector2 o = new Vector2(SmartBox.x * 10f, SmartBox.y * 10f);
+            float sw = SmartBox.width * 10f, sh = SmartBox.height * 10f, w = 2f * TerraScale.Px;
+            Color l = TerraLight.Tint(room, rCam, o + new Vector2(sw, sh) * 0.5f);
+            Rect(sLeaser.sprites[b], o, sw, sh, new Color(l.r, l.g * 0.9f, l.b * 0.1f, 0.6f), cam);
             Color edge = new Color(l.r, l.g * 0.95f, l.b * 0.3f, 1f);
-            Rect(sLeaser.sprites[b + 1], o + new Vector2(-w, 0f), w, s, edge, cam);
-            Rect(sLeaser.sprites[b + 2], o + new Vector2(s, 0f), w, s, edge, cam);
-            Rect(sLeaser.sprites[b + 3], o + new Vector2(0f, -w), s, w, edge, cam);
-            Rect(sLeaser.sprites[b + 4], o + new Vector2(0f, s), s, w, edge, cam);
+            Rect(sLeaser.sprites[b + 1], o + new Vector2(-w, 0f), w, sh, edge, cam);
+            Rect(sLeaser.sprites[b + 2], o + new Vector2(sw, 0f), w, sh, edge, cam);
+            Rect(sLeaser.sprites[b + 3], o + new Vector2(0f, -w), sw, w, edge, cam);
+            Rect(sLeaser.sprites[b + 4], o + new Vector2(0f, sh), sw, w, edge, cam);
+            DrawArrow(sLeaser.sprites[b + 5], cam);
+        }
+
+        private static readonly Vector2Int[] ArrowDirs = { new Vector2Int(0, -1), new Vector2Int(1, -1), new Vector2Int(1, 0), new Vector2Int(1, 1), new Vector2Int(0, 1), new Vector2Int(-1, 1), new Vector2Int(-1, 0), new Vector2Int(-1, -1) };
+
+        private void DrawArrow(FSprite sp, Vector2 cam)
+        {
+            int n = Arrow.HasValue ? System.Array.IndexOf(ArrowDirs, Arrow.Value) : -1;
+            Texture2D tex = n >= 0 ? RwTerraria.Core.Textures.Load("Images/UI/SmartCursorArrow") : null;
+            string el = tex == null ? null : RwTerraria.Core.Textures.Element("Images/UI/SmartCursorArrow", new RectInt(n * (tex.width / 8), 0, tex.width / 8, tex.height));
+            if (el == null) { sp.isVisible = false; return; }
+            Vector2 dir = new Vector2(Arrow.Value.x, Arrow.Value.y);
+            float bob = 2f - 2f * Mathf.Sin(Time.time / 0.9f % 1f * Mathf.PI);
+            Vector2 t = new Vector2(SmartTarget.Value.x * TerraTiles.Tile, (_grid.Height - 1 - SmartTarget.Value.y) * TerraTiles.Tile) + dir * (n % 2 == 1 ? 16f : 20f) + dir * bob;
+            sp.element = Futile.atlasManager.GetElementWithName(el);
+            sp.SetAnchor(0f, 1f);
+            sp.SetPosition(new Vector2(t.x * TerraScale.Px, _grid.Height * 10f - t.y * TerraScale.Px) - cam);
+            sp.scaleX = sp.scaleY = TerraScale.Px;
+            sp.rotation = 0f;
+            sp.color = Color.white;
+            sp.isVisible = true;
         }
 
         private static void Rect(FSprite sp, Vector2 corner, float w, float h, Color c, Vector2 cam)

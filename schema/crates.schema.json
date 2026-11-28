@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "板条箱 base/items/crates.json",
+  "title": "板条箱 items/crates.json",
   "description": "开箱规则：loop 每轮按序掷各条，直到某一轮给出东西；之后 after 各掷一次。成对矿锭换成本局保留的一方，装备带随机前缀。",
   "type": "object",
   "properties": {
@@ -8,8 +8,7 @@
       "type": "object",
       "description": "成对矿锭保留规则，每项 [前者, 后者]。",
       "properties": {
-        "keep": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/items" }, "description": "一律换成前者（铜铁银金）。" },
-        "route": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/items" }, "description": "按困难模式矿路线：钴路线取前者，钯金路线取后者。" }
+        "keep": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/items" }, "description": "一律换成前者（铜铁银金）。" }
       }
     },
     "crates": {
@@ -19,7 +18,6 @@
         "type": "object",
         "properties": {
           "name": { "type": "string" },
-          "hard": { "$ref": "common.schema.json#/$defs/item", "description": "困难版匣子：同一套规则，按困难模式开。" },
           "loop": { "$ref": "#/$defs/entries" },
           "after": { "$ref": "#/$defs/entries" }
         }
@@ -33,7 +31,6 @@
       "properties": {
         "chance": { "$ref": "common.schema.json#/$defs/chance" },
         "first": { "type": "boolean", "description": "本轮已给出东西时跳过。" },
-        "mode": { "enum": ["hard", "early"], "description": "只在困难版 / 普通版匣子里掷。" },
         "items": { "$ref": "common.schema.json#/$defs/items", "description": "掷中时等概率取一件。" },
         "rare": {
           "type": "object",
@@ -42,17 +39,6 @@
         },
         "min": { "type": "integer" },
         "max": { "type": "integer" },
-        "hardSwap": {
-          "type": "object",
-          "description": "困难版匣子掷中 chance 时换成这些物品；可另给数量 min/max，minus 为 [最小, 最大] 再减去的数量。",
-          "properties": {
-            "chance": { "$ref": "common.schema.json#/$defs/chance" },
-            "items": { "$ref": "common.schema.json#/$defs/items" },
-            "min": { "type": "integer" },
-            "max": { "type": "integer" },
-            "minus": { "type": "array", "items": { "type": "integer" } }
-          }
-        },
         "else": { "type": "boolean", "description": "上一条掷中时跳过。" },
         "skipRestOnFail": { "type": "boolean", "description": "没掷中时结束本轮。" },
         "then": { "$ref": "#/$defs/entries", "description": "掷中后接着掷这些。" }

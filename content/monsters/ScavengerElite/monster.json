@@ -1,0 +1,10 @@
+{
+  "body": {"from": "ScavengerElite"},
+  "bestiary": {"region": "CC"},
+  "lethality": "mid",
+  "damageRatio": { "throw": 1.26 },
+  "knockbackResist": 0.9,
+  "drops": {
+    "items": []
+  }
+}

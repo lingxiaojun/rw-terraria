@@ -1,0 +1,11 @@
+{
+  "body": {"from": "ScavengerKing"},
+  "life": 1500,
+  "defense": 18,
+  "knockbackResist": 0.9,
+  "damage": { "throw": 105, "hit": 90, "default": 90 },
+  "drops": {
+    "value": 870,
+    "items": []
+  }
+}

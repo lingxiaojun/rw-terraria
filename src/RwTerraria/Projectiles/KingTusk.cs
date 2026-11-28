@@ -11,7 +11,11 @@ namespace RwTerraria.Projectiles
         internal const float FastSpeed = 32f, SlowSpeed = 20f, SlowFrames = 12f;
         internal const int FlightFrames = 30, WetFlightFrames = 18;
         internal const float RangeOverReach = 1.1f, MinLength = 40f, ReelSpeed = 3f;
-        internal const int ImpaleDamage = 30;
+        internal const int ImpaleDamage = 30, ImpaleCooldownTicks = 10;
+
+        private sealed class LastImpale { internal int Until; }
+
+        private static readonly GameTable<Player, LastImpale> Impaled = new GameTable<Player, LastImpale>();
         private const float ImpaleImpulse = 12f, ImpaleHitRadius = 5f;
 
         internal Vector2 Dir;
@@ -74,7 +78,7 @@ namespace RwTerraria.Projectiles
             if (wall)
             {
                 _p.Center = to - Dir * 2f;
-                if (Vector2.Dot(Dir, into) > Custom.LerpMap(Counter, TerraScale.FramesPerTick, SlowFrames, 0.65f, 0.95f) && Ai007Hook.CanLatch(_p, ci, cj)) Stick();
+                if (Vector2.Dot(Dir, into) > Custom.LerpMap(Counter, TerraScale.FramesPerTick, SlowFrames, 0.45f, 0.8f) && Ai007Hook.CanLatch(_p, ci, cj)) Stick();
                 else
                 {
                     _p.Room.PlaySound(SoundID.King_Vulture_Tusk_Bounce_Off_Terrain, _p.Host.ToRoom(_p.Center));
@@ -129,7 +133,13 @@ namespace RwTerraria.Projectiles
             Vector2 dir = new Vector2(Dir.x, -Dir.y);
             chunk.vel = Vector2.ClampMagnitude(chunk.vel + dir * ImpaleImpulse / chunk.mass, 50f);
             _p.Room.PlaySound(SoundID.King_Vulture_Tusk_Impale_Creature, point);
-            Combat.PlayerHits.Direct(_p.Host.Player, c, ImpaleDamage, 0f, Dir.x < 0f ? -1 : 1, false, "proj " + _p.Type);
+            LastImpale last = Impaled.GetValue(_p.Host.Player, x => new LastImpale());
+            int now = _p.Room.game.clock;
+            if (now >= last.Until)
+            {
+                last.Until = now + ImpaleCooldownTicks;
+                Combat.PlayerHits.Direct(_p.Host.Player, c, ImpaleDamage, 0f, Dir.x < 0f ? -1 : 1, false, "proj " + _p.Type, at: point);
+            }
             _p.Center = _p.Host.ToTerra(chunk.pos);
             if (Bosses.BossDirector.IsBody(c))
             {
@@ -193,14 +203,14 @@ namespace RwTerraria.Projectiles
         {
             _p.Ai[0] = mode;
             Counter = 0;
-            AutoTest.Runner.Trace($"king tusk -> {mode}");
         }
 
-        internal void Reel(bool up, bool down)
+        internal bool Reel(bool up, bool down)
         {
             if (up) Length -= ReelSpeed;
-            else if (down && Rope.TotalLength >= Length - 2f) Length += ReelSpeed;
+            else if (down) Length = Mathf.Max(Length, Mathf.Min(Length, Rope.TotalLength) + ReelSpeed);
             Length = Mathf.Clamp(Length, MinLength, Reach);
+            return !up && down && Length < Reach;
         }
 
         internal void Strain() =>
@@ -222,7 +232,7 @@ namespace RwTerraria.Projectiles
     internal sealed class KingTuskAi : ProjAi
     {
         internal override void OnSpawn(Proj p) => KingTusk.Start(p);
-        internal override bool AutoDirection => false;
+        internal override bool? AutoDirection => false;
         internal override bool Anchored(Proj p) => p.Ai[0] >= 2f;
         internal override bool CanDamage(Proj p) => false;
 
@@ -246,6 +256,14 @@ namespace RwTerraria.Projectiles
         private readonly Vector2[,] _wire = new Vector2[WirePoints, 3];
         private readonly bool[] _pinned = new bool[WirePoints];
         private Vector2 _tip, _lastTip, _dir, _lastDir, _hand, _lastHand;
+
+        internal void Shift(float dx)
+        {
+            _tip.x += dx;
+            _lastTip.x += dx;
+            _hand.x += dx;
+            _lastHand.x += dx;
+        }
         private float _extraSlack = 1f;
         private SharedPhysics.TerrainCollisionData _scratch;
 

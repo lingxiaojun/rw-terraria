@@ -19,7 +19,6 @@ namespace RwTerraria.Projectiles
                 _buffOf = new Dictionary<int, int>();
                 foreach (ItemDef d in ItemDef.Each())
                     if (d.BuffType > 0 && d.Shoot > 0 && ProjDef.Get(d.Shoot)?.Minion == true) _buffOf[d.Shoot] = d.BuffType;
-                foreach (int t in new[] { 391, 392 }) _buffOf[t] = 133;
                 for (int t = 1; t <= 3; t++) _buffOf[Items.RwItems.CentiwingMinion + t] = Items.RwItems.CentiwingStaff;
             }
             return _buffOf.TryGetValue(projType, out int b) ? b : 0;
@@ -28,12 +27,12 @@ namespace RwTerraria.Projectiles
         internal static void OnUseStart(ProjectileHost host, ItemDef item)
         {
             ProjDef def = item.Shoot > 0 ? ProjDef.Get(item.Shoot) : null;
-            if (def == null || !(Pets.IsPetProj(def) || def.Minion)) return;
-            FreeUpPetsAndMinions(host, item);
+            if (def == null || !def.Minion) return;
+            FreeUpMinions(host, item);
             if (item.BuffType > 0) PlayerBuffs.For(host.Player).Add(item.BuffType, Mathf.Max(1, item.BuffTime));
         }
 
-        private static void FreeUpPetsAndMinions(ProjectileHost host, ItemDef item)
+        private static void FreeUpMinions(ProjectileHost host, ItemDef item)
         {
             if (ProjDef.Get(item.Shoot)?.Sacrificable == true)
             {
@@ -67,7 +66,6 @@ namespace RwTerraria.Projectiles
                     freed += p.Def.MinionSlots;
                     Ai121StardustDragon.Unlink(p);
                     p.Kill();
-                    AutoTest.Runner.Trace($"minion {p.Type} sacrificed for a new one");
                 }
                 return;
             }
@@ -78,12 +76,7 @@ namespace RwTerraria.Projectiles
         internal static Proj SpawnOnCursor(ProjectileHost host, ItemDef item, int type, int originalDamage, float knockBack, Vector2 offset = default, Vector2 velocity = default)
         {
             Vector2 at = ClampToRoom(host, host.Owner.LimitToReach(host.Owner.MouseWorld + offset));
-            float ai1 = 0f;
-            switch (item.Type)
-            {
-                case 2364: case 2365: ai1 = 1f; break;
-            }
-            Proj p = host.Spawn(type, at, velocity, originalDamage, knockBack, 0, item, 0f, ai1);
+            Proj p = host.Spawn(type, at, velocity, originalDamage, knockBack, item);
             if (p != null) p.OriginalDamage = originalDamage;
             return p;
         }
@@ -92,34 +85,6 @@ namespace RwTerraria.Projectiles
         {
             Rect b = host.RoomBounds;
             return new Vector2(Mathf.Clamp(at.x, 0f, b.xMax - 200f), Mathf.Clamp(at.y, 0f, b.yMax - 200f));
-        }
-
-        internal static Vector2 PickSentryLandingSpot(ProjectileHost host, ItemDef item)
-        {
-            Vector2 m = ClampToRoom(host, host.Owner.LimitToReach(host.Owner.MouseWorld));
-            bool atCursor = item.Type == 5463;
-            int x = Mathf.FloorToInt(m.x / 16f), y = Mathf.FloorToInt(m.y / 16f);
-            if (!atCursor)
-            {
-                int bottom = Mathf.FloorToInt(host.RoomBounds.yMax / 16f);
-                while (y < bottom && !host.SolidTile(x, y) && !host.SolidTile(x - 1, y) && !host.SolidTile(x + 1, y)) y++;
-                y--;
-            }
-            return new Vector2(m.x, y * 16f - 24f);
-        }
-
-        internal static void LimitSentries(ProjectileHost host)
-        {
-            int max = PlayerStats.Of(host.Player).MaxTurrets;
-            var list = new List<Proj>();
-            foreach (Proj p in host.All) if (p.Active && p.Def.Sentry) list.Add(p);
-            while (list.Count > max)
-            {
-                Proj oldest = list[0];
-                foreach (Proj p in list) if (TimeLeftNow(host, p) < TimeLeftNow(host, oldest)) oldest = p;
-                oldest.Kill();
-                list.Remove(oldest);
-            }
         }
 
         internal static void Upkeep(ProjectileHost host)
@@ -162,51 +127,6 @@ namespace RwTerraria.Projectiles
             return false;
         }
 
-        internal enum Transition { Room, Pipe, Death }
-
-        internal static bool Survives(Proj p, Transition t) => t != Transition.Death && (p.Def.Minion || p.Def.Sentry || Pets.IsPetProj(p.Def));
-
-        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Proj, StrongBox> AwaySince = new System.Runtime.CompilerServices.ConditionalWeakTable<Proj, StrongBox>();
-
-        private sealed class StrongBox
-        {
-            internal int Clock;
-        }
-
-        private static int Clock(ProjectileHost host) => host.Player.abstractCreature.world?.game?.clock ?? 0;
-
-        private static int AwayFrames(ProjectileHost host, Proj p) =>
-            AwaySince.TryGetValue(p, out StrongBox b) ? Mathf.FloorToInt((Clock(host) - b.Clock) * Core.TerraScale.FramesPerTick) * p.MaxUpdates : 0;
-
-        internal static int TimeLeftNow(ProjectileHost host, Proj p) => p.TimeLeft - AwayFrames(host, p);
-
-        internal static void Pause(ProjectileHost host, Proj p)
-        {
-            if (p.Def.Sentry && !AwaySince.TryGetValue(p, out _)) AwaySince.Add(p, new StrongBox { Clock = Clock(host) });
-        }
-
-        internal static bool StaysBehind(ProjectileHost host, Proj p, Room room)
-        {
-            if (!p.Def.Sentry) return false;
-            bool here = p.Room == room || p.Room?.abstractRoom == room.abstractRoom;
-            if (!here)
-            {
-                Pause(host, p);
-                if (TimeLeftNow(host, p) <= 0) p.Kill();
-                return true;
-            }
-            if (AwaySince.TryGetValue(p, out _))
-            {
-                p.TimeLeft = TimeLeftNow(host, p);
-                AwaySince.Remove(p);
-                p.Room = room;
-                p.LocalImmune.Clear();
-                AutoTest.Runner.Trace($"sentry {p.Type} resumed in {room.abstractRoom.name}, timeLeft {p.TimeLeft}");
-                if (p.TimeLeft <= 0) { p.Kill(); return true; }
-            }
-            return false;
-        }
-
         internal static void Relocate(ProjectileHost host, Proj p, Room room)
         {
             p.Room = room;
@@ -214,7 +134,6 @@ namespace RwTerraria.Projectiles
             p.Velocity = Vector2.zero;
             p.LocalImmune.Clear();
             for (int i = 0; i < p.OldPos.Length; i++) p.OldPos[i] = p.Position;
-            AutoTest.Runner.Trace($"minion {p.Type} followed into {room.abstractRoom.name}");
         }
 
         internal static Vector2 Center(ProjectileHost host, Creature c) => host.CreatureRect(c).center;
@@ -300,13 +219,12 @@ namespace RwTerraria.Projectiles
             float bestD = float.MaxValue;
             foreach (Creature c in Items.ItemUser.Targets(host.Player.room))
             {
-                if (!host.Chaseable(c)) continue;
+                if (!Targeting.CanBeChasedBy(c, host.Player.room, true)) continue;
                 Rect r = host.CreatureRect(c);
                 float d = Vector2.Distance(mouse, new Vector2(Mathf.Clamp(mouse.x, r.xMin, r.xMax), Mathf.Clamp(mouse.y, r.yMin, r.yMax)));
                 if (d < bestD) { bestD = d; best = c; }
             }
             host.MinionTarget = host.MinionTarget == best ? null : best;
-            AutoTest.Runner.Trace($"minion target -> {host.MinionTarget?.Template.type.value ?? "none"}");
         }
     }
 }

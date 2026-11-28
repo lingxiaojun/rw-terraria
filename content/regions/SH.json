@@ -1,0 +1,8 @@
+{
+  "nativeTile": 41,
+  "nativeTileSubregions": {"Memory Crypts": 226},
+  "pylons": [{"room": "SH_A17"}, {"room": "SH_C03"}, {"room": "SH_B04"}, {"room": "SH_B05"}],
+  "lifeCrystals": 6,
+  "cobwebs": {"clusters": [0, 2], "size": [2, 6]},
+  "ores": []
+}

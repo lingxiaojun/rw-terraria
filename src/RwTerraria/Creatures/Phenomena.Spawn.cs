@@ -12,7 +12,7 @@ namespace RwTerraria.Creatures
         internal static bool Unsafe(Room room)
         {
             AbstractRoom ar = room.abstractRoom;
-            if (ar.shelter || ar.gate) return true;
+            if (ar.shelter || ar.gate || City.CityDecor.TryGet(room, out City.CityDecor.RoomDecor town) && town.Stage > 0) return true;
             foreach (Pylon _ in Pylons.InRoom(room)) return true;
             foreach (Bosses.BossDef d in Bosses.BossDirector.Defs)
                 if (d.Room == ar.name && Bosses.BossDirector.Unavailable(room.game, d) == null) return true;
@@ -36,14 +36,13 @@ namespace RwTerraria.Creatures
                 Room r = c < 0 ? null : p.room.world.GetAbstractRoom(c)?.realizedRoom;
                 if (r == null || !r.fullyLoaded || rooms.Contains(r) || Unsafe(r) || Raining(r) || Count(r) >= Config.MaxPerRoom || meteor && !Meteorites.Zone(r)) continue;
                 rooms.Add(r);
-                // 雨世界预载的“最可能去的下一间”权重加倍，前方更容易有怪
                 if (r.abstractRoom == p.room.game.roomRealizer?.probableNextRoom) rooms.Add(r);
             }
             if (rooms.Count == 0) return;
             Room room = rooms[_rng.Next(rooms.Count)];
             string id = Pick(room, Meteorites.Zone(room));
             if (id == null) return;
-            MonsterDef def = MonsterDefs.Get(id, room.world.region?.name, Progression.Stages.Tier(room.game));
+            MonsterDef def = MonsterDefs.Get(id, room.world.region?.name);
             TerraSpec t = def?.Body?.Terra;
             int w = t?.Width ?? 32, h = t?.Height ?? 32;
             if (!FindSpot(p, room, w, h, out Vector2 topLeft)) return;
@@ -58,10 +57,8 @@ namespace RwTerraria.Creatures
             ac.RealizeInRoom();
             (ac.realizedCreature as TerraCreature)?.PlaceAt(topLeft);
             Spawned.Add(new Live { Ac = ac });
-            AutoTest.Runner.Trace($"phenomena: spawned {id} in {room.abstractRoom.name} at {topLeft} ({Count(room)}/{Config.MaxPerRoom})");
         }
 
-        // 房间里活着的泰拉怪，含联机时别人刷的
         private static int Count(Room room)
         {
             int n = 0;
@@ -85,11 +82,10 @@ namespace RwTerraria.Creatures
         internal static List<KeyValuePair<string, float>> Candidates(Room room, bool meteorZone, bool capped = false)
         {
             string region = room.world.region?.name;
-            int tier = Progression.Stages.Tier(room.game);
             var r = new List<KeyValuePair<string, float>>();
             foreach (string id in ContentDb.Layers.MonsterIds())
             {
-                MonsterDef d = MonsterDefs.Get(id, region, tier);
+                MonsterDef d = MonsterDefs.Get(id, region);
                 if (d?.Body?.Available != true) continue;
                 float wsum = 0f;
                 int alive = -1;
@@ -120,15 +116,13 @@ namespace RwTerraria.Creatures
             return n;
         }
 
-        // 随机取一格往下找地面，碰撞箱站上去不嵌实心、不在水里、不碰受保护格、不在任何镜头的可见范围（含外扩）内；
-        // 离玩家（相邻房间里离通往玩家房间的入口）够远、玩家房间里又不超出消散距离，不在住户的家附近
         private static bool FindSpot(Player p, Room room, int w, int h, out Vector2 topLeft)
         {
             topLeft = default;
             FineGrid g = FineGrid.For(room);
             var t = new TerraTiles(g);
             float roomH = g.Height * 10f;
-            float margin = Config.Margin * 16f * TerraScale.Px;
+            float margin = Config.Margin * TerraTiles.Tile * TerraScale.Px;
             Vector2? from = null;
             if (room == p.room) from = PlayerSys.PlayerBody.For(p).Center;
             else
@@ -145,18 +139,18 @@ namespace RwTerraria.Creatures
                 for (int y = j + 1; y < g.Height && y <= j + 30; y++)
                     if (t.Solid(i, y) || t.Platform(i, y)) { ground = y; break; }
                 if (ground < 0) continue;
-                var pos = new Vector2(i * 16f + 8f - w * 0.5f, ground * 16f - h);
+                var pos = new Vector2(i * TerraTiles.Tile + 8f - w * 0.5f, ground * TerraTiles.Tile - h);
                 if (TerraCollision.SolidCollision(t, pos, w, h) || g.IsProtectedTile(i, g.Height - 1 - ground)) continue;
                 Vector2 center = pos + new Vector2(w * 0.5f, h * 0.5f);
                 Vector2 rw = TerraScale.ToRoom(center, roomH);
                 if (room.water && rw.y - h * 0.5f * TerraScale.Px < room.FloatWaterLevel(rw)) continue;
                 float dist = from.HasValue ? (center - from.Value).magnitude : float.MaxValue;
-                if (dist < Config.MinDistance * 16f || room == p.room && dist > Config.DespawnDistance * 16f) continue;
+                if (dist < Config.MinDistance * TerraTiles.Tile || room == p.room && dist > Config.DespawnDistance * TerraTiles.Tile) continue;
                 var box = new Rect(rw.x - w * 0.5f * TerraScale.Px, rw.y - h * 0.5f * TerraScale.Px, w * TerraScale.Px, h * TerraScale.Px);
                 if (System.Array.Exists(room.game.cameras, c => c.room == room && c.RectCurrentlyVisible(box, margin, true))) continue;
                 bool nearHome = false;
                 foreach (Npcs.Housing.Occupant o in homes)
-                    if ((new Vector2(o.X * 16f + 8f, o.Y * 16f) - center).magnitude < Config.HomeRadius * 16f) { nearHome = true; break; }
+                    if ((new Vector2(o.X * TerraTiles.Tile + 8f, o.Y * TerraTiles.Tile) - center).magnitude < Config.HomeRadius * TerraTiles.Tile) { nearHome = true; break; }
                 if (nearHome) continue;
                 topLeft = pos;
                 return true;
@@ -164,7 +158,6 @@ namespace RwTerraria.Creatures
             return false;
         }
 
-        // 死了的、被销毁的移出名单；不在玩家所在或相邻房间、或在玩家房间但离得太远，累计超时就消散
         private static void Cleanup(Player p)
         {
             int limit = Mathf.RoundToInt(Config.DespawnSeconds * 40f);
@@ -179,11 +172,10 @@ namespace RwTerraria.Creatures
                     continue;
                 }
                 bool near = p != null && (r == p.room.abstractRoom
-                    ? c != null && (TerraScale.ToTerra(c.mainBodyChunk.pos, 0f) - TerraScale.ToTerra(p.mainBodyChunk.pos, 0f)).magnitude <= Config.DespawnDistance * 16f
+                    ? c != null && (TerraScale.ToTerra(c.mainBodyChunk.pos, 0f) - TerraScale.ToTerra(p.mainBodyChunk.pos, 0f)).magnitude <= Config.DespawnDistance * TerraTiles.Tile
                     : System.Array.IndexOf(p.room.abstractRoom.connections, r.index) >= 0);
                 x.Away = near ? 0 : x.Away + 1;
                 if (x.Away <= limit) continue;
-                AutoTest.Runner.Trace($"phenomena: {Monsters.Of(x.Ac)} faded away");
                 Remove(x.Ac);
                 Spawned.RemoveAt(i);
             }

@@ -5,7 +5,7 @@ using RwTerraria.PlayerSys;
 
 namespace RwTerraria.Progression
 {
-    // 仰望皓月的神经元：右键捡进背包后，在她房里仍算玩家抓着（她挣扎求你放下），扔回她房里就当没拿；带出房间或吃掉才扣掉。
+    // 仰望皓月的神经元：捡进背包后在她房里仍算抓着，带出房间或吃掉才扣掉。
     internal static class MoonNeurons
     {
         private static readonly List<EntityID> Taken = new List<EntityID>();

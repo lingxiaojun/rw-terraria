@@ -1,0 +1,182 @@
+{ "layouts": [
+  {"buildings": [
+    {"kind": "yard", "x": 16, "y": 49, "w": 6, "variant": -1, "flip": true},
+    {"kind": "flag", "x": 8, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "lamp", "x": 12, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 28, "y": 31, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 16, "y": 49, "w": 5, "variant": -1, "flip": true},
+    {"kind": "flag", "x": 8, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rack", "x": 12, "y": 49, "w": 4, "variant": 1, "flip": false},
+    {"kind": "rope", "x": 28, "y": 47, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 6, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 8, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rack", "x": 11, "y": 49, "w": 3, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 28, "y": 40, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 14, "y": 49, "w": 5, "variant": -1, "flip": false},
+    {"kind": "flag", "x": 19, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rack", "x": 22, "y": 49, "w": 3, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 28, "y": 82, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 13, "y": 49, "w": 7, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 8, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "flag", "x": 11, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 28, "y": 63, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 14, "y": 49, "w": 7, "variant": -1, "flip": false},
+    {"kind": "rack", "x": 21, "y": 49, "w": 4, "variant": 1, "flip": true},
+    {"kind": "flag", "x": 26, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 26, "y": 95, "w": 19, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 14, "y": 49, "w": 6, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 20, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rack", "x": 23, "y": 49, "w": 3, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 28, "y": 84, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 7, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 22, "y": 49, "w": 2, "variant": 1, "flip": false},
+    {"kind": "rack", "x": 25, "y": 49, "w": 3, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 28, "y": 33, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 16, "y": 49, "w": 6, "variant": -1, "flip": false},
+    {"kind": "flag", "x": 8, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rack", "x": 10, "y": 49, "w": 5, "variant": 1, "flip": false},
+    {"kind": "rope", "x": 28, "y": 41, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 6, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 8, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "flag", "x": 10, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 28, "y": 40, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 14, "y": 49, "w": 6, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 20, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "flag", "x": 24, "y": 49, "w": 2, "variant": 1, "flip": false},
+    {"kind": "rope", "x": 28, "y": 70, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 14, "y": 49, "w": 7, "variant": -1, "flip": true},
+    {"kind": "rack", "x": 8, "y": 49, "w": 3, "variant": 0, "flip": false},
+    {"kind": "lamp", "x": 11, "y": 49, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 26, "y": 99, "w": 19, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 7, "variant": -1, "flip": false},
+    {"kind": "rack", "x": 22, "y": 49, "w": 3, "variant": 0, "flip": false},
+    {"kind": "flag", "x": 26, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 28, "y": 70, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 16, "y": 49, "w": 5, "variant": -1, "flip": true},
+    {"kind": "flag", "x": 8, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rack", "x": 10, "y": 49, "w": 4, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 28, "y": 75, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 16, "y": 49, "w": 6, "variant": -1, "flip": true},
+    {"kind": "flag", "x": 22, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rack", "x": 24, "y": 49, "w": 3, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 28, "y": 67, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 7, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 22, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rack", "x": 24, "y": 49, "w": 3, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 28, "y": 59, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 7, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 8, "y": 49, "w": 2, "variant": 1, "flip": true},
+    {"kind": "flag", "x": 12, "y": 49, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 28, "y": 60, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 6, "variant": -1, "flip": false},
+    {"kind": "flag", "x": 8, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rack", "x": 10, "y": 49, "w": 3, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 28, "y": 85, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 5, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 8, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rack", "x": 12, "y": 49, "w": 3, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 28, "y": 22, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 16, "y": 49, "w": 7, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 23, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "flag", "x": 26, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 28, "y": 73, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 6, "variant": -1, "flip": true},
+    {"kind": "rack", "x": 21, "y": 49, "w": 5, "variant": 1, "flip": false},
+    {"kind": "rack", "x": 8, "y": 49, "w": 4, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 28, "y": 22, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 14, "y": 49, "w": 7, "variant": -1, "flip": false},
+    {"kind": "rack", "x": 8, "y": 49, "w": 5, "variant": 1, "flip": false},
+    {"kind": "lamp", "x": 21, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 28, "y": 72, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 6, "variant": -1, "flip": true},
+    {"kind": "flag", "x": 8, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "lamp", "x": 12, "y": 49, "w": 2, "variant": 1, "flip": false},
+    {"kind": "rope", "x": 28, "y": 47, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 6, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 8, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "flag", "x": 10, "y": 49, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 28, "y": 66, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 14, "y": 49, "w": 7, "variant": -1, "flip": false},
+    {"kind": "flag", "x": 21, "y": 49, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rack", "x": 24, "y": 49, "w": 4, "variant": 1, "flip": true},
+    {"kind": "rope", "x": 28, "y": 71, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 6, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 21, "y": 49, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rack", "x": 24, "y": 49, "w": 3, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 26, "y": 99, "w": 19, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 5, "variant": -1, "flip": false},
+    {"kind": "lamp", "x": 20, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "flag", "x": 23, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 28, "y": 66, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 16, "y": 49, "w": 5, "variant": -1, "flip": true},
+    {"kind": "lamp", "x": 21, "y": 49, "w": 2, "variant": 1, "flip": true},
+    {"kind": "rack", "x": 24, "y": 49, "w": 3, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 28, "y": 30, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 15, "y": 49, "w": 5, "variant": -1, "flip": false},
+    {"kind": "rack", "x": 20, "y": 49, "w": 3, "variant": 0, "flip": false},
+    {"kind": "flag", "x": 24, "y": 49, "w": 2, "variant": 0, "flip": true},
+    {"kind": "rope", "x": 28, "y": 33, "w": 15, "variant": 0, "flip": false}
+  ]},
+  {"buildings": [
+    {"kind": "yard", "x": 16, "y": 49, "w": 6, "variant": -1, "flip": false},
+    {"kind": "rack", "x": 8, "y": 49, "w": 3, "variant": 0, "flip": true},
+    {"kind": "flag", "x": 12, "y": 49, "w": 2, "variant": 0, "flip": false},
+    {"kind": "rope", "x": 26, "y": 96, "w": 19, "variant": 0, "flip": false}
+  ]}
+] }

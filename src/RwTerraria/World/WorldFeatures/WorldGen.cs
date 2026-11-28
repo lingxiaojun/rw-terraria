@@ -5,7 +5,7 @@ using RwTerraria.Progression;
 
 namespace RwTerraria.WorldSys
 {
-    // 世界物件共用的随机落点工具：每个存档一个世界种子，按 salt 稳定地挑房间、在原始地形里找落点。
+    // 世界物件共用的随机落点：每个存档一个世界种子，按 salt 稳定地挑房间与落点。
     internal static class WorldGen
     {
         private const string SeedKey = "seed", PickPrefix = "pick:";
@@ -38,7 +38,7 @@ namespace RwTerraria.WorldSys
             }
         }
 
-        /// <summary>按存档种子与 salt 洗牌候选房间，跳过已作废的，取前 n 个；洗出的顺序记进存档 pick:salt，改房间表时已有落点不会整体重洗。</summary>
+        /// <summary>洗出的顺序记进存档，改房间表时已有落点不会整体重洗。</summary>
         internal static List<string> PickRooms(World world, string salt, int n, string voidFlag)
         {
             var r = new List<string>();
@@ -48,7 +48,7 @@ namespace RwTerraria.WorldSys
             foreach (Bosses.BossDef b in Bosses.BossDirector.Defs) if (b.Room != null) bossRooms.Add(b.Room);
             var cand = new List<string>();
             foreach (AbstractRoom a in world.abstractRooms)
-                if (a != null && !a.shelter && !a.gate && !a.offScreenDen && !bossRooms.Contains(a.name)) cand.Add(a.name);
+                if (a != null && !a.shelter && !a.gate && !a.offScreenDen && !bossRooms.Contains(a.name) && !world.DisabledMapRooms.Contains(a.name)) cand.Add(a.name);
             cand.Sort(StringComparer.Ordinal);
             var rng = new System.Random(Hash(Seed(game), salt));
             for (int i = cand.Count - 1; i > 0; i--)
@@ -73,7 +73,6 @@ namespace RwTerraria.WorldSys
             return r;
         }
 
-        // 原始地形：脚下实心，本格及上两格为无杆空气，离管口 3 格以上，不在水里，与出口连通
         internal static IntVector2? FindSpot(Room room, int seed)
         {
             FineGrid g = FineGrid.For(room);

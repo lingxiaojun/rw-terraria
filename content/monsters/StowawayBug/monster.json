@@ -1,0 +1,9 @@
+{
+  "body": {"from": "StowawayBug"},
+  "lethality": "mid",
+  "damageRatio": { "hit": 0.74 },
+  "knockbackResist": 0.0,
+  "drops": {
+    "items": []
+  }
+}
