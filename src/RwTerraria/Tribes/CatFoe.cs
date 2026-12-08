@@ -3,6 +3,7 @@ using System.Linq;
 using RwTerraria.Core;
 using RWCustom;
 using UnityEngine;
+using static RwTerraria.Tribes.CatNav;
 using Part = RwTerraria.Combat.HeadShield.Result;
 
 namespace RwTerraria.Tribes
@@ -12,8 +13,10 @@ namespace RwTerraria.Tribes
     {
         internal const float Tile = 20f, PipeTicks = 3f, CatRad = 9f, Body = 17f;
 
-        internal sealed class Reach { internal Creature c; internal CreatureTemplate tpl; internal IntVector2[] body; internal float lag; internal Limb limb; internal IntVector2[] touch, roots; internal Room room; internal IntVector2 from; internal bool full; internal int lunge; internal float mob, speed; internal float[,] ticks, hit, bite; internal int[] prev; internal List<Shot> shots; internal List<(float t, IntVector2 at)> order; internal readonly Dictionary<(NavGraph, string, long, bool), (float, float, float, float, string)> strikes = new Dictionary<(NavGraph, string, long, bool), (float, float, float, float, string)>(); internal readonly Dictionary<(NavGraph, bool), (float[], float[], float[], float[])> cols = new Dictionary<(NavGraph, bool), (float[], float[], float[], float[])>(); internal readonly object building = new object(); internal Reach Copy() => (Reach)MemberwiseClone();
-            internal (float[] t, float[] p, float[] k, float[] ks) Cols(NavGraph g, bool bites, int tiles) { if (!cols.TryGetValue((g, bites), out var v)) cols[(g, bites)] = v = (Enumerable.Repeat(float.NaN, tiles).ToArray(), new float[tiles], new float[tiles], new float[tiles]); return v; } }
+        internal sealed class Reach { internal Creature c; internal CreatureTemplate tpl; internal IntVector2[] body; internal float lag; internal Limb limb; internal IntVector2[] touch, roots; internal Room room; internal IntVector2 from; internal bool full; internal int lunge; internal float mob, speed; internal float[,] ticks, hit, bite; internal int[] prev; internal List<Shot> shots; internal List<(float t, IntVector2 at)> order; internal readonly Dictionary<(NavGraph, bool), (float[], float[], float[], float[])> cols = new Dictionary<(NavGraph, bool), (float[], float[], float[], float[])>(); internal readonly object building = new object(); internal Reach Copy() => (Reach)MemberwiseClone();
+            internal (float[] t, float[] p, float[] k, float[] ks) Cols(NavGraph g, bool bites, int tiles) { if (!cols.TryGetValue((g, bites), out var v)) cols[(g, bites)] = v = (Peril.Unknown(tiles), new float[tiles], new float[tiles], new float[tiles]); return v; }
+            internal readonly Dictionary<(NavGraph, bool, float), float[]> onces = new Dictionary<(NavGraph, bool, float), float[]>();
+            internal float[] Once(NavGraph g, bool bites, float off, int tiles) { if (!onces.TryGetValue((g, bites, off), out var v)) onces[(g, bites, off)] = v = Peril.Unknown(tiles); return v; } }
         private sealed class Motion { internal float value = 1f, pace = -1f; internal bool full; internal IntVector2? goal; internal readonly List<(long t, Reach r, float stuck)> marks = new List<(long, Reach, float)>(); internal float stuck; internal long seen = -1; }
         private static readonly GameTable<Creature, Reach> reaches = new GameTable<Creature, Reach>(), pending = new GameTable<Creature, Reach>();
         private static readonly GameTable<Creature, Motion> motions = new GameTable<Creature, Motion>();
@@ -147,17 +150,18 @@ namespace RwTerraria.Tribes
         {
             AImap ai = room.aimap;
             int w = room.TileWidth, h = room.TileHeight;
-            var cost = new float[w, h]; var ticks = new float[w, h]; var prev = Enumerable.Repeat(-1, w * h).ToArray();
+            Scratch s = Buffers(w, h);
+            float[,] cost = s.Cost; var ticks = new float[w, h]; var prev = new int[w * h];
+            for (int i = 0; i < prev.Length; i++) prev[i] = -1;
             for (int x = 0; x < w; x++) for (int y = 0; y < h; y++) { cost[x, y] = float.MaxValue; ticks[x, y] = float.MaxValue; }
             var breed = tpl.breedParameters as LizardBreedParams;
             float drive = breed == null ? 0f : Drive(breed, tpl);
             float PerTile(int x, int y, int dx, int dy) => Tile / Mathf.Max(0.1f, breed == null ? speed : drive * Terrain(breed, ai.map[x, y].acc, dx, dy));
-            var open = new NavPlan.Heap();
+            Heap open = s.Open;
             foreach (IntVector2 f in from)
-                if (f.x >= 0 && f.y >= 0 && f.x < w && f.y < h && cost[f.x, f.y] > 0f) { cost[f.x, f.y] = 0f; ticks[f.x, f.y] = lag; open.Push((0f, 0f, f.x * h + f.y)); }
-            while (open.Count > 0)
+                if (f.x >= 0 && f.y >= 0 && f.x < w && f.y < h && cost[f.x, f.y] > 0f) { cost[f.x, f.y] = 0f; ticks[f.x, f.y] = lag; open.Push(0, f.x * h + f.y); }
+            while (open.Pop(out double d, out int id))
             {
-                var (d, _, id) = open.Pop();
                 int x = id / h, y = id % h;
                 if (d > cost[x, y]) continue;
                 foreach (MovementConnection m in ai.map[x, y].outgoingPaths)
@@ -167,13 +171,13 @@ namespace RwTerraria.Tribes
                     if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
                     PathCost pc = ai.ConnectionCostForCreature(m, tpl);
                     if (!pc.Allowed) continue;
-                    float nd = d + pc.resistance;
+                    float nd = (float)d + pc.resistance;
                     if (nd >= cost[nx, ny]) continue;
                     bool pipe = m.type == MovementConnection.MovementType.ShortCut || m.type == MovementConnection.MovementType.NPCTransportation || m.type == MovementConnection.MovementType.BigCreatureShortCutSqueeze;
                     bool drop = m.type == MovementConnection.MovementType.DropToFloor || m.type == MovementConnection.MovementType.DropToClimb || m.type == MovementConnection.MovementType.DropToWater;
                     float step = pipe ? m.distance * PipeTicks : drop ? Mathf.Sqrt(2f * m.distance * Tile / (0.9f * room.gravity + 0.01f)) : m.distance * PerTile(nx, ny, nx - x, ny - y);
                     cost[nx, ny] = nd; ticks[nx, ny] = ticks[x, y] + step; prev[nx * h + ny] = id;
-                    open.Push((nd, 0f, nx * h + ny));
+                    open.Push(nd, nx * h + ny);
                 }
             }
             return (ticks, prev);
@@ -222,24 +226,36 @@ namespace RwTerraria.Tribes
 
         private static Limb Arms(Tentacle[] arms, float wait) => new Limb { len = arms.Max(a => a.idealLength), step = Tile / arms[0].tProps.chunkVelocityCap, wait = wait, arms = arms };
 
+        private sealed class Scratch { internal float[,] Cost, Rest; internal readonly Heap Open = new Heap(); internal readonly List<(float rr, int id)> Pushed = new List<(float, int)>(); }
+        [System.ThreadStatic] private static Scratch scratch;
+
+        private static Scratch Buffers(int w, int h)
+        {
+            Scratch s = scratch ?? (scratch = new Scratch());
+            if (s.Cost == null || s.Cost.GetLength(0) != w || s.Cost.GetLength(1) != h) { s.Cost = new float[w, h]; s.Rest = new float[w, h]; }
+            s.Open.Clear(); s.Pushed.Clear();
+            return s;
+        }
+
         private static float[,] Contact(Reach r, float[,] walk, float reach)
         {
             Room room = r.room; Limb b = r.limb;
             int w = walk.GetLength(0), h = walk.GetLength(1);
-            var hit = new float[w, h]; var cost = new float[w, h]; var rest = new float[w, h];
+            Scratch s = Buffers(w, h);
+            var hit = new float[w, h]; float[,] cost = s.Cost, rest = s.Rest;
             for (int x = 0; x < w; x++) for (int y = 0; y < h; y++) { hit[x, y] = float.MaxValue; cost[x, y] = float.MaxValue; rest[x, y] = -1f; }
             bool In(int x, int y) => x >= 0 && y >= 0 && x < w && y < h;
             void Touch(int x, int y, float t) { for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) if (In(x + dx, y + dy)) hit[x + dx, y + dy] = Mathf.Min(hit[x + dx, y + dy], t); }
             for (int x = 0; x < w; x++) for (int y = 0; y < h; y++) if (walk[x, y] < float.MaxValue) Touch(x, y, walk[x, y]);
             if (r.touch != null) foreach (IntVector2 t in r.touch) Touch(t.x, t.y, b.tip ? b.wait : b.stem);
             if (reach <= 0f || b.wait == float.MaxValue) return hit;
-            var open = new NavPlan.Heap();
-            void Push(int x, int y, float t, float rr) { if (!In(x, y) || t >= cost[x, y] && rr <= rest[x, y]) return; cost[x, y] = Mathf.Min(cost[x, y], t); rest[x, y] = Mathf.Max(rest[x, y], rr); open.Push((t, -rr, x * h + y)); }
+            Heap open = s.Open; List<(float rr, int id)> pushed = s.Pushed;
+            void Push(int x, int y, float t, float rr) { if (!In(x, y) || t >= cost[x, y] && rr <= rest[x, y]) return; cost[x, y] = Mathf.Min(cost[x, y], t); rest[x, y] = Mathf.Max(rest[x, y], rr); open.Push(t, pushed.Count); pushed.Add((rr, x * h + y)); }
             for (int x = 0; x < w; x++) for (int y = 0; y < h; y++) if (walk[x, y] < float.MaxValue && (b.arms == null || walk[x, y] > 0f)) Push(x, y, walk[x, y] + b.wait, reach + CatRad);
             if (r.roots != null) foreach (IntVector2 t in r.roots) Push(t.x, t.y, b.wait, reach + CatRad);
-            while (open.Count > 0)
+            while (open.Pop(out double dd, out int at))
             {
-                var (d, nr, id) = open.Pop();
+                float d = (float)dd, nr = -pushed[at].rr; int id = pushed[at].id;
                 int x = id / h, y = id % h;
                 if (d > cost[x, y] && -nr < rest[x, y]) continue;
                 hit[x, y] = Mathf.Min(hit[x, y], d);
@@ -375,40 +391,32 @@ namespace RwTerraria.Tribes
                 yield return new Shot { name = "撞", far = 1.5f * Tile, wait = jf.AI.attackCounter > 0 ? 0f : jf.AI.attackCounter + 51f, stun = (0.1f * 30f + 10f) / res };
         }
 
-        private static readonly GameTable<Room, Dictionary<NavGraph, System.Threading.Tasks.Task<Dictionary<string, (IntVector2 at, int ticks, int stun, bool dies)>>>> falls = new GameTable<Room, Dictionary<NavGraph, System.Threading.Tasks.Task<Dictionary<string, (IntVector2 at, int ticks, int stun, bool dies)>>>>();
-
-        internal static Dictionary<string, (IntVector2 at, int ticks, int stun, bool dies)> Falls(NavGraph g)
+        internal static Dictionary<IntVector2, (IntVector2 at, int ticks, int stun, bool dies)> Falls(NavGraph g)
         {
-            System.Threading.Tasks.Task<Dictionary<string, (IntVector2, int, int, bool)>> job;
-            var byGraph = falls.GetValue(g.Cat.Room, _ => new Dictionary<NavGraph, System.Threading.Tasks.Task<Dictionary<string, (IntVector2 at, int ticks, int stun, bool dies)>>>());
-            lock (byGraph) if (!byGraph.TryGetValue(g, out job)) byGraph[g] = job = Job(g);
-            return job.Result;
-        }
-
-        private static System.Threading.Tasks.Task<Dictionary<string, (IntVector2 at, int ticks, int stun, bool dies)>> Job(NavGraph k) => NavThreads.Run(() =>
+            bool gourmand = g.Kit.Cls == "Gourmand";
+            float die = gourmand ? 80f : 60f, stunAt = gourmand ? 40f : 35f;
+            var res = new Dictionary<IntVector2, (IntVector2, int, int, bool)>(Cmp);
+            foreach (IntVector2 n in g.Out.Keys)
             {
-                var nodes = k.Out.Keys.ToArray(); var got = new (IntVector2, int, int, bool)[nodes.Length];
-                System.Threading.Tasks.Parallel.For(0, nodes.Length, NavThreads.Options, i => { IntVector2 t = NavPose.Tile(nodes[i]); got[i] = NavPhys.At(k.Cat, nodes[i][0], t.x, t.y, 1).Knocked(); });
-                return Enumerable.Range(0, nodes.Length).ToDictionary(i => nodes[i], i => got[i]);
-            });
-
-        internal static (IntVector2 at, int ticks, int stun, bool dies) Fall(NavGraph g, string node, IntVector2 tile) =>
-            g != null && node != null && Falls(g).TryGetValue(node, out var f) ? f : (tile, 0, 0, false);
-
-        internal static (float t, float p, float knock, float stun, string kind) StrikeHit(Reach r, NavGraph g, string node, IntVector2 tile, Vector2 at, bool bites)
-        {
-            var key = (g, node, ((long)tile.x << 32) | (uint)tile.y, bites);
-            lock (r.strikes) if (r.strikes.TryGetValue(key, out var got)) return got;
-            var v = StrikeOnce(r, g, node, tile, at, bites);
-            lock (r.strikes) r.strikes[key] = v;
-            return v;
+                IntVector2 t = T(n); int y = t.y;
+                while (y >= 0 && !new[] { CatNav.G, CatNav.P, CatNav.V, CatNav.H, CatNav.W }.Any(st => g.Nodes.Contains(N(t.x, y, st))) && (y == 0 || !g.Wl(t.x, y - 1))) y--;
+                int dy = t.y - y;
+                float v = Mathf.Sqrt(2f * 0.9f * dy * 20f);
+                bool dies = y < 0 || v > die;
+                int stun = !dies && v > stunAt ? Mathf.RoundToInt(Custom.LerpMap(v, stunAt, die, 40f, 140f, 2.5f)) : 0;
+                res[n] = (new IntVector2(t.x, System.Math.Max(y, 0)), 4 + (int)Mathf.Sqrt(2f * dy * 20f / 0.9f), stun, dies);
+            }
+            return res;
         }
+
+        internal static (IntVector2 at, int ticks, int stun, bool dies) Fall(NavGraph g, IntVector2? node, IntVector2 tile) =>
+            g?.Falls != null && node is IntVector2 n && g.Falls.TryGetValue(n, out var f) ? f : (tile, 0, 0, false);
 
         private static float? Crouch(Lizard l) => l.animation == Lizard.Animation.Lounge ? 0f : l.animation == Lizard.Animation.PrepareToLounge ? Mathf.Max(0, l.lizardParams.preLoungeCrouch - l.timeInAnimation) : (float?)null;
 
         private static int Lunge(Creature c) => c is Lizard l && Crouch(l) is float w ? 1 + Mathf.CeilToInt(w / 10f) : 0;
 
-        private static (float t, float p, float knock, float stun, string kind) StrikeOnce(Reach r, NavGraph g, string node, IntVector2 tile, Vector2 at, bool bites)
+        internal static (float t, float p, float knock, float stun, string kind) StrikeHit(Reach r, NavGraph g, IntVector2? node, IntVector2 tile, Vector2 at, bool bites)
         {
             Room room = r.room;
             bool full = r.full;
@@ -504,9 +512,9 @@ namespace RwTerraria.Tribes
             return all;
         }
 
-        internal static (float hit, float trap) Trap(Flight fl, NavGraph g, string node, IntVector2 tile)
+        internal static (float hit, float trap) Trap(Flight fl, NavGraph g, IntVector2? node, IntVector2 tile)
         {
-            if (!fl.at.TryGetValue(tile.x * g.Cat.Room.TileHeight + tile.y, out float hit)) return (float.MaxValue, 0f);
+            if (!fl.at.TryGetValue(tile.x * g.Room.TileHeight + tile.y, out float hit)) return (float.MaxValue, 0f);
             var f = Fall(g, node, tile);
             return (hit, fl.harm || f.dies ? -1f : Mathf.Max(fl.stun, f.ticks + f.stun));
         }
@@ -550,7 +558,7 @@ namespace RwTerraria.Tribes
 
             internal int Enough(float h) => h <= 0f ? int.MaxValue : Mathf.FloorToInt(health / h) + 1;
 
-            internal float Kill(IList<(float a, float h)> shots, float window, float spent = 0f, List<(float p, float harm)> live = null)
+            internal float Kill(IList<(float a, float h)> shots, float window, float spent = 0f, List<(float p, float harm, float top, float dead)> leaves = null)
             {
                 float sum = 0f;
                 void Go(int i, float p, float harm, float top)
@@ -559,7 +567,7 @@ namespace RwTerraria.Tribes
                     if (i == shots.Count)
                     {
                         float dead = Dead(health - spent - harm, top, window);
-                        sum += p * dead; live?.Add((p * (1f - dead), harm));
+                        sum += p * dead; leaves?.Add((p, harm, top, dead));
                         return;
                     }
                     var (a, h) = shots[i];
@@ -570,6 +578,13 @@ namespace RwTerraria.Tribes
                 return sum;
             }
 
+
+            internal float Kill(List<(float p, float harm, float top, float dead)> leaves, float window, float spent)
+            {
+                float sum = 0f;
+                foreach (var (p, harm, top, _) in leaves) sum += p * Dead(health - spent - harm, top, window);
+                return sum;
+            }
 
             private float Dead(float h, float d, float window)
             {
@@ -634,21 +649,7 @@ namespace RwTerraria.Tribes
             return null;
         }
 
-        internal static float Near1(float front, float gape)
-        {
-            float sum = 0f;
-            for (int k = 0; k < 20; k++) { float d = Tile * Mathf.Sqrt((k + 0.5f) / 20f); sum += Aim(d, front, gape); }
-            return sum / 20f;
-        }
-
-        internal static float Aim(float d, float front, float gape)
-        {
-            if (d + front <= gape) return 1f;
-            if (Mathf.Abs(d - front) >= gape) return 0f;
-            return Mathf.Acos(Mathf.Clamp((d * d + front * front - gape * gape) / (2f * d * front), -1f, 1f)) / Mathf.PI;
-        }
-
-        internal static float Grip(CreatureTemplate t) => t.breedParameters is LizardBreedParams b ? b.biteChance * Near1(b.biteInFront, Mathf.Max(8f, CatRad) + b.biteRadBonus)
+        internal static float Grip(CreatureTemplate t) => t.breedParameters is LizardBreedParams b ? b.biteChance
             : Mathf.Min(1f, ContentDb.Float(ContentDb.Obj(Roster.Cfg, "foeBites"), t.type.value, 0.999f));
 
         internal static float Worth(CreatureTemplate t) => Mathf.Sqrt(t.baseDamageResistance * Grip(t) * W("throwTicks"));

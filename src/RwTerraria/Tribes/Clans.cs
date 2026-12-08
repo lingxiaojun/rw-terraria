@@ -26,7 +26,7 @@ namespace RwTerraria.Tribes
             On.World.SpawnPupNPCs += (orig, self) =>
             {
                 int pups = orig(self);
-                if (Eligible(self)) Arrive(self);
+                if (Eligible(self)) { ClanRooms.Prime(self); Arrive(self); }
                 return pups;
             };
             On.SaveState.SessionEnded += (orig, self, game, survived, malnourished) =>
@@ -68,6 +68,7 @@ namespace RwTerraria.Tribes
                 orig(self);
             };
             ClanFavor.Enable();
+            PupCarry.Enable();
             ClanGate.Enable();
         }
 
@@ -126,7 +127,6 @@ namespace RwTerraria.Tribes
         {
             RainWorldGame game = world.game;
             Roster roster = Roster.Of(game);
-            ClanRooms.Preload(world);
             foreach (Cat cat in roster.Clans.SelectMany(c => c.Cats))
                 if (cat.Body != null && cat.Body.world.game != game) cat.Body = null;
             foreach (Clan clan in roster.Clans.ToArray())
@@ -159,7 +159,8 @@ namespace RwTerraria.Tribes
                 if (cat.Body.world != world || !cat.Alive) cat.Body = null;
                 else if (!follows) { Dismiss(cat.Body); cat.Body = null; }
             }
-            if (follows) clan.Region = world.name;
+            if (clan.Cats.Exists(c => c.Body != null)) clan.Region = world.name;
+            else if (follows) roster.Following = -1;
             Report(roster, clan, room);
         }
 
@@ -181,15 +182,7 @@ namespace RwTerraria.Tribes
         internal static void Report(Roster roster, Clan clan, string room)
         {
             if (room != null) clan.Room = room;
-            if (clan.Succeed() == null) roster.Remove(clan, Stages.Cycle());
-        }
-
-        internal static void ChiefChanged(Clan clan, Cat next, Cat old)
-        {
-            clan.Life.NewChief();
-            if (old?.Body != null)
-                foreach (Cat c in clan.Cats)
-                    if (c.Body?.state.socialMemory?.GetRelationship(old.Body.ID) is SocialMemory.Relationship rel) rel.like = Math.Min(rel.like, 0.5f);
+            if (clan.Extinct) roster.Remove(clan, Stages.Cycle());
         }
 
         private static void Adopt(World world, Roster roster)
@@ -229,12 +222,13 @@ namespace RwTerraria.Tribes
             RainWorldGame game = world.game;
             int now = Stages.Cycle(game), away = clan.LastSeen < 0 ? int.MaxValue : now - clan.LastSeen;
             AbstractRoom player = game.GetStorySession.Players[0].Room;
+            AbstractRoom Named(string n) => string.IsNullOrEmpty(n) ? null : world.GetAbstractRoom(n);
             // 没隔周期就回各自原来的房间（含玩家所在的避难所；开发者指定出场点时 away 为负），否则按远近另找
-            var own = clan.Cats.Where(c => c.Alive && c.Body == null).ToDictionary(c => c, c => away <= 0 && world.GetAbstractRoom(c.Room) is AbstractRoom r && !r.offScreenDen ? r : null);
+            var own = clan.Cats.Where(c => c.Alive && c.Body == null).ToDictionary(c => c, c => away <= 0 && Named(c.Room) is AbstractRoom r && !r.offScreenDen ? r : null);
             AbstractRoom room = own.Values.Where(r => r != null).GroupBy(r => r).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault()
-                ?? (away > ContentDb.Int(Roster.Cfg, "staleCycles", 6) || world.GetAbstractRoom(clan.Room) == null
-                ? ClanRooms.Far(player, taken)
-                : ClanRooms.Near(world.GetAbstractRoom(clan.Room), player, taken) ?? ClanRooms.Far(player, taken));
+                ?? (away > ContentDb.Int(Roster.Cfg, "staleCycles", 6) || Named(clan.Room) == null
+                ? ClanRooms.Far(player, taken, own.Count)
+                : ClanRooms.Near(Named(clan.Room), player, taken, own.Count) ?? ClanRooms.Far(player, taken, own.Count));
             if (room == null) return;
             taken.Add(room);
             if (clan.LastSeen >= 0 && away > 0) ClanCycle.Settle(clan, Math.Min(away, ContentDb.Int(Roster.Cfg, "catchUpCap", 8)), now);
@@ -243,13 +237,13 @@ namespace RwTerraria.Tribes
             clan.Room = room.name;
         }
 
-        // 开发者：指定一族下次进区域时整族在这间避难所出场（在场的先撤下），并优先出场
-        internal static string Pin(RainWorldGame game, string shelter)
+        internal static string Pin(RainWorldGame game, int id, string region, string shelter)
         {
             Roster roster = Roster.Of(game);
-            string region = ContentDb.Str(Roster.Cfg, "region");
-            Clan clan = roster.Clans.FirstOrDefault(c => c.Region == region && c.Present(game.world)) ?? roster.Clans.FirstOrDefault(c => c.Id == roster.Following) ?? roster.Clans.FirstOrDefault(c => c.Region == region);
+            Clan clan = roster.Clans.FirstOrDefault(c => c.Id == id);
             if (clan == null) return "no clan";
+            clan.Region = region;
+            if (roster.Following == clan.Id) roster.Following = -1;
             foreach (Cat cat in clan.Cats.Where(c => c.Body != null))
             {
                 Keep(cat);
@@ -258,10 +252,16 @@ namespace RwTerraria.Tribes
             }
             int now = Stages.Cycle(game), away = now - clan.LastSeen;
             if (clan.LastSeen >= 0 && away > 0) ClanCycle.Settle(clan, Math.Min(away, ContentDb.Int(Roster.Cfg, "catchUpCap", 8)), now);
-            if (clan.Succeed() == null) { roster.Remove(clan, now); roster.Save(game); return "clan died out"; }
+            if (clan.Extinct) { roster.Remove(clan, now); roster.Save(game); return "clan died out"; }
             foreach (Cat cat in clan.Cats) cat.Room = shelter;
             clan.Room = shelter;
             clan.LastSeen = now + 1;
+            if (clan.Region == game.world.name && game.world.GetAbstractRoom(shelter) is AbstractRoom here)
+            {
+                clan.Life.Reset(game.world);
+                foreach (Cat cat in clan.Cats.Where(c => c.Alive)) Spawn(game.world, here, cat);
+                clan.LastSeen = now;
+            }
             roster.Save(game);
             return $"clan {clan.Id} ({clan.Cats.Count(c => c.Alive)} cats) -> {shelter}";
         }
@@ -283,15 +283,20 @@ namespace RwTerraria.Tribes
             if (room.realizedRoom?.readyForAI == true) body.RealizeInRoom();
         }
 
+        internal static double UpdateMs, LifeMs;
         private static void Update(RainWorldGame game)
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (Clan clan in Present(game)) Tick(clan);
+            UpdateMs += sw.Elapsed.TotalMilliseconds;
         }
 
         internal static void Tick(Clan clan)
         {
-            if (clan.Succeed() == null) return;
+            if (clan.Extinct) return;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             clan.Life.Tick(clan);
+            LifeMs += sw.Elapsed.TotalMilliseconds;
             foreach (Cat cat in clan.Cats)
             {
                 if (!cat.Living || cat.Body == null) continue;
@@ -328,10 +333,13 @@ namespace RwTerraria.Tribes
         internal static float HopTicks(AbstractRoom room, int from, int to)
         {
             CreatureTemplate t = CatFoe.Cat;
-            bool Has(int n) => n >= 0 && n < room.nodes.Length;
-            var ends = Enumerable.Range(0, room.nodes.Length);
-            var lengths = (Has(from) ? new[] { from } : ends).SelectMany(a => (Has(to) ? new[] { to } : ends).Where(b => b != a).Select(b => room.ConnectionLength(a, b, t))).Where(l => l >= 0).ToList();
-            return lengths.Count == 0 ? 0f : (float)lengths.Average() * (UnityEngine.Mathf.Floor(1f / t.offScreenSpeed) + 1f);
+            int n = room.nodes.Length, count = 0;
+            bool one = from >= 0 && from < n, other = to >= 0 && to < n;
+            long sum = 0;
+            for (int a = one ? from : 0; a < (one ? from + 1 : n); a++)
+                for (int b = other ? to : 0; b < (other ? to + 1 : n); b++)
+                    if (b != a && room.ConnectionLength(a, b, t) is int l && l >= 0) { sum += l; count++; }
+            return count == 0 ? 0f : (float)((double)sum / count) * (UnityEngine.Mathf.Floor(1f / t.offScreenSpeed) + 1f);
         }
 
         internal static void Move(AbstractCreature body, AbstractRoom to, WorldCoordinate at)

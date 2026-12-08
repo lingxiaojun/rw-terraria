@@ -37,6 +37,10 @@ namespace RwTerraria.UI
         private float _craftAcc;
         private readonly MinimapView _minimap;
         private readonly InfoView _info;
+        private const int InfoEvery = 4;
+        private readonly System.Collections.Generic.List<InfoLine> _infoLines = new System.Collections.Generic.List<InfoLine>();
+        private int _infoAt;
+        private bool _infoStale = true, _infoOpen;
         private readonly FSprite[] _mapIcons = new FSprite[4];
         private int _mapIconHover = -1;
 
@@ -529,10 +533,17 @@ namespace RwTerraria.UI
             else
             {
                 mapTip = _minimap.Draw(_player, RegionMap.For(hud), style, m);
-                var lines = new System.Collections.Generic.List<InfoLine>();
-                if (!inv.Open) lines.Add(InfoDisplays.KarmaLine(_player));
-                lines.AddRange(InfoDisplays.Lines(_player, inv.Open));
-                infoTip = _info.Draw(lines, inv.Open, minimap, m, _mouseText, () => Audio.TerraSound.PlayUi(Audio.TerraSoundID.MenuTick));
+                int clock = _player.room.game.clock;
+                if (_infoStale || inv.Open != _infoOpen || Mathf.Abs(clock - _infoAt) >= InfoEvery)
+                {
+                    _infoLines.Clear();
+                    if (!inv.Open) _infoLines.Add(InfoDisplays.KarmaLine(_player));
+                    _infoLines.AddRange(InfoDisplays.Lines(_player, inv.Open));
+                    _infoStale = false;
+                    _infoOpen = inv.Open;
+                    _infoAt = clock;
+                }
+                infoTip = _info.Draw(_infoLines, inv.Open, minimap, m, _mouseText, () => Audio.TerraSound.PlayUi(Audio.TerraSoundID.MenuTick));
             }
             string styleTip = DrawMapIcons(inv.Open && !paused && !ModalOpen && !noMap, m, style);
 

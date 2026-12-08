@@ -19,7 +19,7 @@ namespace RwTerraria.Developer
         private static CreatureCommunities.CommunityID[] Communities => new[]
         {
             CreatureCommunities.CommunityID.All, CreatureCommunities.CommunityID.Lizards, CreatureCommunities.CommunityID.Cicadas,
-            CreatureCommunities.CommunityID.JetFish, CreatureCommunities.CommunityID.Scavengers, VultureSocial.Community,
+            CreatureCommunities.CommunityID.JetFish, CreatureCommunities.CommunityID.Scavengers, VultureSocial.Community, Tribes.ClanFavor.Community,
         };
 
         internal void Draw(DeveloperHud h, ref float y)
@@ -30,7 +30,7 @@ namespace RwTerraria.Developer
             int region = room.world.RegionNumber, player = room.game.session is StoryGameSession ? 0 : p.playerState.playerNumber;
             h.LineLabel("likeCommunities", L("communities").Replace("{region}", room.world.name), ref y);
             foreach (CreatureCommunities.CommunityID id in Communities)
-                foreach (int r in new[] { region, -1 })
+                foreach (int r in id == Tribes.ClanFavor.Community ? new[] { -1 } : new[] { region, -1 })
                 {
                     if (r + 1 >= cc.playerOpinions.GetLength(1)) continue;
                     CreatureCommunities.CommunityID comm = id;
@@ -48,7 +48,7 @@ namespace RwTerraria.Developer
             y += 6f;
             var list = new List<Creature>();
             foreach (AbstractCreature ac in room.abstractRoom.creatures)
-                if (ac.realizedCreature is Creature c && !c.dead && Kind(c) != null) list.Add(c);
+                if (ac.realizedCreature is Creature c && !c.dead && Kind(c) != null && Tribes.Clans.CatOf(ac) == null) list.Add(c);
             h.LineLabel("likeIndividuals", list.Count == 0 ? L("none") : L("individuals"), ref y);
             _scroll = h.Scroll(new Rect(h.X, y, DeveloperHud.Width, Rows * 2 * DeveloperHud.Row), _scroll, list.Count, Rows);
             for (int i = _scroll; i < Mathf.Min(list.Count, _scroll + Rows); i++)

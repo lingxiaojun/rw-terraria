@@ -8,8 +8,6 @@
     <NoWarn>CS0618;CS0169;CS0649</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <!-- 建图命令在 tools/Clan -->
-    <Compile Include="$(MSBuildThisFileDirectory)..\..\*.cs" />
     <!-- 直接用模组程序集（ModDll，由 sync.sh 编译）：导航、玩法钩子和游戏里同一份 -->
     <Reference Include="RwTerraria"><HintPath>$(ModDll)</HintPath><Private>false</Private></Reference>
     <Reference Include="HOOKS-Assembly-CSharp"><HintPath>$(RainWorldDir)\BepInEx\plugins\HOOKS-Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>

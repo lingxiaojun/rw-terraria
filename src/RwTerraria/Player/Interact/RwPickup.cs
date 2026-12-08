@@ -36,7 +36,7 @@ namespace RwTerraria.PlayerSys
                 RoomCamera cam = self.room.game.cameras[0];
                 if (cam.room != self.room) return;
                 Vector2 mouse = TerraInput.MouseRoom(cam);
-                if (City.Shop.Take(self, mouse) || Find(self, mouse) is PhysicalObject o && Pickup(self, o)) PickedAt = TerraInput.Ticks;
+                if (City.Shop.Take(self, mouse) || Find(self, mouse) is PhysicalObject o && Pickup(self, o) || Tribes.PupCarry.Click(self, mouse)) PickedAt = TerraInput.Ticks;
             };
             On.RoomCamera.DrawUpdate += RoomCamera_DrawUpdate;
             On.SporePlant.Update += (orig, self, eu) =>
@@ -58,7 +58,7 @@ namespace RwTerraria.PlayerSys
             return false;
         }
 
-        internal static bool TakesRightClick(Player p, Vector2 mouseRoom) => PickedAt == TerraInput.Ticks || Find(p, mouseRoom) != null || City.Shop.Takes(p, mouseRoom);
+        internal static bool TakesRightClick(Player p, Vector2 mouseRoom) => PickedAt == TerraInput.Ticks || Find(p, mouseRoom) != null || Tribes.PupCarry.Target(p, mouseRoom) != null || City.Shop.Takes(p, mouseRoom);
 
         internal static bool Pickable(PhysicalObject o, Room room) => Free(o, room) && RwItems.For(o) != null && !City.CityDecor.IsWare(room, o);
 
@@ -253,7 +253,7 @@ namespace RwTerraria.PlayerSys
             if (p != null && TerraPlayerState.For(p).DrivenByTerraMovement && !TerraInput.UiCapturesMouse)
             {
                 Vector2 mouse = TerraInput.MouseRoom(self);
-                box = City.Shop.HoverBox(p, mouse) ?? (Find(p, mouse) is PhysicalObject o ? Box(o, timeStacker) : (Rect?)null);
+                box = City.Shop.HoverBox(p, mouse) ?? ((Find(p, mouse) ?? Tribes.PupCarry.Target(p, mouse)) is PhysicalObject o ? Box(o, timeStacker) : (Rect?)null);
             }
             Outline.Draw(self, box, timeStacker);
         }

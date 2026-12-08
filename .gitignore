@@ -18,7 +18,3 @@ tml/RwTerraria/Assets/
 tml/RwTerraria/Localization/
 tml/RwTerraria/Data/
 mod/tml/
-
-# tools/Clan/nav.sh build 生成：部族猫导航图区域包，随模组发布，重建要几小时
-mod/navcache/
-

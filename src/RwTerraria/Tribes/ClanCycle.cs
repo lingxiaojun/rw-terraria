@@ -15,24 +15,19 @@ namespace RwTerraria.Tribes
             var random = new Random(clan.Id * Clans.SeedSalt + now);
             float[] size = ContentDb.Floats(Roster.Cfg, "size");
             float[] pups = ContentDb.Floats(Roster.Cfg, "pups");
-            int growMin = ContentDb.Int(Roster.Cfg, "growMin", 3);
-            int growMax = ContentDb.Int(Roster.Cfg, "growMax", 6);
+            int minAdults = ContentDb.Int(Roster.Cfg, "minAdults", 2);
             clan.Cats.RemoveAll(c => !c.Alive);
             for (int i = 0; i < cycles; i++)
             {
-                foreach (Cat cat in clan.Cats.Where(c => !c.Adult))
-                {
-                    if (++cat.Age < growMin + cat.Seed % (growMax - growMin + 1)) continue;
-                    cat.GrowUp();
-                }
+                int lacking = minAdults - clan.Cats.Count(c => c.Adult);
+                foreach (Cat cat in clan.Cats.Where(c => !c.Adult).OrderByDescending(c => c.Dominance).Take(lacking).ToList()) cat.GrowUp();
                 int count = clan.Cats.Count;
                 int pupCount = clan.Cats.Count(c => !c.Adult);
-                float chance = (count < size[0] ? ContentDb.Float(Roster.Cfg, "refillChance", 0.5f) : ((count < size[1] && pupCount < pups[1] && count - pupCount >= ContentDb.Int(Roster.Cfg, "birthAdults", 2)) ? ContentDb.Float(Roster.Cfg, "birthChance", 0.25f) : 0f));
+                float chance = (count < size[0] ? ContentDb.Float(Roster.Cfg, "refillChance", 0.5f) : ((count < size[1] && pupCount < pups[1] && count - pupCount >= minAdults) ? ContentDb.Float(Roster.Cfg, "birthChance", 0.25f) : 0f));
                 if (random.NextDouble() >= chance) continue;
                 var pup = new Cat { Clan = clan, Seed = random.Next(100000000, int.MaxValue), Class = MoreSlugcatsEnums.SlugcatStatsName.Slugpup.value };
                 clan.Cats.Add(pup);
             }
-            if (clan.Succeed() is Cat chief && !chief.Adult) chief.GrowUp();
         }
 
         internal static void Split(Roster roster, int now)
@@ -47,13 +42,12 @@ namespace RwTerraria.Tribes
             if (now - roster.ExtinctAt < ContentDb.Int(Roster.Cfg, "splitCycles", 10)) return;
             Clan donor = roster.Clans.Where(c => c.Cats.Count(m => m.Adult && m.Alive) >= 2).OrderByDescending(c => c.Cats.Count(m => m.Adult && m.Alive)).FirstOrDefault();
             if (donor == null) return;
-            Cat chief = donor.Cats.Where(c => c.Adult && c.Alive && !c.Chief).OrderByDescending(c => c.Dominance).First();
+            Cat founder = donor.Cats.Where(c => c.Adult && c.Alive).OrderByDescending(c => c.Dominance).First();
             Clan clan = roster.AddClan(new Random(donor.Id * Clans.SeedSalt + now), donor.Region);
-            donor.Cats.Remove(chief);
-            chief.Clan = clan;
-            chief.Chief = true;
-            chief.Body = null;
-            clan.Cats[0] = chief;
+            donor.Cats.Remove(founder);
+            founder.Clan = clan;
+            founder.Body = null;
+            clan.Cats[0] = founder;
             roster.ExtinctAt = roster.Clans.Count >= target ? -1 : now;
         }
 
@@ -82,19 +76,23 @@ namespace RwTerraria.Tribes
             AbstractCreature sleeper = game.Players[0];
             foreach (Clan clan in Clans.Present(game))
             {
-                List<AbstractRoom> camps = clan.Life.Beds();
-                AbstractRoom camp = camps.FirstOrDefault();
-                foreach (Cat pup in clan.Cats.Where(c => !c.Adult && c.Living && c.Body?.Room.shelter == true && !camps.Contains(c.Body.Room)).ToList())
+                AbstractRoom camp = clan.Life.Camp;
+                foreach (Cat pup in clan.Cats.Where(c => !c.Adult && c.Living && c.Body?.Room.shelter == true && c.Body.Room != camp).ToList())
                     Clans.Kidnap(pup, sleeper.realizedCreature as Player);
                 foreach (Cat cat in clan.Cats.Where(c => c.Body != null))
                 {
                     Clans.Keep(cat);
+                    if (cat.Alive && cat.Body.Room?.shelter != true)
+                    {
+                        if (cat.Body.realizedCreature == null && camp?.shelter == true) cat.Room = camp.name;
+                        else { cat.Alive = false; Log.Info($"clan {cat.Clan.Id}: cat {cat.Seed} died, 雨里没进避难所"); }
+                    }
                     Starve(cat, game);
                 }
                 Clans.Report(roster, clan, camp?.name);
                 if (!roster.Clans.Contains(clan)) continue;
                 Settle(clan, 1, now);
-                if (clan.Lead == null) { roster.Remove(clan, now); continue; }
+                if (clan.Extinct) { roster.Remove(clan, now); continue; }
                 clan.LastSeen = now + 1;
             }
             foreach (Clan clan in roster.Clans.FindAll(c => !c.Present(game.world))) Clans.Report(roster, clan, null);

@@ -20,7 +20,9 @@ namespace RwTerraria.UI
         private readonly FContainer _c = new FContainer(), _icons = new FContainer();
         private TriangleMesh _mesh;
         private string _meshElement;
+        private static readonly Vector2[] Rim = { new Vector2(-2f, 0f), new Vector2(2f, 0f), new Vector2(0f, -2f), new Vector2(0f, 2f) };
         private readonly List<FSprite> _pool = new List<FSprite>();
+        private readonly List<AbstractCreature> _company = new List<AbstractCreature>();
         private int _used;
 
         internal Vector2 ScreenCenter, MapCenter;
@@ -92,9 +94,7 @@ namespace RwTerraria.UI
                 s.anchorX = s.anchorY = 0.5f;
                 _pool.Add(s);
             }
-            FSprite r = _pool[_used++];
-            r.MoveToFront();
-            return r;
+            return _pool[_used++];
         }
 
         private bool Inside(Vector2 s, float margin) =>
@@ -189,30 +189,83 @@ namespace RwTerraria.UI
             }
         }
 
+        private sealed class Mark
+        {
+            internal Vector2 Map, Size;
+            internal FAtlasElement Element;
+            internal Color Color;
+            internal string Text;
+            internal Pylon Pylon;
+        }
+
+        private const int MarksEvery = 40;
+        private readonly List<Mark> _marks = new List<Mark>();
+        private struct Folk { internal Resident Who; internal int Room; internal FAtlasElement Element; internal Vector2 Size; internal string Name; }
+        private readonly List<Folk> _folk = new List<Folk>();
+        private RegionMap _marksMap;
+        private int _marksRoom = -1, _marksAt;
+
         private void DrawIcons(RegionMap m, Player p, float s, float alpha)
         {
             if (Pipes && Sky == null) DrawPipes(m, s, alpha);
             var white = new Color(1f, 1f, 1f, alpha);
             RainWorldGame game = p.room?.game ?? p.abstractCreature.world.game;
+            int here = p.abstractCreature.Room.index;
+            if (m != _marksMap || here != _marksRoom || Mathf.Abs(game.clock - _marksAt) >= MarksEvery)
+            {
+                BuildMarks(m, game);
+                _marksMap = m;
+                _marksRoom = here;
+                _marksAt = game.clock;
+            }
+            foreach (Mark k in _marks)
+            {
+                Vector2 at = ToScreen(k.Map);
+                if (Put(k.Element, at, s, new Color(k.Color.r, k.Color.g, k.Color.b, alpha))) Icon(at, k.Size, s, k.Text, k.Pylon);
+            }
+            NpcWorld w = NpcWorld.For(game);
+            foreach (Folk f in _folk)
+            {
+                Resident r = f.Who;
+                Vector2 feet;
+                if (w != null && w.Live.TryGetValue(r, out TownNpc live)) feet = live.FeetRoom;
+                else if (r.X >= 0f) feet = new Vector2(r.X * Core.TerraScale.Px, game.world.GetAbstractRoom(f.Room).size.y * 20f - r.Y * Core.TerraScale.Px);
+                else feet = game.world.GetAbstractRoom(f.Room).size.ToVector2() * 10f;
+                Vector2 at = ToScreen(m.ToMap(f.Room, feet + new Vector2(0f, 20f)));
+                if (Put(f.Element, at, s, white)) Icon(at, f.Size, s, f.Name);
+            }
+            DrawCompany(m, p, s, alpha);
+            if (p.room != null && p.room.world.region?.name == m.Region)
+            {
+                Vector2 at = ToScreen(m.ToMap(p.room.abstractRoom.index, p.mainBodyChunk.pos));
+                if (Inside(at, 0f))
+                {
+                    DrawHead(p, at, s, alpha);
+                    Icon(at, new Vector2(40f, 28f), s, Lang.Get("map.icon.you"));
+                }
+            }
+        }
+
+        private void BuildMarks(RegionMap m, RainWorldGame game)
+        {
+            _marks.Clear();
+            _folk.Clear();
+            void Add(Vector2 map, FAtlasElement e, Vector2 size, Color color, string text, Pylon pylon = null) =>
+                _marks.Add(new Mark { Map = map, Element = e, Size = size, Color = color, Text = text, Pylon = pylon });
             HUD.Map.MapData data = m.Source.mapData;
             string den = (game.session as StoryGameSession)?.saveState.denPosition;
+            const string bedTex = "Images/UI/SpawnBed";
             foreach (HUD.Map.MapData.ShelterData sh in data.shelterData ?? new HUD.Map.MapData.ShelterData[0])
             {
                 Vector2 mp = m.ToMap(sh.roomIndex, sh.markerPos);
                 if (m.Explored(mp) <= 0f) continue;
-                const string tex = "Images/UI/SpawnBed";
-                Vector2 at = ToScreen(mp);
                 bool isDen = m.RoomName(sh.roomIndex - m.FirstRoom) == den;
-                if (Put(Textures.Get(tex), at, s, (isDen ? white : new Color(0.75f, 0.75f, 0.75f, alpha))))
-                    Icon(at, Textures.Size(tex), s, Lang.Get(isDen ? "map.icon.den" : "map.icon.shelter"));
+                Add(mp, Textures.Get(bedTex), Textures.Size(bedTex), isDen ? Color.white : new Color(0.75f, 0.75f, 0.75f), Lang.Get(isDen ? "map.icon.den" : "map.icon.shelter"));
             }
             if (PlayerSys.BedSleep.Spot(game, out string bedRoom, out Vector2 bedPos) && bedRoom == den && game.world?.region?.name == m.Region && game.world.GetAbstractRoom(den) is AbstractRoom bed)
             {
-                const string tex = "Images/UI/SpawnBed";
                 Vector2 mp = m.ToMap(bed.index, bedPos);
-                Vector2 at = ToScreen(mp);
-                if (m.Explored(mp) > 0f && Put(Textures.Get(tex), at, s, (white)))
-                    Icon(at, Textures.Size(tex), s, Lang.Get("map.icon.bed"));
+                if (m.Explored(mp) > 0f) Add(mp, Textures.Get(bedTex), Textures.Size(bedTex), Color.white, Lang.Get("map.icon.bed"));
             }
             foreach (HUD.Map.MapData.GateData g in data.gateData ?? new HUD.Map.MapData.GateData[0])
             {
@@ -222,56 +275,57 @@ namespace RwTerraria.UI
                 int need = Progression.Gates.Requirement(gate, m.Region);
                 if (need <= 0) continue;
                 FAtlasElement e = Futile.atlasManager.GetElementWithName("smallKarmaNoRing" + Mathf.Clamp(need - 1, 0, 4));
-                Vector2 at = ToScreen(r.center);
                 string other = Progression.Gates.OtherRegion(gate, m.Region);
                 string name = other != null ? Region.GetRegionFullName(other, game.StoryCharacter) : gate;
                 if (game.rainWorld.inGameTranslator != null) name = game.rainWorld.inGameTranslator.Translate(name);
-                if (Put(e, at, s, (white))) Icon(at, new Vector2(e.sourceSize.x, e.sourceSize.y), s, Lang.Get("map.icon.gate", "region", name, "karma", need));
+                Add(r.center, e, new Vector2(e.sourceSize.x, e.sourceSize.y), Color.white, Lang.Get("map.icon.gate", "region", name, "karma", need));
             }
             foreach (Pylon y in Pylons.Of(m.Region))
             {
                 if (!Pylons.Unlocked(game, y)) continue;
                 int room = m.RoomIndex(y.Room);
                 if (room < 0) continue;
-                Vector2 at = ToScreen(m.ToMap(room, y.Base + new Vector2(0f, 20f)));
                 const string tex = "Images/Extra_182";
-                FAtlasElement e = Textures.Part(tex, 0, 0, 30, (int)Textures.Size(tex).y);
-                if (Put(e, at, s, (white))) Icon(at, new Vector2(30f, Textures.Size(tex).y), s, Lang.Get("map.icon.pylon", "room", y.Room), y);
+                Add(m.ToMap(room, y.Base + new Vector2(0f, 20f)), Textures.Part(tex, 0, 0, 30, (int)Textures.Size(tex).y), new Vector2(30f, Textures.Size(tex).y), Color.white,
+                    Lang.Get("map.icon.pylon", "room", y.Room), y);
             }
-            if (Meteorites.Mark(game, out string meteor, out Vector2 meteorPos))
+            if (Meteorites.Mark(game, out string meteor, out Vector2 meteorPos) && m.RoomIndex(meteor) is int at && at >= 0)
             {
-                int room = m.RoomIndex(meteor);
-                if (room >= 0)
-                {
-                    const string tex = "Images/Item_116";
-                    Vector2 at = ToScreen(m.ToMap(room, meteorPos));
-                    if (Put(Textures.Get(tex), at, s, (white))) Icon(at, Textures.Size(tex), s, Lang.Get("map.icon.meteorite", "room", meteor));
-                }
+                const string tex = "Images/Item_116";
+                Add(m.ToMap(at, meteorPos), Textures.Get(tex), Textures.Size(tex), Color.white, Lang.Get("map.icon.meteorite", "room", meteor));
             }
             NpcWorld w = NpcWorld.For(game);
-            if (w != null)
-                foreach (Resident r in w.Residents)
-                {
-                    if (!r.Alive || r.Room == null || r.Def == null || r.Def.Head <= 0) continue;
-                    int room = m.RoomIndex(r.Room);
-                    if (room < 0) continue;
-                    Vector2 feet;
-                    if (w.Live.TryGetValue(r, out TownNpc live)) feet = live.FeetRoom;
-                    else if (r.X >= 0f) feet = new Vector2(r.X * Core.TerraScale.Px, game.world.GetAbstractRoom(room).size.y * 20f - r.Y * Core.TerraScale.Px);
-                    else feet = game.world.GetAbstractRoom(room).size.ToVector2() * 10f;
-                    Vector2 mp = m.ToMap(room, feet + new Vector2(0f, 20f));
-                    string tex = "Images/NPC_Head_" + r.Def.Head;
-                    Vector2 at = ToScreen(mp);
-                    if (Put(Textures.Get(tex), at, s, (white))) Icon(at, Textures.Size(tex), s, r.FullName);
-                }
-            if (p.room != null && p.room.world.region?.name == m.Region)
+            if (w == null) return;
+            foreach (Resident r in w.Residents)
             {
-                Vector2 at = ToScreen(m.ToMap(p.room.abstractRoom.index, p.mainBodyChunk.pos));
-                if (Inside(at, 0f))
-                {
-                    DrawHead(p, at, s, alpha);
-                    Icon(at, new Vector2(40f, 28f), s, Lang.Get("map.icon.you"));
-                }
+                NpcDef def = r.Def;
+                if (!r.Alive || r.Room == null || def == null || def.Head <= 0) continue;
+                int room = m.RoomIndex(r.Room);
+                if (room < 0) continue;
+                string tex = IdStrings.Of("Images/NPC_Head_", def.Head);
+                _folk.Add(new Folk { Who = r, Room = room, Element = Textures.Get(tex), Size = Textures.Size(tex), Name = r.FullName });
+            }
+        }
+
+        private void DrawCompany(RegionMap m, Player p, float s, float alpha)
+        {
+            _company.Clear();
+            PlayerSys.Followers.Company(p, _company);
+            var rim = new Color(0f, 0f, 0f, alpha);
+            foreach (AbstractCreature ac in _company)
+            {
+                AbstractRoom room = ac.Room;
+                if (ac.InDen || room == null || room.offScreenDen || ac.world.region?.name != m.Region) continue;
+                Creature c = ac.realizedCreature;
+                Vector2 pos = c?.room?.abstractRoom == room && !c.inShortcut ? c.mainBodyChunk.pos
+                    : ac.pos.x >= 0 && ac.pos.y >= 0 ? new Vector2(ac.pos.x * 20f + 10f, ac.pos.y * 20f + 10f) : room.size.ToVector2() * 10f;
+                Vector2 at = ToScreen(m.ToMap(room.index, pos));
+                if (!Inside(at, 0f)) continue;
+                FAtlasElement e = CreatureIcon.Of(ac, out Color color);
+                foreach (Vector2 o in Rim) Put(e, at + o * s, s, rim);
+                color.a = alpha;
+                Put(e, at, s, color);
+                Icon(at, e.sourceSize, s, Combat.CreatureNames.Get(Creatures.Monsters.Of(ac)));
             }
         }
 
@@ -285,8 +339,7 @@ namespace RwTerraria.UI
             Color C(Color32 c) => new Color(c.r / 255f, c.g / 255f, c.b / 255f, alpha);
             FAtlasElement head = Part("Images/Player_0_0");
             Color rim = new Color(0f, 0f, 0f, alpha);
-            foreach (Vector2 o in new[] { new Vector2(-2f, 0f), new Vector2(2f, 0f), new Vector2(0f, -2f), new Vector2(0f, 2f) })
-                Put(head, at + o * s, s, rim, left);
+            foreach (Vector2 o in Rim) Put(head, at + o * s, s, rim, left);
             Put(head, at, s, C(look.Skin), left);
             Put(Part("Images/Player_0_1"), at, s, new Color(1f, 1f, 1f, alpha), left);
             Put(Part("Images/Player_0_2"), at, s, C(look.Eyes), left);

@@ -80,7 +80,6 @@ namespace RwTerraria.Saves
             _todo = null;
             _checked = true;
             Log.Info("tml renders: done -> " + Dir);
-            TmlExport.Refresh();
         }
 
         private static Queue<(string, RwItem, int)> Jobs()

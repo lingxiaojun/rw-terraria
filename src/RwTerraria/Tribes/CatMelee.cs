@@ -40,16 +40,16 @@ namespace RwTerraria.Tribes
             m.Prey = prey;
             m.Phase = m.PhaseTicks = 0;
             bool ground = p.bodyMode == Player.BodyModeIndex.Stand || p.bodyMode == Player.BodyModeIndex.Crawl;
-            m.Melee = Can(new NavCat(p), p.room, p.mainBodyChunk.pos, ground, prey.mainBodyChunk.pos, prey.mainBodyChunk.vel, Bystanders(p.room, cat.Clan, p), prey);
+            m.Melee = Can(CatRoute.Graph(p), p.room, p.mainBodyChunk.pos, ground, prey.mainBodyChunk.pos, prey.mainBodyChunk.vel, Bystanders(p.room, cat.Clan, p), prey);
         }
 
-        internal static Kind Can(NavCat cat, Room room, Vector2 from, bool ground, Vector2 at, Vector2 vel, List<(IntVector2 at, Creature c)> by, Creature prey)
+        internal static Kind Can(CatNav.NavGraph g, Room room, Vector2 from, bool ground, Vector2 at, Vector2 vel, List<(IntVector2 at, Creature c)> by, Creature prey)
         {
             IntVector2 me = room.GetTilePosition(from), to = room.GetTilePosition(at);
             float drop = from.y - at.y;
             if (drop >= W("slamMinDrop") * Tile && !room.PointSubmerged(at) && Fall(room, drop) is float fall
-                && Mathf.Abs(at.x + vel.x * fall * 0.5f - from.x) <= AirSpeed * fall && room.VisualContact(from, at) && Clear(by, me, to, true, prey) && Safe(cat, room, me, to, true)) return Kind.Slam;
-            if (ground && Mathf.Abs(at.x - from.x) <= W("rollRange") * Tile && FlatRun(room, me, to) && Clear(by, me, to, false, prey) && Safe(cat, room, me, to, false)) return Kind.Roll;
+                && Mathf.Abs(at.x + vel.x * fall * 0.5f - from.x) <= AirSpeed * fall && room.VisualContact(from, at) && Clear(by, me, to, true, prey) && Safe(g, room, me, to, true)) return Kind.Slam;
+            if (ground && Mathf.Abs(at.x - from.x) <= W("rollRange") * Tile && FlatRun(room, me, to) && Clear(by, me, to, false, prey) && Safe(g, room, me, to, false)) return Kind.Roll;
             return Kind.None;
         }
 
@@ -67,18 +67,34 @@ namespace RwTerraria.Tribes
             return by;
         }
 
-        // 近战不经步行者，经过的格子不能进虫草、植物够得着的范围
-        private static bool Safe(NavCat cat, Room room, IntVector2 from, IntVector2 to, bool slam)
+        private static bool Safe(CatNav.NavGraph g, Room room, IntVector2 from, IntVector2 to, bool slam)
         {
+            if (g == null) return false;
             int dir = to.x >= from.x ? 1 : -1, over = slam ? 1 : (int)W("rollOvershoot");
             var plants = NavWorms.PlantsOf(room);
+            bool Bad(int x, int y)
+            {
+                Vector2 h = room.MiddleOfTile(x, y), f = h - new Vector2(0f, 20f);
+                return CatNav.GrassAt(g, h, f) + NavWorms.PlantShares(plants, g.Kit.Rad0, g.Kit.Rad1, h, f) > 0f;
+            }
             for (int x = Mathf.Min(from.x, to.x + dir * over) - 1; x <= Mathf.Max(from.x, to.x + dir * over) + 1; x++)
                 for (int y = Mathf.Min(from.y, to.y) - 1; y <= Mathf.Max(from.y, to.y) + 1; y++)
-                {
-                    Vector2 h = room.MiddleOfTile(x, y), f = h - new Vector2(0f, 20f);
-                    if (NavWorms.Shares(cat, h, f) + NavWorms.PlantShares(plants, cat, h, f) > 0f) return false;
-                }
+                    if (Bad(x, y)) return false;
+            if (slam)
+                for (int x = to.x - SlamDrift; x <= to.x + SlamDrift; x++)
+                    for (int y = Landing(room, new IntVector2(x, to.y)).y; y < to.y; y++)
+                        if (Bad(x, y)) return false;
             return true;
+        }
+
+        // 砸中弹起后落到地面的横向漂移（格）
+        private const int SlamDrift = 2;
+
+        internal static IntVector2 Landing(Room room, IntVector2 at)
+        {
+            int y = at.y;
+            while (y > 0 && !room.GetTile(at.x, y - 1).Solid) y--;
+            return new IntVector2(at.x, y);
         }
 
         internal static bool Clear(List<(IntVector2 at, Creature c)> by, IntVector2 from, IntVector2 to, bool slam, Creature prey)

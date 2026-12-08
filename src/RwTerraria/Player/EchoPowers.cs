@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using MonoMod.RuntimeDetour;
 using RWCustom;
 using RwTerraria.Combat;
 using RwTerraria.Core;
@@ -87,6 +88,9 @@ namespace RwTerraria.PlayerSys
                 s.Still = Mathf.MoveTowards(s.Still, s.StillLeft > 0f ? 1f : 0f, dt * 4f);
                 orig(self, dt * WorldSpeed(s));
             };
+            // 残魂换层时世界的声音和画面仍按 0 层
+            GameplayHooks.Track(new Hook(typeof(RainWorldGame).GetProperty("ActiveRippleLayer").GetGetMethod(),
+                (System.Func<System.Func<RainWorldGame, int>, RainWorldGame, int>)((orig, self) => self.Players.Count > 0 && Lingering(self.Players[0].realizedCreature as Player) ? 0 : orig(self))));
         }
 
         internal static int Seen() => Saves.CharacterStore.Current.Echoes.Count;
@@ -307,6 +311,9 @@ namespace RwTerraria.PlayerSys
         private static void LingerTick(Player p, State s, PlayerBuffs b)
         {
             RwHolds.BreakFree(p);
+            p.abstractCreature.rippleLayer = 1;
+            p.abstractCreature.tentacleImmune = true;
+            p.CollideWithObjects = false;
             p.cantBeGrabbedCounter = Mathf.Max(p.cantBeGrabbedCounter, 40);
             b.Add(Linger, 3);
             if (s.Hint != null) s.Hint.Left = UI.TerraChat.ShowFrames;
@@ -320,7 +327,7 @@ namespace RwTerraria.PlayerSys
             if (!TerraInput.Pressed(TerraAction.UseItem) || UI.TerraHud.ModalOpen || UI.PauseMenu.Visible || WorldSys.RoomWarp.Busy) return;
             TerraInput.Consume(TerraAction.UseItem);
             PlayerHealth h = PlayerHealth.For(p);
-            EndSoul(s);
+            EndSoul(p, s);
             SpendKarma(p.room.game, true);
             h.Revive(Mathf.Max(1, Mathf.RoundToInt(h.LifeMax2 * Num("reviveLife", 0.5f))), Mathf.RoundToInt(Num("reviveImmune", 3f) * 40f));
             foreach (AbstractCreature ac in p.room.abstractRoom.creatures)
@@ -335,18 +342,23 @@ namespace RwTerraria.PlayerSys
         {
             State s = For(p);
             s.Lingering = soul;
+            p.abstractCreature.rippleLayer = soul ? 1 : 0;
+            p.abstractCreature.tentacleImmune = soul;
             s.LastSoul = s.Soul;
             s.Soul = Mathf.MoveTowards(s.Soul, soul ? 1f : 0f, 0.1f);
         }
 
         internal static void Abandon(Player p)
         {
-            if (Peek(p) is State s) EndSoul(s);
+            if (Peek(p) is State s) EndSoul(p, s);
         }
 
-        private static void EndSoul(State s)
+        private static void EndSoul(Player p, State s)
         {
             s.Lingering = false;
+            p.abstractCreature.rippleLayer = 0;
+            p.abstractCreature.tentacleImmune = false;
+            p.CollideWithObjects = true;
             if (s.Hint != null) s.Hint.Left = 0f;
             s.Hint = null;
         }
@@ -354,7 +366,7 @@ namespace RwTerraria.PlayerSys
         private static void GiveUp(Player p, State s, string source)
         {
             PlayerHealth h = PlayerHealth.For(p);
-            EndSoul(s);
+            EndSoul(p, s);
             s.GivingUp = true;
             h.Kill(source);
             s.GivingUp = false;

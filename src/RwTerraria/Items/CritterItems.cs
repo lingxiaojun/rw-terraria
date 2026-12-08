@@ -68,7 +68,7 @@ namespace RwTerraria.Items
             int item = ForCreature(c.Template.type);
             if (PlayerSys.Eating.Bitten(c) || c is global::Hazer h && h.hasSprayed) return null;
             if (item != 0) return RwItems.Get(item);
-            return c.dead && c.State.meatLeft > 0 && FriendsEat(c.Template) ? RwItems.Get(Corpse) : null;
+            return c.dead && (c.State.meatLeft > 0 || c.Template.type == CreatureTemplate.Type.SmallCentipede) && FriendsEat(c.Template) ? RwItems.Get(Corpse) : null;
         }
 
         internal static CreatureTemplate.Type CreatureOf(int item)

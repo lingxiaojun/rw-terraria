@@ -23,17 +23,17 @@ namespace RwTerraria.PlayerSys
             int d = c.Right == c.Left ? 0 : c.Right ? 1 : -1;
             if (Crawling)
             {
-                if (!(d != 0 && LowAhead(_pos, d)) && StandSpot(out Vector2 at)) SetCrawl(false, at);
+                if (!(d != 0 && LowAhead(_pos, d)) && StandSpot(d, out Vector2 at)) SetCrawl(false, at);
             }
-            else if (d != 0 && CrawlSpot(d, out Vector2 at)) SetCrawl(true, at);
+            else if (d != 0 && CrawlSpot(_pos, d, out Vector2 at)) SetCrawl(true, at);
         }
 
-        private bool CrawlSpot(int d, out Vector2 at)
+        private bool CrawlSpot(Vector2 pos, int d, out Vector2 at)
         {
             at = default;
             if (_gravDir != 1 || _pulley || Projectiles.Grapples.Latched(_p, out _, out _)) return false;
-            float x = _pos.x + (W - CrawlSize) / 2f, bottom = _pos.y + H;
-            for (int k = CrawlSize; k >= CrawlSize - H; k--)
+            float x = pos.x + (TerraScale.PlayerW - CrawlSize) / 2f, bottom = pos.y + TerraScale.PlayerH;
+            for (int k = CrawlSize; k >= CrawlSize - TerraScale.PlayerH; k--)
             {
                 at = new Vector2(x, bottom + k - CrawlSize);
                 if (!LowAhead(at, d) || TerraCollision.SolidCollision(_t, at, CrawlSize, CrawlSize)) continue;
@@ -50,13 +50,13 @@ namespace RwTerraria.PlayerSys
             return TerraCollision.SolidCollision(_t, a + new Vector2(0f, CrawlSize - TerraScale.PlayerH), CrawlSize, TerraScale.PlayerH - CrawlSize);
         }
 
-        private bool StandSpot(out Vector2 at)
+        private bool StandSpot(int d, out Vector2 at)
         {
             Vector2 basePos = _pos + new Vector2((CrawlSize - TerraScale.PlayerW) / 2f, CrawlSize - TerraScale.PlayerH);
             foreach (Vector2 o in StandOffsets)
             {
                 at = basePos + o;
-                if (!TerraCollision.SolidCollision(_t, at, TerraScale.PlayerW, TerraScale.PlayerH)) return true;
+                if (!TerraCollision.SolidCollision(_t, at, TerraScale.PlayerW, TerraScale.PlayerH) && !(d != 0 && CrawlSpot(at, d, out _))) return true;
             }
             at = default;
             return false;

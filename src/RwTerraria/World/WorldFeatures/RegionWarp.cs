@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MonoMod.Cil;
 using MoreSlugcats;
 using RwTerraria.Core;
 using UnityEngine;
@@ -37,8 +38,21 @@ namespace RwTerraria.WorldSys
         internal static string LastError { get; private set; }
         internal static string PhaseName => _active == null ? "regionLoading" : _active._phase == Phase.Room ? "roomLoading" : _active._phase == Phase.Landing ? "landingLoading" : _active._phase == Phase.Camera || _active._phase == Phase.FadeIn ? "cameraLoading" : "regionLoading";
 
+        private static bool _switching;
+
         internal static void Enable()
         {
+            // 本传送换世界时跳过强制整堆回收
+            IL.OverWorld.WorldLoaded += il =>
+            {
+                var c = new ILCursor(il);
+                if (c.TryGotoNext(MoveType.Before, i => i.MatchCall(typeof(GC), nameof(GC.Collect))))
+                {
+                    c.Remove();
+                    c.EmitDelegate<Action>(() => { if (!_switching) GC.Collect(); });
+                }
+                else Log.Error("region warp: GC.Collect not found in OverWorld.WorldLoaded");
+            };
             On.RainWorldGame.ShutDownProcess += (orig, game) =>
             {
                 if (_active?._source.game == game) _active.Finish(false, "cancelled");
@@ -145,11 +159,12 @@ namespace RwTerraria.WorldSys
                     world.ActivateRoom(ar); _destination = ar.realizedRoom;
                     Next(Phase.Room); break;
                 case Phase.Room:
+                    LevelPreload.Start(_destination);
                     Prepare(_destination.world);
                     // 这里跑 room.Update 会在玩家进入前开打或放过场
                     if (_destination.fullyLoaded && _destination.waitToEnterAfterFullyLoaded > 0) _destination.waitToEnterAfterFullyLoaded--;
                     // 房里的生物到这时才实体化，不等会当面冒出来
-                    if (!_destination.ReadyForPlayer || !_destination.shortCutsReady || !_destination.readyForAI) return;
+                    if (!_destination.ReadyForPlayer || !_destination.shortCutsReady || !_destination.readyForAI || !LevelPainter.Prepared(_destination)) return;
                     Next(Phase.Landing); break;
                 case Phase.Landing:
                     if (_target != null && !_target.Placed) Pylons.OnRoomLoaded(_destination);
@@ -185,7 +200,9 @@ namespace RwTerraria.WorldSys
             // 换世界不带这些：暴雨已下的标记（不带会再下一遍）、黄昏时间点、洪水位
             RainCycle old = _source.world.rainCycle;
             float rise = _destination.world.RoomToWorldPos(default, _destination.abstractRoom.index).y - _source.world.RoomToWorldPos(default, _source.abstractRoom.index).y;
-            ow.WorldLoaded(false);
+            _switching = true;
+            try { ow.WorldLoaded(false); }
+            finally { _switching = false; }
             RainCycle cycle = _destination.world.rainCycle;
             cycle.deathRainHasHit = old.deathRainHasHit;
             cycle.sunDownStartTime = old.sunDownStartTime;

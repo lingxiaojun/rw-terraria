@@ -28,7 +28,7 @@ namespace RwTerraria.PlayerSys
             unchecked
             {
                 int h = Tex.GetInstanceID();
-                h = h * 31 + Src.GetHashCode();
+                h = ((((h * 31 + Src.x) * 31 + Src.y) * 31 + Src.width) * 31 + Src.height);
                 h = h * 31 + Dx;
                 h = h * 31 + Dy;
                 h = h * 31 + (Tint.r | Tint.g << 8 | Tint.b << 16 | Tint.a << 24);
@@ -40,7 +40,7 @@ namespace RwTerraria.PlayerSys
         }
     }
 
-    /// <summary>在 CPU 上把层合成到贴图，点采样不拆散泰拉 2×2 美术像素；按层列表缓存最近用过的几张结果。</summary>
+    /// <summary>在 CPU 上把层合成到贴图，按层列表缓存最近用过的几张结果。</summary>
     internal sealed class TerraCanvas
     {
         /// <summary>Shadow 去掉皮肤层；Glow 只画发光层并输出预乘色；Silhouette 整身输出纯白，由精灵上色。</summary>
@@ -58,6 +58,8 @@ namespace RwTerraria.PlayerSys
             internal FAtlasElement Element;
             internal readonly List<TerraLayer> Key = new List<TerraLayer>();
             internal int Hash, Used;
+            /// <summary>贴图上可能有内容的矩形。</summary>
+            internal int X0, Y0, X1 = W, Y1 = H;
         }
 
         internal const int FrameW = 40, FrameH = 56;
@@ -73,7 +75,7 @@ namespace RwTerraria.PlayerSys
         private readonly List<Slot> _slots = new List<Slot>();
         private readonly List<TerraLayer> _key = new List<TerraLayer>();
         private readonly int[] _acc = new int[W * H * 4];
-        private readonly Color32[] _out = new Color32[W * H];
+        private int _x0 = W, _y0 = H, _x1, _y1;
         private Slot _shown;
         private int _clock;
 
@@ -134,7 +136,7 @@ namespace RwTerraria.PlayerSys
                 hit.Key.Clear();
                 hit.Key.AddRange(_key);
                 hit.Hash = hash;
-                Draw(hit.Texture);
+                Draw(hit);
             }
             hit.Used = ++_clock;
             _shown = hit;
@@ -159,21 +161,24 @@ namespace RwTerraria.PlayerSys
             return !shows || l.Kind == TerraLayer.Kinds.Skin && _mode == Mode.Shadow ? Role.Skip : Role.Draw;
         }
 
-        private void Draw(Texture2D texture)
+        private void Draw(Slot s)
         {
-            System.Array.Clear(_acc, 0, _acc.Length);
+            for (int y = _y0; y < _y1; y++) System.Array.Clear(_acc, (y * W + _x0) * 4, (_x1 - _x0) * 4);
+            _x0 = W; _y0 = H; _x1 = _y1 = 0;
             foreach (TerraLayer l in _key) Blit(l, RoleOf(l) == Role.Erase);
-            for (int y = 0; y < H; y++)
-                for (int x = 0; x < W; x++)
+            int x0 = Mathf.Min(_x0, s.X0), y0 = Mathf.Min(_y0, s.Y0), x1 = Mathf.Max(_x1, s.X1), y1 = Mathf.Max(_y1, s.Y1);
+            var px = s.Texture.GetRawTextureData<Color32>();
+            for (int y = y0; y < y1; y++)
+                for (int x = x0; x < x1; x++)
                 {
                     int i = (y * W + x) * 4, a = _acc[i + 3];
-                    _out[(H - 1 - y) * W + x] = _mode == Mode.Glow ? new Color32((byte)_acc[i], (byte)_acc[i + 1], (byte)_acc[i + 2], 255)
+                    px[(H - 1 - y) * W + x] = _mode == Mode.Glow ? new Color32((byte)_acc[i], (byte)_acc[i + 1], (byte)_acc[i + 2], 255)
                         : a == 0 ? new Color32(0, 0, 0, 0)
                         : _mode == Mode.Silhouette ? new Color32(255, 255, 255, (byte)a)
                         : new Color32((byte)Mathf.Min(255, _acc[i] * 255 / a), (byte)Mathf.Min(255, _acc[i + 1] * 255 / a), (byte)Mathf.Min(255, _acc[i + 2] * 255 / a), (byte)a);
                 }
-            texture.SetPixels32(_out);
-            texture.Apply(false, false);
+            s.X0 = _x0; s.Y0 = _y0; s.X1 = _x1; s.Y1 = _y1;
+            s.Texture.Apply(false, false);
         }
 
         private void Blit(TerraLayer l, bool erase)
@@ -183,16 +188,17 @@ namespace RwTerraria.PlayerSys
             int tw = l.Tex.width, th = l.Tex.height;
             int ox = l.Dx + PadX, oy = l.Dy + PadTop;
             if (ox < 0 || oy < 0 || ox + l.Src.width > W || oy + l.Src.height > H) WarnClip(l);
-            for (int sy = 0; sy < l.Src.height; sy++)
+            int sx0 = Mathf.Max(Mathf.Max(0, -l.Src.x), (erase ? _x0 : 0) - ox), sx1 = Mathf.Min(Mathf.Min(l.Src.width, tw - l.Src.x), (erase ? _x1 : W) - ox);
+            int sy0 = Mathf.Max(Mathf.Max(0, -l.Src.y), (erase ? _y0 : 0) - oy), sy1 = Mathf.Min(Mathf.Min(l.Src.height, th - l.Src.y), (erase ? _y1 : H) - oy);
+            if (sx0 >= sx1 || sy0 >= sy1) return;
+            if (!erase) Grow(ox + sx0, oy + sy0, ox + sx1, oy + sy1);
+            for (int sy = sy0; sy < sy1; sy++)
             {
-                int ty = l.Src.y + sy, cy = oy + sy;
-                if (ty < 0 || ty >= th || cy < 0 || cy >= H) continue;
-                int row = (th - 1 - ty) * tw;
-                for (int sx = 0; sx < l.Src.width; sx++)
+                int row = (th - 1 - l.Src.y - sy) * tw + l.Src.x, i = (oy + sy) * W + ox;
+                for (int sx = sx0; sx < sx1; sx++)
                 {
-                    int tx = l.Src.x + sx, cx = ox + sx;
-                    if (tx < 0 || tx >= tw || cx < 0 || cx >= W) continue;
-                    Put(cx, cy, src[row + tx], l.Tint, erase);
+                    Color32 c = src[row + sx];
+                    if (c.a != 0) Put((i + sx) * 4, c, l.Tint, erase);
                 }
             }
         }
@@ -213,10 +219,12 @@ namespace RwTerraria.PlayerSys
                 minX = Mathf.Min(minX, rx); maxX = Mathf.Max(maxX, rx);
                 minY = Mathf.Min(minY, ry); maxY = Mathf.Max(maxY, ry);
             }
-            int x0 = Mathf.Max(0, Mathf.FloorToInt(minX) - 1), x1 = Mathf.Min(W - 1, Mathf.CeilToInt(maxX) + 1);
-            int y0 = Mathf.Max(0, Mathf.FloorToInt(minY) - 1), y1 = Mathf.Min(H - 1, Mathf.CeilToInt(maxY) + 1);
-            for (int cy = y0; cy <= y1; cy++)
-                for (int cx = x0; cx <= x1; cx++)
+            int x0 = Mathf.Max(erase ? _x0 : 0, Mathf.FloorToInt(minX) - 1), x1 = Mathf.Min(erase ? _x1 : W, Mathf.CeilToInt(maxX) + 2);
+            int y0 = Mathf.Max(erase ? _y0 : 0, Mathf.FloorToInt(minY) - 1), y1 = Mathf.Min(erase ? _y1 : H, Mathf.CeilToInt(maxY) + 2);
+            if (x0 >= x1 || y0 >= y1) return;
+            if (!erase) Grow(x0, y0, x1, y1);
+            for (int cy = y0; cy < y1; cy++)
+                for (int cx = x0; cx < x1; cx++)
                 {
                     float px = cx + 0.5f - pivot.x, py = cy + 0.5f - pivot.y;
                     int sx = Mathf.FloorToInt((px * cos + py * sin) / scale + pivot.x) - ox;
@@ -224,26 +232,35 @@ namespace RwTerraria.PlayerSys
                     if (sx < 0 || sy < 0 || sx >= l.Src.width || sy >= l.Src.height) continue;
                     int tx = l.Src.x + sx, ty = l.Src.y + sy;
                     if (tx >= tw || ty >= th) continue;
-                    Put(cx, cy, src[(th - 1 - ty) * tw + tx], l.Tint, erase);
+                    Color32 c = src[(th - 1 - ty) * tw + tx];
+                    if (c.a != 0) Put((cy * W + cx) * 4, c, l.Tint, erase);
                 }
         }
 
-        private void Put(int cx, int cy, Color32 c, Color32 tint, bool erase)
+        private void Grow(int x0, int y0, int x1, int y1)
         {
-            if (c.a == 0) return;
-            int a = c.a * tint.a / 255;
-            int i = (cy * W + cx) * 4, inv = 255 - a;
+            _x0 = Mathf.Min(_x0, x0); _y0 = Mathf.Min(_y0, y0);
+            _x1 = Mathf.Max(_x1, x1); _y1 = Mathf.Max(_y1, y1);
+        }
+
+        private void Put(int i, Color32 c, Color32 tint, bool erase)
+        {
+            int a = Div255(c.a * tint.a), inv = 255 - a;
             if (erase)
             {
-                for (int k = 0; k < 4; k++) _acc[i + k] = _acc[i + k] * inv / 255;
+                for (int k = 0; k < 4; k++) _acc[i + k] = Div255(_acc[i + k] * inv);
                 return;
             }
-            int r = c.r * c.a / 255 * tint.r / 255, g = c.g * c.a / 255 * tint.g / 255, b = c.b * c.a / 255 * tint.b / 255;
-            _acc[i] = Mathf.Min(255, r + _acc[i] * inv / 255);
-            _acc[i + 1] = Mathf.Min(255, g + _acc[i + 1] * inv / 255);
-            _acc[i + 2] = Mathf.Min(255, b + _acc[i + 2] * inv / 255);
-            _acc[i + 3] = a + _acc[i + 3] * inv / 255;
+            int r = Div255(Div255(c.r * c.a) * tint.r), g = Div255(Div255(c.g * c.a) * tint.g), b = Div255(Div255(c.b * c.a) * tint.b);
+            r += Div255(_acc[i] * inv); g += Div255(_acc[i + 1] * inv); b += Div255(_acc[i + 2] * inv);
+            _acc[i] = r < 255 ? r : 255;
+            _acc[i + 1] = g < 255 ? g : 255;
+            _acc[i + 2] = b < 255 ? b : 255;
+            _acc[i + 3] = a + Div255(_acc[i + 3] * inv);
         }
+
+        /// <summary>x / 255 取整，0 ≤ x ≤ 255×255 时精确。</summary>
+        private static int Div255(int x) => (x + 1 + (x >> 8)) >> 8;
 
         private static void WarnClip(TerraLayer l)
         {

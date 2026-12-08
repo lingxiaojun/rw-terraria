@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace RwTerraria.PlayerSys
 {
-    // 骑生物：不跑泰拉移动，每 tick 把脚放到坐骑的座位上，不做物体碰撞（否则会顶着坐骑）。
+    // 骑生物：不跑泰拉移动，每 tick 把脚放到坐骑的座位上，不做物体碰撞（否则坐骑的接触反应会打到骑手）。
     internal sealed partial class TerraBody
     {
         private Creature _steed;

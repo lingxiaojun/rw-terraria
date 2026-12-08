@@ -52,8 +52,6 @@
     <Message Importance="high" Text="$(RainWorldDir)" />
   </Target>
 
-  <!-- 导航源码键：决定图内容和格式的代码（Tribes 下 CatNav*.cs、NavStore.cs 和 CatRoute 里 Mouth 那一行）去掉注释和空白后的 md5 前 12 位；混进导航图哈希，sim 的 gcache 也按它分目录。只在运行时用的导航代码不要放进 CatNav*.cs -->
-
   <!-- VERSION_SINGLE_SOURCE -->
   <Target Name="GenVersion" BeforeTargets="CoreCompile">
     <PropertyGroup>
@@ -67,27 +65,17 @@
     </ItemGroup>
   </Target>
 
-  <!-- 导航键：编译好以后按建图、存读图实际用到的代码和配置算（tools/NavKey），写在程序集旁边，运行时 NavStore 读；只有它们变了旧图才过期 -->
-  <Target Name="NavKeyFile" AfterTargets="CopyFilesToOutputDirectory">
-    <MSBuild Projects="$(MSBuildThisFileDirectory)..\..\tools\NavKey\NavKey.csproj" Targets="Restore;Build" Properties="Configuration=Release;OutDir=$(MSBuildThisFileDirectory)..\..\tools\NavKey\bin\" />
-    <Exec Command="dotnet &quot;$(MSBuildThisFileDirectory)..\..\tools\NavKey\bin\NavKey.dll&quot; &quot;$(TargetPath)&quot; &quot;$(MSBuildThisFileDirectory)..\..\content\game.json&quot; &quot;$(TargetDir)RwTerraria.navkey&quot;" />
-  </Target>
-
+  <!-- 先清空整个模组文件夹再部署，使它与发布包一致、不留旧文件（游戏上传创意工坊传的就是它）；运行时数据都在本机数据目录，不受影响 -->
   <Target Name="Deploy" AfterTargets="Build" Condition="'$(Deploy)' == 'true'">
-    <Copy SourceFiles="$(TargetPath);$(TargetDir)RwTerraria.navkey" DestinationFolder="$(ModDir)\plugins" />
-    <!-- mod/ 按部署后的样子摆（modinfo、封面、雨世界读的房间与世界改动、tools/tml.ps1 生成的 tml/），content/ 是游戏数据与美术；两者整目录替换部署 -->
+    <RemoveDir Directories="$(ModDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModDir)\plugins" />
+    <!-- mod/ 按部署后的样子摆（modinfo、封面、雨世界读的房间与世界改动、tools/tml.ps1 生成的 tml/），content/ 是游戏数据与美术 -->
     <ItemGroup>
       <ModFiles Include="$(MSBuildThisFileDirectory)..\..\mod\**\*" />
       <ContentFiles Include="$(MSBuildThisFileDirectory)..\..\content\**\*" />
     </ItemGroup>
-    <RemoveDir Directories="$(ModDir)\content;$(ModDir)\world;$(ModDir)\modify;$(ModDir)\tml" />
     <Copy SourceFiles="@(ModFiles)" DestinationFiles="@(ModFiles->'$(ModDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(ContentFiles)" DestinationFiles="@(ContentFiles->'$(ModDir)\content\%(RecursiveDir)%(Filename)%(Extension)')" />
-    <!-- 部族猫导航图：mod/navcache 的区域包（tools/Clan/nav.sh build 预算，不入库）随 mod/ 拷进 navcache/；再删掉文件头格式号不是当前 NavStore.Format 的单文件图和包 -->
-    <PropertyGroup>
-      <_NavFormat>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)Tribes\NavStore.cs')), 'const int Format = (\d+)').Groups.get_Item(1).Value)</_NavFormat>
-    </PropertyGroup>
-    <Exec Condition="Exists('$(ModDir)\navcache')" Command="powershell -NoProfile -Command &quot;Get-ChildItem -Path '$(ModDir)\navcache\*' -Include *.nav,*.navpack | Where-Object { [BitConverter]::ToInt32([byte[]](Get-Content -LiteralPath $_.FullName -Encoding Byte -TotalCount 4), 0) -ne $(_NavFormat) } | Remove-Item&quot;" />
     <!-- 原版数据导出器：mod 首次运行时用它从本机 Terraria.exe 导出物品与配方 -->
     <MSBuild Projects="$(MSBuildThisFileDirectory)..\..\tools\TerraDump\TerraDump.csproj" Targets="Restore;Build" Properties="Configuration=Release" />
     <Copy SourceFiles="$(MSBuildThisFileDirectory)..\..\tools\TerraDump\bin\Release\TerraDump.exe;$(MSBuildThisFileDirectory)..\..\tools\TerraDump\bin\Release\TerraDump.exe.config" DestinationFolder="$(ModDir)\tools" />

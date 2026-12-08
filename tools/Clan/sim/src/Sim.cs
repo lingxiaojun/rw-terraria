@@ -9,30 +9,11 @@ using UnityEngine;
 static class Sim
 {
     internal static Room room; internal static Player cat; internal static Keys ks;
-    internal static NavCat nav;
-
-    // 按导航键从 GCACHE/nav_键/ 读图（文件名须同 CatRoute.StorePath），没有或读不了才建
-    internal static NavGraph Graph()
-    {
-        string dir = Environment.GetEnvironmentVariable("GCACHE"), key = Environment.GetEnvironmentVariable("NAVKEY");
-        if (dir == null || key == null) return NavGen.Build(nav);
-        string path = System.IO.Path.Combine(dir, "nav_" + key, $"{room.abstractRoom.name}_{cat.SlugCatClass.value}{(cat.isSlugpup ? "_pup" : "")}.nav");
-        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
-        if (NavStore.Load(nav, path) is NavGraph g) return g;
-        g = NavGen.Build(nav); NavWorms.Bind(g); NavStore.Save(g, nav, path);
-        return g;
-    }
 
     internal static void Open(string name, string cls)
     {
         room = Run.RealRoom(name);
-        // 图一律按避难所门开着建，同 NavStore.Hash
-        if (room.shelterDoor is ShelterDoor d && !d.isAncient && d.closeTiles != null)
-        {
-            d.closedFac = 0f; d.lastClosed = false;
-            foreach (IntVector2 t in d.closeTiles) room.GetTile(t).Terrain = Room.Tile.TerrainType.Air;
-        }
-        cat = NewCat(cls, 1); ks = (Keys)cat.controller; nav = new NavCat(cat);
+        cat = NewCat(cls, 1); ks = (Keys)cat.controller;
     }
 
     internal static Player NewCat(string cls, int seed)
@@ -84,21 +65,11 @@ static class Sim
 
     internal static void Keys(int x, int y, bool j) { ks.Source = null; ks.X = x; ks.Y = y; ks.Jmp = j; Step(); }
 
-    internal static string Settle()
-    {
-        for (int t = 0; t < 300; t++)
-        {
-            Vector2 a = cat.bodyChunks[0].pos, b = cat.bodyChunks[1].pos;
-            Keys(0, 0, false);
-            if (CatRoute.Here(cat) is string k && cat.stun == 0 && (cat.bodyChunks[0].pos - a).sqrMagnitude < 0.25f && (cat.bodyChunks[1].pos - b).sqrMagnitude < 0.25f) return k;
-        }
-        return null;
-    }
-
     internal static void Put(Player q, string node)
     {
-        var t = NavPose.Tile(node); var st = NavPhys.At(new NavCat(q), node[0], t.x, t.y, 1);
-        q.bodyChunks[0].pos = q.bodyChunks[0].lastPos = st.c0.pos; q.bodyChunks[1].pos = q.bodyChunks[1].lastPos = st.c1.pos;
+        var xy = node.Substring(1).Split(',');
+        var (h, f) = CatNav.Rest(room, q.SlugCatClass.value, CatNav.N(int.Parse(xy[0]), int.Parse(xy[1]), "GPKWRHBQ".IndexOf(node[0])));
+        q.bodyChunks[0].pos = q.bodyChunks[0].lastPos = h; q.bodyChunks[1].pos = q.bodyChunks[1].lastPos = f;
         foreach (BodyChunk ch in q.bodyChunks) ch.vel = Vector2.zero;
     }
 
@@ -116,47 +87,18 @@ static class Host
     internal static void Go(string[] a)
     {
         // clan 默认让导航后台活当场做完，同种子逐拍一致；量性能或看后台时序时给 SYNC=0
-        if (a[0] == "clan" && Environment.GetEnvironmentVariable("SYNC") != "0")
+        if ((a[0] == "clan" || a[0] == "nav") && Environment.GetEnvironmentVariable("SYNC") != "0")
         {
             var exec = typeof(System.Threading.Tasks.TaskScheduler).GetMethod("TryExecuteTask", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             P.Stub(typeof(NavThreads), "QueueTask", null, new Action<Action<NavThreads, System.Threading.Tasks.Task>, NavThreads, System.Threading.Tasks.Task>((o, self, task) => exec.Invoke(self, new object[] { task })));
         }
         switch (a[0])
         {
-            case "doors": Doors.Go(a); break;
-            case "save": NavCmds.Save(a); break;
             case "clan": ClanRun.Go(a); break;
             case "throwcal": ThrowCal.Go(a); break;
-            case "rooms": NavCmds.Rooms(a); break;
-            case "upd": NavCmds.Upd(a); break;
-            case "stress": NavCmds.Stress(a); break;
-            case "bench": NavCmds.Bench(a); break;
-            case "quick": NavCmds.QuickR(a); break;
-            case "reach": NavCmds.Reach(a); break;
-            case "shelter": NavCmds.Shelter(a); break;
-            case "halts": Halts.Go(a); break;
+            case "nav": NavRun.Go(a); break;
+            case "rec": Rec.Go(a); break;
             default: Console.WriteLine("命令见 tools/Clan/README.md"); break;
         }
     }
-}
-
-// 当前线程的 CPU 时间（100ns 单位）
-static class ThreadCpu
-{
-    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
-    [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool QueryThreadCycleTime(IntPtr h, out ulong cycles);
-    static ulong Cycles() { QueryThreadCycleTime(GetCurrentThread(), out ulong c); return c; }
-    static readonly double perTick = Calibrate();
-    static double Calibrate()
-    {
-        double best = 0, x = 0;
-        for (int k = 0; k < 10; k++)
-        {
-            var sw = System.Diagnostics.Stopwatch.StartNew(); ulong c0 = Cycles();
-            while (sw.ElapsedMilliseconds < 20) x += Math.Sqrt(x + 1);
-            best = Math.Max(best, (Cycles() - c0) / (sw.Elapsed.TotalMilliseconds * 1e4));
-        }
-        return best + x * 0;
-    }
-    internal static long Now() => (long)(Cycles() / perTick);
 }

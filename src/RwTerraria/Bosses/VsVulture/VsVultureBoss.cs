@@ -60,7 +60,7 @@ namespace RwTerraria.Bosses.VsVulture
             _body.Phase = () => PhaseData;
             _body.Source = Def.Id;
             _body.Noter = Note;
-            Creature c = SpawnFromSkyOr(room, Def.Spawn ?? new IntVector2(room.TileWidth / 2, room.TileHeight / 2));
+            Creature c = SpawnFromSkyOr(room, SpawnTile(room));
             if (c != null) c.abstractCreature.saveCreature = false;
             _body.Reset();
             _body.Dest = null;

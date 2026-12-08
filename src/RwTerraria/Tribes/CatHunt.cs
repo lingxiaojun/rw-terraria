@@ -6,6 +6,7 @@ using RwTerraria.Combat;
 using RwTerraria.Core;
 using RwTerraria.PlayerSys;
 using UnityEngine;
+using static RwTerraria.Tribes.CatNav;
 
 namespace RwTerraria.Tribes
 {
@@ -18,7 +19,8 @@ namespace RwTerraria.Tribes
 
         private const float Tile = CatFoe.Tile;
 
-        internal static float W(string key) => ContentDb.Float(ContentDb.Obj(Roster.Cfg, "hunt"), key, 0f);
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, float> Ws = new System.Collections.Concurrent.ConcurrentDictionary<string, float>();
+        internal static float W(string key) => Ws.TryGetValue(key, out float v) ? v : Ws[key] = ContentDb.Float(ContentDb.Obj(Roster.Cfg, "hunt"), key, 0f);
 
         internal static float Disc(float t) => W("reachHalf") / (W("reachHalf") + t);
 
@@ -111,7 +113,7 @@ namespace RwTerraria.Tribes
                 if (!(a.realizedCreature is Creature c) || c.dead || c is Player || c.room != room || q.Prey.Contains(c) || q.Foes.Contains(c)) continue;
                 string r = Spared(c) ? "不吃" : c is Scavenger ? "拾荒者" : c.inShortcut ? "管道里" : Caught(clan, c) ? "已到手" : !(c is IPlayerEdible) && c.State.meatLeft <= 0 ? "没肉"
                     : Followers.Leader(c) is Player lead && !ClanFavor.Hostile(clan, lead) ? "跟着玩家" : eaters.Count == 0 ? "没猫要吃"
-                    : !eaters.Exists(x => Eats(x.Item1, c)) ? "幼崽不吃肉" : !eaters.Exists(x => Eats(x.Item1, c) && CatRoute.GrabTrip(x.Item2, c) != null) ? "够不着" + string.Join("", eaters.Select(x => $"(点{CatRoute.GrabSpots(x.Item2, c).Count} 程{(CatRoute.Trips(x.Item2).trips is Dictionary<string, Peril.Trip> tr ? CatRoute.GrabSpots(x.Item2, c).Count(tr.ContainsKey).ToString() : "无")})")) : "值为0";
+                    : !eaters.Exists(x => Eats(x.Item1, c)) ? "幼崽不吃肉" : !eaters.Exists(x => Eats(x.Item1, c) && CatRoute.GrabTrip(x.Item2, c) != null) ? "够不着" + string.Join("", eaters.Select(x => $"(点{CatRoute.GrabSpots(x.Item2, c).Count} 程{(CatRoute.Trips(x.Item2).trips is Dictionary<IntVector2, Peril.Trip> tr ? CatRoute.GrabSpots(x.Item2, c).Count(tr.ContainsKey).ToString() : "无")})")) : "值为0";
                 why.Add($"{c.abstractCreature.creatureTemplate.type.value}{c.abstractCreature.ID.number % 1000}:{r}");
             }
             return why.Count == 0 ? "" : " 不猎" + string.Join("/", why);
@@ -152,7 +154,7 @@ namespace RwTerraria.Tribes
             internal float Stay, Held, Pips; internal string Foods = ""; internal List<Option> Larder = new List<Option>(); internal HashSet<Cat> Fed = new HashSet<Cat>(); internal List<PhysicalObject> Items = new List<PhysicalObject>();
             internal HashSet<Creature> Foes = new HashSet<Creature>();
             internal readonly Dictionary<Cat, PhysicalObject> Targets = new Dictionary<Cat, PhysicalObject>();
-            internal readonly Dictionary<Cat, Dictionary<Creature, HashSet<string>>> Spots = new Dictionary<Cat, Dictionary<Creature, HashSet<string>>>();
+            internal readonly Dictionary<Cat, Dictionary<Creature, HashSet<IntVector2>>> Spots = new Dictionary<Cat, Dictionary<Creature, HashSet<IntVector2>>>();
             internal readonly Dictionary<Cat, float> Duty = new Dictionary<Cat, float>();
             internal List<Creature> Prey = new List<Creature>(); internal readonly Dictionary<Cat, string> Why = new Dictionary<Cat, string>(), Calc = new Dictionary<Cat, string>();
             internal readonly Dictionary<Cat, (float alt, float h)> Of = new Dictionary<Cat, (float, float)>();
@@ -167,7 +169,7 @@ namespace RwTerraria.Tribes
 
         private sealed class Basis
         {
-            internal string At; internal CatBrain.Arm Arm; internal bool Melee; internal int Spears; internal Peril Peril; internal List<Creature> Foes;
+            internal IntVector2? At; internal CatBrain.Arm Arm; internal bool Melee; internal int Spears; internal Peril Peril; internal List<Creature> Foes;
             internal bool Same(Basis o) => o != null && o.At == At && o.Arm == Arm && o.Melee == Melee && o.Spears == Spears && (Peril?.Same(o.Peril) ?? o.Peril == null) && o.Foes.SequenceEqual(Foes);
         }
 
@@ -180,7 +182,7 @@ namespace RwTerraria.Tribes
             internal List<(IntVector2 at, float t)> Path;
         }
 
-        private struct Option { internal bool Melee; internal HeadShield.Result Part; internal List<(float a, float h, float loose)> Shots; internal CatFoe.Blow Blow; internal Cat Cat; internal Player Body; internal Job T; internal float P, Eat, Worth, Risk, H, Base, Wv, Alt, Leave, Fire, Hit, Kill, Stun, Due; internal long Clock; internal string Spot; internal IntVector2 At; internal Peril Peril; internal Peril.Trip? Trip, Fetch; internal IntVector2 FetchAt; internal float Go; internal (Peril.Trip trip, IntVector2 at, float leave)? Then; internal string Why;
+        private struct Option { internal bool Melee; internal HeadShield.Result Part; internal List<(float a, float h, float loose)> Shots; internal CatFoe.Blow Blow; internal Cat Cat; internal Player Body; internal Job T; internal float P, Eat, Worth, Risk, H, Base, Wv, Alt, Leave, Hold, Fire, Hit, Kill, Stun, Due; internal long Clock; internal IntVector2 Spot; internal IntVector2 At; internal Peril Peril; internal Peril.Trip? Trip, Fetch; internal IntVector2 FetchAt; internal float Go; internal (Peril.Trip trip, IntVector2 at, float leave)? Then; internal string Why;
             internal float Cost => Base + Risk - Alt;
         }
 
@@ -189,7 +191,7 @@ namespace RwTerraria.Tribes
 
         private static readonly GameTable<Room, Dictionary<Clan, Plan>> Plans = new GameTable<Room, Dictionary<Clan, Plan>>();
 
-        internal static double AssignMs, WithoutMs, AllotMs, ComputeMs, SpotsMs, ThenMs; internal static int Computes, Thens, Cands, Withouts;
+        internal static double RescueMs, AssignMs, WithoutMs, AllotMs, ComputeMs, SpotsMs, ThenMs; internal static int Computes, Thens, Cands, Withouts;
         private static void Add(ref double into, System.Diagnostics.Stopwatch sw) { lock (Plans) into += sw.Elapsed.TotalMilliseconds; }
         private static readonly HashSet<(Clan, Room)> Assigning = new HashSet<(Clan, Room)>();
 
@@ -202,7 +204,7 @@ namespace RwTerraria.Tribes
             {
                 if (old.Seen == now) return old;
                 old.Seen = now;
-                if (Foes(clan, room).SetEquals(old.Foes)) return old;
+                if (SameFoes(clan, room, old.Foes)) return old;
             }
             // 房间的值和本房进食计划互相读：重算当中再来读的给上一份
             if (!Assigning.Add((clan, room))) return had ? old : new Plan();
@@ -214,6 +216,18 @@ namespace RwTerraria.Tribes
             plan.At = now;
             plans[clan] = plan;
             return plan;
+        }
+
+        private static bool SameFoes(Clan clan, Room room, HashSet<Creature> had)
+        {
+            int n = 0;
+            foreach (AbstractCreature a in room.abstractRoom.creatures)
+                if (a.realizedCreature is Creature c && c.room == room && Hostile(clan, c))
+                {
+                    if (!had.Contains(c)) return false;
+                    n++;
+                }
+            return n == had.Count;
         }
 
         private static HashSet<Creature> Foes(Clan clan, Room room) =>
@@ -252,7 +266,7 @@ namespace RwTerraria.Tribes
                 Basis was = last != null && last.Basis.TryGetValue(cat, out Basis b) ? b : null;
                 plan.Basis[cat] = got != null && basis.Same(was) ? was : basis;
                 if (!plan.Next.ContainsKey(cat) && fits.Count > 0 && (got == null || !basis.Same(was)) && Prepare(cat, p, fits) is Ask ask) plan.Next[cat] = NavThreads.Run(() => Compute(ask));
-                var spots = plan.Spots[cat] = new Dictionary<Creature, HashSet<string>>();
+                var spots = plan.Spots[cat] = new Dictionary<Creature, HashSet<IntVector2>>();
                 foreach (Job t in fits)
                 {
                     Res r = got?.Find(x => x.C == t.C) ?? default;
@@ -266,7 +280,7 @@ namespace RwTerraria.Tribes
                     if (!r.Has) continue;
                     var o = new Option { Cat = cat, Body = p, T = t, P = r.P, Base = r.Cost - r.Risk, Wv = Weight(cat) * Aversion(cat), Alt = Shel(cat, p).v * Aversion(cat), H = r.H, Due = r.Due, Spot = r.Spot, At = r.At,
                         Shots = r.Shots, Blow = r.Blow, Clock = r.Clock, Leave = r.Leave, Fire = r.Fire, Hit = r.Hit, Kill = r.Kill, Stun = r.Stun, Melee = r.Melee, Part = r.Part, Then = r.Then, Peril = CatRoute.Trips(p).peril, Trip = r.Trip, Fetch = r.Fetch, FetchAt = r.FetchAt, Go = r.Go };
-                    options.Add(Rerisk(o, Enumerable.Empty<Option>(), o.Kill)); spots[t.C] = new HashSet<string>(r.Spots);
+                    options.Add(Rerisk(o, Enumerable.Empty<Option>(), o.Kill)); spots[t.C] = new HashSet<IntVector2>(r.Spots, Cmp);
                 }
             }
             var meals = FoodJobs(clan, room, here, plan, Shel);
@@ -275,7 +289,7 @@ namespace RwTerraria.Tribes
                 if (p.AI != null && p.grasps.Select(g => g?.grabbed).FirstOrDefault(o => o != null && p.AI.WantsToEatThis(o)) is PhysicalObject held) plan.Held += Feed(cat, p, held);
             options.AddRange(meals);
             var allot = System.Diagnostics.Stopwatch.StartNew();
-            Allot(plan, options, last, clan.Life, room.game.clock);
+            Allot(plan, options, last, clan.Life.Holds(room.abstractRoom), room.game.clock);
             AllotMs += allot.Elapsed.TotalMilliseconds;
             if (Clans.Tracing) foreach (var g in options.Where(o => !plan.Targets.ContainsKey(o.Cat)).GroupBy(o => o.Cat)) plan.Why[g.Key] = $"不值(最高{g.Max(o => Gain(o, 1f)):0.00}{(plan.Edge.TryGetValue(g.Key, out float edge) ? $" 加入{edge:0.00}" : "")})";
             if (Clans.Tracing) foreach (var g in options.Where(o => o.T.C != null && !o.T.C.dead).GroupBy(o => o.Cat))
@@ -300,11 +314,11 @@ namespace RwTerraria.Tribes
 
         private static void Spread(Plan plan)
         {
-            var taken = new Dictionary<Creature, HashSet<string>>();
+            var taken = new Dictionary<Creature, HashSet<IntVector2>>();
             foreach (var kv in plan.Targets)
             {
                 if (!(kv.Value is Creature c) || !plan.Spots.TryGetValue(kv.Key, out var by) || !by.TryGetValue(c, out var set)) continue;
-                if (!taken.TryGetValue(c, out var used)) taken[c] = used = new HashSet<string>();
+                if (!taken.TryGetValue(c, out var used)) taken[c] = used = new HashSet<IntVector2>(Cmp);
                 if (!set.IsSubsetOf(used)) set.ExceptWith(used);
                 used.UnionWith(set);
             }
@@ -323,6 +337,7 @@ namespace RwTerraria.Tribes
             {
                 if (p.AI == null || CatRoute.Trips(p).trips == null) continue;
                 bool wants = Wants(clan, cat, p);
+                var hold = Hold(cat, p);
                 foreach (PhysicalObject o in foods)
                 {
                     if (!CatBrain.Edible(p.AI, o)) { Note(o, cat, "不可吃"); continue; }
@@ -330,12 +345,13 @@ namespace RwTerraria.Tribes
                     if (!(CatRoute.GrabTrip(p, o) is var (node, trip))) { Note(o, cat, "没路"); continue; }
                     bool want = wants && p.AI.WantsToEatThis(o);
                     float feed = Feed(cat, p, o);
-                    var (net, risk) = Weigh(p, cat, (node, trip), t => feed * Far(t), want ? float.MinValue : gain, Chew(cat, p, o));
+                    bool heavy = CatBrain.Heavy(p, o);
+                    var (net, risk) = Weigh(p, cat, (node, trip), t => feed * Far(t), want ? float.MinValue : gain, heavy ? Chew(cat, p, o) : 0f, after: heavy ? 0f : Chew(cat, p, o));
                     if (Clans.Tracing) Note(o, cat, $"{(want ? "想" : wants ? "原版不想" : Busy(clan, cat, p) ? "忙" : "不饿")}{net:0.00}");
                     if (net > gain) offered[o] = Mathf.Max(offered.TryGetValue(o, out float v) ? v : 0f, net);
                     if (!jobs.TryGetValue(o, out Job j)) jobs[o] = j = new Job { Of = o };
                     float worth = feed * Far(trip.Ticks);
-                    var meal = new Option { Cat = cat, Body = p, T = j, P = 1f, Eat = Share(cat, p, o), Worth = worth, Risk = worth - net, Alt = shel(cat, p).v, H = risk, Leave = trip.Ticks + W("pickTicks") + Chew(cat, p, o), Trip = trip };
+                    var meal = new Option { Cat = cat, Body = p, T = j, P = 1f, Eat = Share(cat, p, o), Worth = worth, Risk = worth - net, Alt = shel(cat, p).v, H = risk, Leave = trip.Ticks + W("pickTicks") + Chew(cat, p, o), Hold = hold(o, trip.Ticks), Trip = trip };
                     plan.Larder.Add(meal);
                     if (want) options.Add(meal);
                 }
@@ -367,14 +383,21 @@ namespace RwTerraria.Tribes
         private static float Meat(Creature c, List<(Cat cat, Player p)> eaters) => c is Player || !(c is IPlayerEdible) && c.State.meatLeft <= 0 ? 0f
             : eaters.Where(x => Eats(x.cat, c)).Select(x => CatRoute.GrabTrip(x.p, c) is var (_, t) ? Feed(x.cat, x.p, c) * Far(t.Ticks) : 0f).DefaultIfEmpty(0f).Max();
 
-        private static void Allot(Plan plan, List<Option> options, Plan last, ClanLife life, long now)
+        private static void Allot(Plan plan, List<Option> options, Plan last, (System.Func<float, float> late, float stake) hold, long now)
         {
             float min = W("minGain");
             float Keep(Option o) => last != null && last.Targets.TryGetValue(o.Cat, out PhysicalObject old) && old == o.T.Of ? o.Cat.Mind.Job.Keep(o.T.Of, o.Alt / Peril.Ahead) : 0f;
+            var known = new Dictionary<System.Func<float, float>, System.Func<float, float>>(GameTable.Same<System.Func<float, float>>.Instance);
+            System.Func<float, float> Once(System.Func<float, float> f)
+            {
+                if (f == null) return null;
+                if (!known.TryGetValue(f, out var m)) { var at = new Dictionary<float, float>(); known[f] = m = x => at.TryGetValue(x, out float v) ? v : at[x] = f(x); }
+                return m;
+            }
             float Mix(Job t, float kill, float a, float b)
             {
-                float Seg(System.Func<float, float> late, float cap) => ClanLife.Delay(late, cap, b) - ClanLife.Delay(late, cap, a);
-                float now0 = Seg(life.Delayed, life.Stake);
+                float Seg(System.Func<float, float> late, float cap) => ClanLife.Delay(Once(late), cap, b) - ClanLife.Delay(Once(late), cap, a);
+                float now0 = Seg(hold.late, hold.stake);
                 return float.IsNaN(t.Stake) ? now0 : Mathf.Lerp(now0, Seg(t.Late, t.Stake), kill);
             }
 
@@ -456,7 +479,7 @@ namespace RwTerraria.Tribes
                 if (last != null) o.Cat.Mind.Job.Took(o.T.Of);
                 plan.Duty[o.Cat] = duty; plan.Of[o.Cat] = (o.Alt, o.H);
                 plan.Hand[o.Cat] = (o.Melee, o.Part);
-                if (Clans.Tracing) plan.Expect[o.Cat] = o.Shots == null || o.Shots.Count == 0 ? "" : $"预 估于{o.Clock} 出{o.Clock + o.Fire:0} 位{o.Spot} {(o.Melee ? "近" : "投")}{o.Part} {o.Shots.Count}手 中{o.Shots[0].a:0.00} 伤[{string.Join(" ", o.Shots.Select(s => s.h.ToString("0.00")))}] 成{o.P:0.00} 死{o.Kill:0.00}";
+                if (Clans.Tracing) plan.Expect[o.Cat] = o.Shots == null || o.Shots.Count == 0 ? "" : $"预 估于{o.Clock} 出{o.Clock + o.Fire:0} 位{Nm(o.Spot)} {(o.Melee ? "近" : "投")}{o.Part} {o.Shots.Count}手 中{o.Shots[0].a:0.00} 伤[{string.Join(" ", o.Shots.Select(s => s.h.ToString("0.00")))}] 成{o.P:0.00} 死{o.Kill:0.00}";
                 plan.Stay += duty;
             }
             float done0 = 0f;
@@ -478,13 +501,13 @@ namespace RwTerraria.Tribes
                 foreach (Option o in options)
                 {
                     if (o.Eat <= 0f || plan.Targets.ContainsKey(o.Cat)) continue;
-                    float g = Gain(o, rest.TryGetValue(o.T, out float l) ? l : 1f) + Keep(o) - Mix(o.T, 0f, done0, Mathf.Max(done0, o.Leave));
+                    float g = Gain(o, rest.TryGetValue(o.T, out float l) ? l : 1f) + Keep(o) - Mix(o.T, 0f, done0, Mathf.Max(done0, o.Hold));
                     if (Better(g, o.H, gain, h0)) { pick = o; gain = g; h0 = o.H; }
                 }
                 if (pick.Cat == null) break;
                 Take(pick, gain - Keep(pick));
                 rest[pick.T] = After(pick, rest.TryGetValue(pick.T, out float was) ? was : 1f);
-                done0 = Mathf.Max(done0, pick.Leave);
+                done0 = Mathf.Max(done0, pick.Hold);
             }
         }
 
@@ -494,15 +517,16 @@ namespace RwTerraria.Tribes
         {
             if (g[0].Blow == null) return 0f;
             var shots = g.SelectMany(o => o.Shots).Select(s => (s.a, s.h)).ToList();
-            var live = new List<(float p, float harm)>();
-            g[0].Blow.Kill(shots, W("horizon"), 0f, live);
+            var leaves = new List<(float p, float harm, float top, float dead)>();
+            g[0].Blow.Kill(shots, W("horizon"), 0f, leaves);
             float held = g.SelectMany(o => o.Shots).Aggregate(1f, (f, s) => f * (1f - s.a * s.loose)), later = (t.Meat + Rescue(t.Value, t.Saves, 0f)) * Disc(g.Max(o => o.Leave));
             var seen = new Dictionary<int, float>();
             float sum = 0f;
-            foreach (var (p, harm) in live)
+            foreach (var (p0, harm, _, dead) in leaves)
             {
+                float p = p0 * (1f - dead);
                 int b = Mathf.RoundToInt(harm * 100f);
-                if (!seen.TryGetValue(b, out float k2)) seen[b] = k2 = g[0].Blow.Kill(shots, W("horizon"), harm);
+                if (!seen.TryGetValue(b, out float k2)) seen[b] = k2 = g[0].Blow.Kill(leaves, W("horizon"), harm);
                 sum += p * held * Mathf.Max(0f, later * k2 - cost);
             }
             return sum;
@@ -517,11 +541,11 @@ namespace RwTerraria.Tribes
         {
             Plan q = PlanOf(clan, room);
             if (q.Fed.Count == 0) return null;
-            var ways = q.Larder.Select(o => (cat: o.Cat, of: o.T.Of, trip: o.Trip.Value.Ticks, leave: o.Leave, cost: o.Cost)).ToList();
+            var ways = q.Larder.Where(o => Wants(clan, o.Cat, o.Body)).Select(o => (cat: o.Cat, of: o.T.Of, trip: o.Trip.Value.Ticks, leave: o.Leave, cost: o.Cost)).ToList();
             var risk = q.Larder.GroupBy(o => o.T.Of).ToDictionary(g => g.Key, g => g.Min(o => o.Cost));
             foreach (Cat c in clan.Cats)
             {
-                if (!c.Living || q.Fed.Contains(c) || !(arrive(c) is var (at, door))) continue;
+                if (!c.Living || q.Fed.Contains(c) || (c.Body?.realizedCreature is Player w ? !Wants(clan, c, w) : Pip(c, c.Stomach) <= 0f) || !(arrive(c) is var (at, door))) continue;
                 if (c.Body?.realizedCreature is Player p && p.AI != null && door is IntVector2 d && CatRoute.FromDoor(p, room, d) is System.Func<PhysicalObject, float> grab)
                     foreach (PhysicalObject o in q.Items)
                     {
@@ -555,13 +579,16 @@ namespace RwTerraria.Tribes
             }
         }
 
-        // 换主意的统一规则：手上的要被别的超过门槛（minGain + 换一次的代价）才换。
+        // 换主意的统一规则：手上的要被别的超过门槛（switchGain + 换一次的代价）才换
         internal sealed class Commit<T>
         {
             internal T Held { get; private set; }
-            private bool has;
+            private bool has; private readonly System.Func<T, bool> idle;
 
-            internal float Bar(float rate) => W("minGain") + W("switchTicks") * Mathf.Max(0f, rate);
+            // idle：手上这项算"闲着"时，开始做事只看最低收益
+            internal Commit(System.Func<T, bool> idle = null) { this.idle = idle; }
+
+            internal float Bar(float rate) => (has && idle != null && idle(Held) ? W("minGain") : W("switchGain")) + W("switchTicks") * Mathf.Max(0f, rate);
 
             internal float Keep(T option, float rate) => has && EqualityComparer<T>.Default.Equals(option, Held) ? Bar(rate) : 0f;
 
@@ -608,7 +635,7 @@ namespace RwTerraria.Tribes
 
         internal const float AdultWeight = 1f;
 
-        internal static float Weight(Cat k) => !k.Adult ? W("pupWeight") : k == k.Clan.Lead ? W("chiefWeight") : AdultWeight;
+        internal static float Weight(Cat k) => !k.Adult ? W("pupWeight") : AdultWeight;
 
         private static Job Assess(Clan clan, Creature c, List<(Cat cat, Player p)> here, List<(Cat cat, Player p)> eaters, Plan plan, Plan last)
         {
@@ -621,7 +648,7 @@ namespace RwTerraria.Tribes
                 float contact = holds ? 0f : Peril.ContactOf(c, p) ?? (last != null && last.Contact.TryGetValue((cat, c), out float was) ? was : float.MaxValue);
                 plan.Contact[(cat, c)] = contact;
                 float rate = Peril.Rate(p, c);
-                float due = holds ? CatFoe.Doom(c, p) ?? (t.Path != null ? t.Path[t.Path.Count - 1].t : 0f) : contact < float.MaxValue && rate > 0f ? contact + Mathf.Log(2f) / rate : float.MaxValue;
+                float due = holds ? CatFoe.Doom(c, p) ?? (t.Path != null ? t.Path[t.Path.Count - 1].t : c is Lizard ? float.MaxValue : 0f) : contact < float.MaxValue && rate > 0f ? contact + Mathf.Log(2f) / rate : float.MaxValue;
                 if (!holds && (held || due >= t.Deadline)) continue;
                 held |= holds; t.Victim = p; t.Deadline = due; victim = cat;
             }
@@ -666,7 +693,7 @@ namespace RwTerraria.Tribes
             string stay = Measure(p, cat, horizon) is var (h, _) ? h.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) : "";
             string haven = Haven(p, cat, horizon) is var (hh, _) ? hh.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) : "";
             var (node, _) = CatRoute.Retreat(p);
-            return $"{stay}|{node}|{haven}|{CatRoute.TripsFrom(p).at}|{CatRoute.RetreatWhy(p)}";
+            return $"{stay}|{(node is IntVector2 rn ? Nm(rn) : "")}|{haven}|{CatRoute.TripsFrom(p).at}|{CatRoute.RetreatWhy(p)}";
         }
 
         // 按格距连续估，免得在有、无之间跳
@@ -697,14 +724,14 @@ namespace RwTerraria.Tribes
             return (l.Self * self + l.Pup * pup, l.Self * Peril.Loss(self) + l.Pup * Peril.Loss(pup));
         }
 
-        internal static bool Calm(Player p, Cat cat, float dwell) => Stay(p, cat, dwell).h < W("minGain");
+        internal static bool Calm(Player p, Cat cat, float dwell) => Stay(p, cat, dwell).h < W("riskNeglect");
 
         private static (float h, float v)? Haven(Player p, Cat cat, float span, Cut cut = null)
         {
             var (node, _) = CatRoute.Retreat(p);
             var (peril, trips) = CatRoute.Trips(p);
-            if (node == null || trips == null || CatRoute.Start(p) == null || !trips.TryGetValue(node, out Peril.Trip t)) return null;
-            return Risk(LoadOf(p, cat), peril, t, Peril.Head(CatRoute.Graph(p), node), Mathf.Max(t.Ticks, span), cut: cut);
+            if (!(node is IntVector2 n) || trips == null || CatRoute.Start(p) == null || !trips.TryGetValue(n, out Peril.Trip t)) return null;
+            return Risk(LoadOf(p, cat), peril, t, Peril.Head(CatRoute.Graph(p), n), Mathf.Max(t.Ticks, span), cut: cut);
         }
 
         internal static (float h, float v) Sheltered(Player p, Cat cat, float span = 0f, Cut cut = null)
@@ -719,25 +746,35 @@ namespace RwTerraria.Tribes
 
         internal static float Shelter(Player p, Cat cat, Cut cut = null) => Sheltered(p, cat, 0f, cut).v;
 
-        internal static bool Doomed(Player p, Cat cat, float h) => h >= Carried(p, cat) * -Mathf.Log(W("minGain"));
+        internal static bool Doomed(Player p, Cat cat, float h) => h >= Carried(p, cat) * -Mathf.Log(W("riskNeglect"));
 
-        internal static float Fetch(Player p, Cat cat, (string node, Peril.Trip trip)? to, System.Func<float, float> worth, float floor, float dwell = 0f, Cut cut = null) => Weigh(p, cat, to, worth, floor, dwell, cut: cut).v;
+        internal static float Fetch(Player p, Cat cat, (IntVector2 node, Peril.Trip trip)? to, System.Func<float, float> worth, float floor, float dwell = 0f, Cut cut = null) => Weigh(p, cat, to, worth, floor, dwell, cut: cut).v;
 
         // 要离开本房的传 floor = MaxValue，不算撤回
-        internal static (float v, float h) Weigh(Player p, Cat cat, (string node, Peril.Trip trip)? to, System.Func<float, float> worth, float floor, float dwell = 0f, Cut cut = null)
+        // 族群在走时办一件事拖住全族的拍数：只算比直接去门多绕的
+        internal static System.Func<PhysicalObject, float, float> Hold(Cat cat, Player p)
+        {
+            float pick = W("pickTicks");
+            var more = cat.Mind.Door is IntVector2 door ? CatRoute.Detour(p, door) : null;
+            return (o, t) => more?.Invoke(o) is float d && d < float.MaxValue ? Mathf.Max(0f, t + pick + d) : t + pick;
+        }
+
+        // after：到了还要停的拍数（吃），只在可停点停
+        internal static (float v, float h) Weigh(Player p, Cat cat, (IntVector2 node, Peril.Trip trip)? to, System.Func<float, float> worth, float floor, float dwell = 0f, Cut cut = null, float after = 0f)
         {
             if (to == null) return (float.MinValue, float.MaxValue);
             var (node, t) = to.Value;
             Peril peril = CatRoute.Trips(p).peril;
-            float pick = t.Ticks + W("pickTicks") + dwell, v = worth(t.Ticks);
             NavGraph g = CatRoute.Graph(p); Load l = LoadOf(p, cat); IntVector2 at = Peril.Head(g, node);
+            bool stops = g.Stops(node);
+            float pick = t.Ticks + W("pickTicks") + dwell + (stops ? after : 0f), v = worth(t.Ticks);
             var r = Risk(l, peril, t, at, pick, cut: cut);
             if (cut != null || v - r.v <= floor || !(Back(p, cat, peril, node, t.At, pick) is var (back, refuge, leave))) return (v - r.v, r.h);
-            r = Risk(l, peril, t, at, pick, back, refuge, leave);
+            r = Risk(l, peril, t, at, pick, back, refuge, stops ? leave : Mathf.Max(leave, back.Ticks + after));
             return (v - r.v, r.h);
         }
 
-        internal static float Reach(Player p, Cat cat, (string node, Peril.Trip trip)? to, Cut cut = null) => Fetch(p, cat, to, t => 0f, float.MaxValue, 0f, cut) is float go && go > float.MinValue ? go : -Unknown(p, cat);
+        internal static float Reach(Player p, Cat cat, (IntVector2 node, Peril.Trip trip)? to, Cut cut = null) => Fetch(p, cat, to, t => 0f, float.MaxValue, 0f, cut) is float go && go > float.MinValue ? go : -Unknown(p, cat);
 
         internal static (float h, float v) ExitLoss(Cat c, Player q, IntVector2? door, Cut cut = null)
         {
@@ -758,24 +795,17 @@ namespace RwTerraria.Tribes
         private static (float h, float v)? Borne(Cat pc, Player pup, IntVector2 door, Cut cut = null)
         {
             if (!(CatBrain.Bearer(pc, pup, door).bearer?.Body?.realizedCreature is Player q) || q.room != pup.room || !(Home(q, pup, door) is var (_, _, exit, home, worst)) || !(CatRoute.Trips(q).peril is Peril peril)) return null;
-            float h = Weight(pc) * peril.Rider(home, Peril.Head(CatRoute.Graph(q), exit), home.Ticks, 0f, worst / NavWorms.Lethal, cut?.Gone);
+            float h = Weight(pc) * peril.Rider(home, Peril.Head(CatRoute.Graph(q), exit), home.Ticks, 0f, worst, cut?.Gone);
             return (h, Weight(pc) * Peril.Loss(h / Weight(pc)));
         }
 
-        private static (string node, Peril.Trip trip, string exit, Peril.Trip home, float worst)? Home(Player q, Player pup, IntVector2 door)
+        private static (IntVector2 node, Peril.Trip trip, IntVector2 exit, Peril.Trip home, float worst)? Home(Player q, Player pup, IntVector2 door)
         {
             if (!(CatRoute.GrabTrip(q, pup) is var (node, t)) || !(CatRoute.DoorTrip(q, door) is var (exit, _)) || !(CatRoute.Graph(q) is NavGraph g) || !(Clans.CatOf(q.abstractCreature)?.Mind is CatMind m)) return null;
             Peril peril = CatRoute.Trips(q).peril;
             float pick = t.Ticks + W("pickTicks");
-            var rider = new NavCat(pup, q.room); var mouth = CatRoute.Mouth(g, q.room, door);
-            (Peril.Trip, float)? Make()
-            {
-                if (!peril.Along(node, t.At, pick).trips.TryGetValue(exit, out Peril.Trip h)) return null;
-                var dose = (worst: 0f, now: 0f);
-                foreach (NavEdge e in g.Est(mouth).Route(null, node)) dose = NavWorms.Dose(dose, NavWorms.Carried(e, rider));
-                return (h, dose.worst);
-            }
-            return Later(m, g, "home " + pup.abstractCreature.ID + " " + door, new From { Peril = peril, Node = node }, q.room.game.clock, Make) is var (home, worst) ? (node, t, exit, home, worst) : ((string, Peril.Trip, string, Peril.Trip, float)?)null;
+            (Peril.Trip, float)? Make() => peril.Along(node, t.At, pick).trips.TryGetValue(exit, out Peril.Trip h) ? (h, h.Worm) : ((Peril.Trip, float)?)null;
+            return Later(m, g, "home " + pup.abstractCreature.ID + " " + door, new From { Peril = peril, Node = node }, q.room.game.clock, Make) is var (home, worst) ? (node, t, exit, home, worst) : ((IntVector2, Peril.Trip, IntVector2, Peril.Trip, float)?)null;
         }
 
         internal static float? CarryTicks(Player q, Player pup, IntVector2 door) => Home(q, pup, door) is var (_, t, _, home, _) ? t.Ticks + W("pickTicks") + home.Ticks : (float?)null;
@@ -784,21 +814,21 @@ namespace RwTerraria.Tribes
         {
             if (!(Home(q, pup, door) is var (node, t, exit, home, worst)) || !(CatRoute.DoorTrip(q, door) is var (_, solo))) return float.MinValue;
             Peril peril = CatRoute.Trips(q).peril; NavGraph g = CatRoute.Graph(q);
-            float back = Weight(bearer) * Peril.Loss(peril.Lives(home, Peril.Head(g, exit), home.Ticks)) + Weight(pc) * Peril.Loss(peril.Rider(home, Peril.Head(g, exit), home.Ticks, 0f, worst / NavWorms.Lethal));
+            float back = Weight(bearer) * Peril.Loss(peril.Lives(home, Peril.Head(g, exit), home.Ticks)) + Weight(pc) * Peril.Loss(peril.Rider(home, Peril.Head(g, exit), home.Ticks, 0f, worst));
             ClanLife life = pc.Clan.Life;
             float carry = Fetch(q, bearer, (node, t), s => -back, float.MaxValue), alone = Fetch(q, bearer, CatRoute.DoorTrip(q, door), s => 0f, float.MaxValue);
             if (carry == float.MinValue) return float.MinValue;
             if (own == float.MinValue || alone == float.MinValue) return float.MaxValue;
-            return carry + life.Rally(home.Ticks) - (own + alone + life.Rally(Mathf.Max(ownTicks, solo.Ticks)));
+            return carry + life.Rally(q.room.abstractRoom, home.Ticks) - (own + alone + life.Rally(q.room.abstractRoom, Mathf.Max(ownTicks, solo.Ticks)));
         }
 
         internal sealed class Soon { internal object Stamp; internal System.Threading.Tasks.Task<object> Job; internal object Got; internal long Used; }
 
         private sealed class From
         {
-            internal Peril Peril; internal string Node; internal Load Load;
+            internal Peril Peril; internal IntVector2 Node; internal Load Load;
             public override bool Equals(object o) => o is From x && x.Node == Node && x.Load.Self == Load.Self && x.Load.Pup == Load.Pup && x.Load.Heavier == Load.Heavier && (Peril?.Same(x.Peril) ?? x.Peril == null);
-            public override int GetHashCode() => Node?.GetHashCode() ?? 0;
+            public override int GetHashCode() => Cmp.GetHashCode(Node);
         }
 
         private static T Later<T>(CatMind m, NavGraph g, string key, From stamp, long now, System.Func<T> make)
@@ -825,35 +855,48 @@ namespace RwTerraria.Tribes
             return s.Got == null ? default : (T)s.Got;
         }
 
-        private static (Peril.Trip trip, IntVector2 at, float leave)? Back(Player p, Cat cat, Peril peril, string node, long at, float start)
+        private static (Peril.Trip trip, IntVector2 at, float leave)? Back(Player p, Cat cat, Peril peril, IntVector2 node, long at, float start)
         {
-            if (peril.Count == 0) return null;
             NavGraph g = CatRoute.Graph(p);
+            if (peril.Count == 0 && g.Stops(node, g.Trapped(node))) return null;
             Load load = LoadOf(p, cat);
-            return Later(cat.Mind, g, "back " + node, new From { Peril = peril, Node = node, Load = load }, p.room.game.clock, () => Refuge(load, peril, g, peril.Along(node, at, start).trips) is var (_, t, a, l, _) ? (t, a, l) : ((Peril.Trip, IntVector2, float)?)null);
+            return Later(cat.Mind, g, "back " + Nm(node), new From { Peril = peril, Node = node, Load = load }, p.room.game.clock, () => Refuge(load, peril, g, peril.Along(node, at, start).trips, null, node) is var (_, t, a, l, _) ? (t, a, l) : ((Peril.Trip, IntVector2, float)?)null);
         }
 
-        internal static (string node, Peril.Trip trip, IntVector2 at, float leave, float h)? Refuge(Load load, Peril peril, NavGraph g, Dictionary<string, Peril.Trip> trips, Dictionary<string, float> risks = null, string here = null, System.Action<string> show = null)
+        [System.ThreadStatic] private static List<(IntVector2 node, Peril.Trip trip, IntVector2 at, float leave, float h, float risk)> refuges;
+
+        internal static (IntVector2 node, Peril.Trip trip, IntVector2 at, float leave, float h)? Refuge(Load load, Peril peril, NavGraph g, Dictionary<IntVector2, Peril.Trip> trips, Dictionary<IntVector2, float> risks = null, IntVector2? here = null, System.Action<string> show = null)
         {
             float horizon = W("horizon");
-            var all = trips.Where(kv => g.Out.ContainsKey(kv.Key) && CatRoute.Stops(g, kv.Key)).Select(kv =>
+            var all = refuges ?? (refuges = new List<(IntVector2 node, Peril.Trip trip, IntVector2 at, float leave, float h, float risk)>());
+            all.Clear();
+            bool trapped = g.Trapped(here);
+            foreach (var kv in trips)
             {
+                if (!g.Out.ContainsKey(kv.Key) || !g.Stops(kv.Key, trapped)) continue;
                 float leave = Mathf.Max(kv.Value.Ticks, horizon); IntVector2 at = Peril.Head(g, kv.Key);
                 float h = peril.Lives(kv.Value, at, leave);
-                return (node: kv.Key, trip: kv.Value, at, leave, h, risk: load.Self * Mathf.Max(0f, h) + (load.Pup > 0f ? load.Pup * peril.Rider(kv.Value, at, leave, load.Heavier, 0f) : 0f));
-            }).ToList();
+                all.Add((kv.Key, kv.Value, at, leave, h, load.Self * Mathf.Max(0f, h) + (load.Pup > 0f ? load.Pup * peril.Rider(kv.Value, at, leave, load.Heavier, 0f) : 0f)));
+            }
             if (risks != null) foreach (var x in all) risks[x.node] = x.risk;
-            if (risks != null && here != null && trips.TryGetValue(here, out Peril.Trip t0)) risks[here] = Risk(load, peril, t0, Peril.Head(g, here), Mathf.Max(t0.Ticks, horizon)).h;
+            if (risks != null && here is IntVector2 hn && trips.TryGetValue(hn, out Peril.Trip t0)) risks[hn] = Risk(load, peril, t0, Peril.Head(g, hn), Mathf.Max(t0.Ticks, horizon)).h;
             if (all.Count == 0) return null;
-            float least = all.Min(x => x.risk) + W("minGain");
-            var best = all.Where(x => x.risk <= least).OrderBy(x => x.trip.Ticks).First();
+            float least = all.Min(x => x.risk) + W("riskNeglect");
+            int pick = -1; float pickHaz = 0f;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (!(all[i].risk <= least)) continue;
+                float hz = peril.HazAt(all[i].at);
+                if (pick < 0 || hz.CompareTo(pickHaz) < 0 || hz.CompareTo(pickHaz) == 0 && all[i].trip.Ticks.CompareTo(all[pick].trip.Ticks) < 0) { pick = i; pickHaz = hz; }
+            }
+            var best = all[pick];
             if (show != null)
             {
-                string One((string node, Peril.Trip trip, IntVector2 at, float leave, float h, float risk) x)
+                string One((IntVector2 node, Peril.Trip trip, IntVector2 at, float leave, float h, float risk) x)
                 {
                     Peril.Want = true; Peril.Shown = null;
                     try { peril.Lives(x.trip, x.at, x.leave); } finally { Peril.Want = false; }
-                    return $"{x.node}:{x.trip.Ticks:0}拍险{x.risk:0.00}[{Peril.Shown?.Trim()}]";
+                    return $"{Nm(x.node)}:{x.trip.Ticks:0}拍险{x.risk:0.00}场{peril.HazAt(x.at):0.00}[{Peril.Shown?.Trim()}]";
                 }
                 var listed = all.OrderBy(x => x.risk).Take(3).Concat(all.OrderByDescending(x => x.trip.Ticks).Take(3)).Where(x => x.node != best.node).Distinct().ToList();
                 show($"选{One(best)} 候{all.Count}处 " + string.Join(" ", listed.Select(One)));
@@ -869,9 +912,9 @@ namespace RwTerraria.Tribes
 
         private sealed class Ask
         {
-            internal Cat Cat; internal Player P; internal Load Load; internal Room Room; internal Field Field; internal Peril Peril; internal Dictionary<string, Peril.Trip> Trips, Direct; internal NavGraph Graph;
-            internal string Here, Aim, FetchNode; internal Peril.Trip Stay; internal Peril.Trip? Fetch; internal IntVector2 FetchAt;
-            internal long Clock; internal int Spears; internal float Draw, Rest, Weight, Len, FeetRad, Aerobic, Damage, Tired, Bonus, Negate; internal bool Grabbed, Throw, Melee;
+            internal Cat Cat; internal Player P; internal Load Load; internal Room Room; internal Field Field; internal Peril Peril; internal Dictionary<IntVector2, Peril.Trip> Trips, Direct; internal NavGraph Graph;
+            internal IntVector2 Here, FetchNode; internal Peril.Trip Stay; internal Peril.Trip? Fetch; internal IntVector2 FetchAt;
+            internal long Clock; internal int Spears; internal float Draw, Rest, Weight, Len, Aerobic, Damage, Tired, Bonus, Negate; internal bool Grabbed, Throw, Melee;
             internal System.Func<Vector2, float> Cost; internal CatThrow.Kit Kit;
             internal readonly List<Mark> Foes = new List<Mark>();
             internal readonly HashSet<IntVector2> Bodies = new HashSet<IntVector2>();
@@ -881,10 +924,10 @@ namespace RwTerraria.Tribes
         private sealed class Mark
         {
             internal Creature C; internal IntVector2 Cur; internal Vector2 Pos; internal List<(IntVector2 at, float t)> Path;
-            internal float Deadline, Meat, Value, Saves, Drift, Stunned; internal bool Holds, Now, Skip, Bare; internal string Grab; internal HashSet<Creature> Moved; internal IntVector2[] Body; internal CatFoe.Blow Blow, Fists;
+            internal float Deadline, Meat, Value, Saves, Drift, Stunned; internal bool Holds, Now, Skip, Bare; internal IntVector2? Grab; internal HashSet<Creature> Moved; internal IntVector2[] Body; internal CatFoe.Blow Blow, Fists;
         }
 
-        private struct Res { internal Creature C; internal bool Has, Melee; internal HeadShield.Result Part; internal List<(float a, float h, float loose)> Shots; internal CatFoe.Blow Blow; internal float Due, P, Cost, Risk, H, Leave, Fire, Hit, Kill, Stun, Go; internal long Clock; internal string Spot; internal HashSet<string> Spots; internal IntVector2 At; internal Peril.Trip Trip; internal Peril.Trip? Fetch; internal IntVector2 FetchAt; internal (Peril.Trip trip, IntVector2 at, float leave)? Then; }
+        private struct Res { internal Creature C; internal bool Has, Melee; internal HeadShield.Result Part; internal List<(float a, float h, float loose)> Shots; internal CatFoe.Blow Blow; internal float Due, P, Cost, Risk, H, Leave, Fire, Hit, Kill, Stun, Go; internal long Clock; internal IntVector2 Spot; internal IntVector2? Land; internal HashSet<IntVector2> Spots; internal IntVector2 At; internal Peril.Trip Trip; internal Peril.Trip? Fetch; internal IntVector2 FetchAt; internal (Peril.Trip trip, IntVector2 at, float leave)? Then; }
 
         private static Ask Prepare(Cat cat, Player p, List<Job> threats)
         {
@@ -892,8 +935,8 @@ namespace RwTerraria.Tribes
             if (!(CatRoute.Start(p) is var (here, stay))) return null;
             var a = new Ask
             {
-                Cat = cat, P = p, Room = p.room, Field = FieldOf(p.room), Peril = peril, Trips = trips, Direct = trips, Graph = CatRoute.Graph(p), Here = here, Aim = cat.Mind.Aim,
-                Clock = p.room.game.clock, Load = LoadOf(p, cat), Stay = stay, Spears = Spears(p), Rest = CatBrain.ThrowRest(p), Weight = Weight(cat) * Aversion(cat), Len = Len(p), FeetRad = p.bodyChunks[1].rad, Grabbed = p.grabbedBy.Count > 0, Cost = CatRoute.Costs(p.AI, true)
+                Cat = cat, P = p, Room = p.room, Field = FieldOf(p.room), Peril = peril, Trips = trips, Direct = trips, Graph = CatRoute.Graph(p), Here = here,
+                Clock = p.room.game.clock, Load = LoadOf(p, cat), Stay = stay, Spears = Spears(p), Rest = CatBrain.ThrowRest(p), Weight = Weight(cat) * Aversion(cat), Len = Len(p), Grabbed = p.grabbedBy.Count > 0, Cost = CatRoute.Costs(p.AI, true)
             };
             CatBrain.Arm arm = CatBrain.Arms(p);
             bool rock = arm == CatBrain.Arm.Rock;
@@ -936,8 +979,8 @@ namespace RwTerraria.Tribes
         {
             var list = new List<Res>();
             if (a.Fetch is Peril.Trip f) a.Trips = a.Peril.Along(a.FetchNode, f.At, f.Ticks + W("pickTicks")).trips;
-            var cache = new Dictionary<long, List<(string, float, HeadShield.Result[])>>();
-            var after = new Dictionary<(string, int), (Peril.Trip, IntVector2, float)?>();
+            var cache = new Dictionary<long, List<(IntVector2, float, HeadShield.Result[])>>();
+            var after = new Dictionary<(IntVector2, int), (Peril.Trip, IntVector2, float)?>(SpotCmp.One);
             foreach (Mark m in a.Foes)
             {
                 if (m.Skip) { list.Add(new Res { C = m.C }); continue; }
@@ -952,13 +995,13 @@ namespace RwTerraria.Tribes
 
         private static float Score(Mark m, Res r) => (m.Meat + Rescue(m.Value, m.Saves, r.Due)) * r.P - r.Cost;
 
-        private static Res Throws(Ask a, Mark m, Dictionary<long, List<(string, float, HeadShield.Result[])>> cache, Dictionary<(string, int), (Peril.Trip, IntVector2, float)?> after)
+        private static Res Throws(Ask a, Mark m, Dictionary<long, List<(IntVector2, float, HeadShield.Result[])>> cache, Dictionary<(IntVector2, int), (Peril.Trip, IntVector2, float)?> after)
         {
             float aim = W("aimTicks"), every = W("throwTicks"), go = a.Fetch?.Ticks ?? 0f;
             var cand = new List<(float score, float h, Res r, float spent)>();
             foreach (var (at, when) in Stops(m))
             {
-                var spots = m.Now && when == 0f ? new List<(string, float, HeadShield.Result[])> { (a.Here, 1f, new[] { HeadShield.Result.None }) } : ShotSpots(a, m, at, cache);
+                var spots = m.Now && when == 0f ? new List<(IntVector2, float, HeadShield.Result[])>(a.Graph.Clean(a.Here) ? new[] { (a.Here, 1f, new[] { HeadShield.Result.None }) } : new (IntVector2, float, HeadShield.Result[])[0]) : ShotSpots(a, m, at, cache);
                 foreach (var (k, rate, parts) in spots)
                 {
                     HeadShield.Result part = parts.GroupBy(x => x).OrderByDescending(x => x.Count()).ThenBy(x => HeadShield.Mult(x.Key)).First().Key;
@@ -987,30 +1030,37 @@ namespace RwTerraria.Tribes
             float hb = then is var (bt, ba, bl) ? a.Peril.Lives(best.Trip, best.At, best.Leave, a.Fetch, a.FetchAt, go, bt, ba, bl, m.C, best.Fire, best.Hit, best.Stun, best.Kill) : cand[i].h;
             float risk = a.Weight * Peril.Loss(hb);
             best.Cost = sp + risk; best.Risk = risk; best.H = hb; best.Then = then;
-            best.Spots = new HashSet<string>(cand.Where(x => x.score > top - Tie).Select(x => x.r.Spot)) { best.Spot };
+            best.Spots = new HashSet<IntVector2>(cand.Where(x => x.score > top - Tie).Select(x => x.r.Spot), Cmp) { best.Spot };
             return best;
         }
 
-        private static Res Grab(Ask a, Mark m, Dictionary<(string, int), (Peril.Trip, IntVector2, float)?> after)
+        private sealed class SpotCmp : IEqualityComparer<(IntVector2, int)>
         {
-            if (m.Grab == null || !a.Direct.TryGetValue(m.Grab, out Peril.Trip trip)) return new Res { C = m.C };
-            float fire = trip.Ticks, due = a.Peril.Before(fire, m.Deadline), leave = fire + W("pickTicks");
-            IntVector2 at = Peril.Head(a.Graph, m.Grab);
-            var then = Then(a, m.Grab, trip.At, leave, after);
-            float h = then is var (bt, ba, bl) ? a.Peril.Lives(trip, at, leave, null, default, 0f, bt, ba, bl, m.C, fire, 1f, 0f, 1f) : a.Peril.Lives(trip, at, leave, null, default, 0f, null, default, 0f, m.C, fire, 1f, 0f, 1f);
-            float risk = a.Weight * Peril.Loss(h);
-            return new Res { C = m.C, Has = true, Due = due, P = Disc(fire), Cost = risk, Risk = risk, H = h, Leave = leave, Fire = fire, Hit = 1f, Kill = 1f, Shots = new List<(float, float, float)> { (1f, 0f, 0f) }, Then = then, Spot = m.Grab, Spots = new HashSet<string> { m.Grab }, At = at, Trip = trip };
+            internal static readonly SpotCmp One = new SpotCmp();
+            public bool Equals((IntVector2, int) a, (IntVector2, int) b) => Cmp.Equals(a.Item1, b.Item1) && a.Item2 == b.Item2;
+            public int GetHashCode((IntVector2, int) v) => Cmp.GetHashCode(v.Item1) ^ v.Item2 * 83492791;
         }
 
-        private static Res Melee(Ask a, Mark m, Dictionary<(string, int), (Peril.Trip, IntVector2, float)?> after)
+        private static Res Grab(Ask a, Mark m, Dictionary<(IntVector2, int), (Peril.Trip, IntVector2, float)?> after)
+        {
+            if (!(m.Grab is IntVector2 grab) || !a.Direct.TryGetValue(grab, out Peril.Trip trip)) return new Res { C = m.C };
+            float fire = trip.Ticks, due = a.Peril.Before(fire, m.Deadline), leave = fire + W("pickTicks");
+            IntVector2 at = Peril.Head(a.Graph, grab);
+            var then = Then(a, grab, trip.At, leave, after);
+            float h = then is var (bt, ba, bl) ? a.Peril.Lives(trip, at, leave, null, default, 0f, bt, ba, bl, m.C, fire, 1f, 0f, 1f) : a.Peril.Lives(trip, at, leave, null, default, 0f, null, default, 0f, m.C, fire, 1f, 0f, 1f);
+            float risk = a.Weight * Peril.Loss(h);
+            return new Res { C = m.C, Has = true, Due = due, P = Disc(fire), Cost = risk, Risk = risk, H = h, Leave = leave, Fire = fire, Hit = 1f, Kill = 1f, Shots = new List<(float, float, float)> { (1f, 0f, 0f) }, Then = then, Spot = grab, Spots = new HashSet<IntVector2>(Cmp) { grab }, At = at, Trip = trip };
+        }
+
+        private static Res Melee(Ask a, Mark m, Dictionary<(IntVector2, int), (Peril.Trip, IntVector2, float)?> after)
         {
             var cand = new List<(float score, float h, Res r)>();
             foreach (var kv in a.Trips)
             {
-                string k = kv.Key;
-                if (!a.Graph.Out.ContainsKey(k) || !CatRoute.Stops(a.Graph, k)) continue;
-                Vector2 from = a.Room.MiddleOfTile(NavPose.Tile(k));
-                CatMelee.Kind kind = CatMelee.Can(a.Graph.Cat, a.Room, from, k[0] == 'G', m.Pos, Vector2.zero, a.Bystanders, m.C);
+                IntVector2 k = kv.Key;
+                if (!a.Graph.Out.ContainsKey(k) || !a.Graph.Stops(k)) continue;
+                Vector2 from = a.Room.MiddleOfTile(T(k));
+                CatMelee.Kind kind = CatMelee.Can(a.Graph, a.Room, from, S(k) == G, m.Pos, Vector2.zero, a.Bystanders, m.C);
                 if (kind == CatMelee.Kind.None) continue;
                 float fall = kind == CatMelee.Kind.Slam ? CatMelee.Fall(a.Room, from.y - m.Pos.y) : 0f, speed = CatMelee.FallSpeed(a.Room, fall);
                 (float damage, float bonus) hit = kind == CatMelee.Kind.Slam ? CatMelee.Slam(from.y - m.Pos.y, speed, speed) : CatMelee.RollHit;
@@ -1028,16 +1078,19 @@ namespace RwTerraria.Tribes
                 float stun = m.Fists.Stun(hit.damage, hit.bonus, part);
                 float worth = (m.Meat + Rescue(m.Value, m.Saves, due)) * chance;
                 float hz = a.Peril.Lives(trip, m.Cur, leave, null, default, 0f, null, default, 0f, m.C, fire, 1f, stun, kill);
-                cand.Add((worth - a.Weight * Peril.Loss(hz), hz, new Res { C = m.C, Has = true, Due = due, P = chance, Leave = leave, Fire = fire, Hit = 1f, Kill = kill, Stun = stun, Melee = true, Part = part, Shots = Enumerable.Repeat((1f, harm, loose), n).ToList(), Blow = m.Fists, Spot = k, Spots = new HashSet<string> { k }, At = m.Cur, Trip = trip }));
+                cand.Add((worth - a.Weight * Peril.Loss(hz), hz, new Res { C = m.C, Has = true, Due = due, P = chance, Leave = leave, Fire = fire, Hit = 1f, Kill = kill, Stun = stun, Melee = true, Part = part, Shots = Enumerable.Repeat((1f, harm, loose), n).ToList(), Blow = m.Fists, Spot = k, Land = kind == CatMelee.Kind.Slam ? LandNode(a.Graph, CatMelee.Landing(a.Room, a.Room.GetTilePosition(m.Pos))) : null, Spots = new HashSet<IntVector2>(Cmp) { k }, At = m.Cur, Trip = trip }));
             }
             int i = Top(cand.Select(x => (x.score, x.h)).ToList());
             if (i < 0) return new Res { C = m.C };
             Res best = cand[i].r;
-            var then = Then(a, best.Spot, best.Trip.At, best.Leave, after);
+            var then = Then(a, best.Land ?? best.Spot, best.Trip.At, best.Leave, after);
             float hb = then is var (bt, ba, bl) ? a.Peril.Lives(best.Trip, m.Cur, best.Leave, null, default, 0f, bt, ba, bl, m.C, best.Fire, 1f, best.Stun, best.Kill) : cand[i].h;
             best.Cost = best.Risk = a.Weight * Peril.Loss(hb); best.H = hb; best.Then = then;
             return best;
         }
+
+        private static IntVector2? LandNode(NavGraph g, IntVector2 tile) =>
+            g.ByTile.TryGetValue(tile, out var l) ? l[0] : g.ByTile.TryGetValue(new IntVector2(tile.x, tile.y + 1), out l) ? l[0] : (IntVector2?)null;
 
         private static int Top(List<(float score, float h)> c)
         {
@@ -1046,11 +1099,11 @@ namespace RwTerraria.Tribes
             return best;
         }
 
-        private static (Peril.Trip trip, IntVector2 at, float leave)? Then(Ask a, string k, long at, float leave, Dictionary<(string, int), (Peril.Trip, IntVector2, float)?> after)
+        private static (Peril.Trip trip, IntVector2 at, float leave)? Then(Ask a, IntVector2 k, long at, float leave, Dictionary<(IntVector2, int), (Peril.Trip, IntVector2, float)?> after)
         {
             if (a.Peril.Count == 0) return null;
             var key = (k, Mathf.RoundToInt(leave));
-            if (!after.TryGetValue(key, out var got)) { var sw = System.Diagnostics.Stopwatch.StartNew(); System.Threading.Interlocked.Increment(ref Thens); after[key] = got = Refuge(a.Load, a.Peril, a.Graph, a.Peril.Along(k, at, leave).trips) is var (_, t, ra, rl, _) ? (t, ra, rl) : ((Peril.Trip, IntVector2, float)?)null; Add(ref ThenMs, sw); }
+            if (!after.TryGetValue(key, out var got)) { var sw = System.Diagnostics.Stopwatch.StartNew(); System.Threading.Interlocked.Increment(ref Thens); after[key] = got = Refuge(a.Load, a.Peril, a.Graph, a.Peril.Along(k, at, leave).trips, null, k) is var (_, t, ra, rl, _) ? (t, ra, rl) : ((Peril.Trip, IntVector2, float)?)null; Add(ref ThenMs, sw); }
             return got;
         }
 
@@ -1074,6 +1127,66 @@ namespace RwTerraria.Tribes
             internal long At;
             internal readonly List<(Creature c, int index, Vector2 pos, Vector2 vel, float rad, bool blockR, bool blockL)> Chunks = new List<(Creature, int, Vector2, Vector2, float, bool, bool)>();
             internal readonly HashSet<(Creature, Creature)> Struck = new HashSet<(Creature, Creature)>();
+            internal readonly List<Dodger> Dodgers = new List<Dodger>();
+        }
+
+        // 矛飞来时会跳开或掉下的生物
+        internal sealed class Dodger
+        {
+            internal Creature C; internal Vector2[] Pos, Vel; internal int Main;
+
+            internal Vector2 At(int i, int t) => Pos[i] + Vel[i] * Mathf.Min(t, 8);
+
+            internal static Dodger Of(Room room, Creature c)
+            {
+                bool ready;
+                switch (c)
+                {
+                    case Yeek y: ready = y.Consious && y.timeSinceJump > 30; break;
+                    case EggBug e: ready = e.Consious && e.noJumps <= 0 && !(e.FireBug && e.eggsLeft > 0) && !room.aimap.getAItile(e.bodyChunks[1].pos).narrowSpace
+                        && (room.aimap.TileAccessibleToCreature(e.bodyChunks[0].pos, e.Template) || room.aimap.TileAccessibleToCreature(e.bodyChunks[1].pos, e.Template)); break;
+                    case BigSpider b:
+                        IntVector2 at = room.GetTilePosition(b.mainBodyChunk.pos);
+                        Room.Tile below = room.GetTile(at + new IntVector2(0, -1));
+                        ready = b.Consious && !b.safariControlled && !b.spitter && b.jumpStamina >= 0.3f && b.grasps[0] == null && !room.GetTile(at + new IntVector2(0, 1)).Solid
+                            && (below.Solid || below.Terrain == Room.Tile.TerrainType.Floor || room.GetTile(at).AnyBeam); break;
+                    case DropBug d: ready = d.Consious && !d.safariControlled && d.AI.ceilingModule.SittingInCeiling; break;
+                    case BigNeedleWorm w: ready = w.NormalFlyingState && w.dodgeDelay <= 0 && w.flying != 0f; break;
+                    default: return null;
+                }
+                if (!ready) return null;
+                return new Dodger
+                {
+                    C = c, Main = c.mainBodyChunk.index,
+                    Pos = c.bodyChunks.Select(ch => ch.pos).ToArray(), Vel = c.bodyChunks.Select(ch => ch.vel).ToArray()
+                };
+            }
+
+            // sp/last 为矛本拍末与本拍初位置，from 为出手点
+            internal bool Triggers(Room room, int t, Vector2 sp, Vector2 last, Vector2 vel, Vector2 from)
+            {
+                Vector2 head = At(0, t), main = At(Main, t), dir = vel.normalized;
+                switch (C)
+                {
+                    case Yeek _:
+                        float d = Vector2.Distance(head, sp);
+                        return d < 80f && d < Vector2.Distance(At(0, t - 1), sp) && sp.y <= head.y + 15f;
+                    case EggBug _:
+                        bool toward = sp.x > last.x && head.x > sp.x || ModManager.MMF && sp.x < last.x && head.x < sp.x;
+                        return toward && Custom.DistLess(main, sp + new Vector2(Mathf.Sign(sp.x - last.x) * 300f, 0f), 300f) && sp.y <= head.y + 50f;
+                    case BigSpider _:
+                        Vector2 tail = At(1, t);
+                        return !Custom.DistLess(main, from, 60f) && !(Vector2.Dot((tail - head).normalized, (head - sp).normalized) < -0.2f) && room.VisualContact(head, sp)
+                            && Custom.DistLess(sp + dir * 140f, main, 140f)
+                            && (Mathf.Abs(Custom.DistanceToLine(head, sp, sp + vel)) < 7f || Mathf.Abs(Custom.DistanceToLine(tail, sp, sp + vel)) < 7f);
+                    case DropBug _:
+                        return Mathf.Abs(sp.x - from.x) < 200f && Custom.DistLess(sp + dir * 100f, main, 120f) && Mathf.Abs(Custom.DistanceToLine(head, sp, sp + vel)) < 15f && room.VisualContact(head, sp);
+                    case BigNeedleWorm _:
+                        Vector2 v = At(1, t) - (sp + dir * 200f); v.y *= 2f;
+                        return v.magnitude <= 200f && room.VisualContact(main, sp);
+                }
+                return false;
+            }
         }
 
         private static readonly GameTable<Room, System.Runtime.CompilerServices.StrongBox<Field>> Fields = new GameTable<Room, System.Runtime.CompilerServices.StrongBox<Field>>();
@@ -1085,7 +1198,10 @@ namespace RwTerraria.Tribes
             var f = new Field { At = room.game.clock };
             foreach (AbstractCreature a in room.abstractRoom.creatures)
                 if (a.realizedCreature is Creature c && c.room == room && !c.inShortcut && c.canBeHitByWeapons)
+                {
                     foreach (BodyChunk ch in c.bodyChunks) f.Chunks.Add((c, ch.index, ch.pos, c.Consious ? ch.vel : Vector2.zero, ch.rad, Blocks(c, ch, Vector2.right), Blocks(c, ch, Vector2.left)));
+                    if (Dodger.Of(room, c) is Dodger d) f.Dodgers.Add(d);
+                }
             var players = room.abstractRoom.creatures.Select(a => a.realizedCreature as Player).Where(q => q?.room == room).ToList();
             foreach (Player cat in players) foreach (Player q in players) if (SlugcatCombat.Foe(cat, q)) f.Struck.Add((cat, q));
             return box.Value = f;
@@ -1129,16 +1245,22 @@ namespace RwTerraria.Tribes
         {
             Vector2 pos = s.Pos, vel = s.Vel;
             float range = W("throwTiles") * Tile, pad = thrower is Player ? CatThrow.Pad : 0f;
+            // 同拍先判躲闪再判命中，躲开的下一拍起已挪开
+            Dictionary<Creature, int> dodged = null;
             for (int t = 1; t <= FlightTicks && Mathf.Abs(pos.x - s.Pos.x) <= range; t++)
             {
                 if (vel.magnitude < s.Exit || s.Frames >= 0 && t >= s.Frames) return (null, -1, vel, t, false);
                 Vector2 next = pos + vel, tail = t == 1 ? s.From : pos;
+                foreach (Dodger d in f.Dodgers)
+                    if (d.C != thrower && !(dodged?.ContainsKey(d.C) ?? false) && d.Triggers(room, t, next, pos, vel, s.Pos)) (dodged ?? (dodged = new Dictionary<Creature, int>()))[d.C] = t;
                 for (int k = 1; k <= 4; k++) if (room.GetTile(Vector2.Lerp(pos, next, k / 4f)).Solid) return (null, -1, vel, t, false);
                 Creature hit = null; int index = -1; bool blocked = false; float first = float.MaxValue;
                 foreach (var ch in f.Chunks)
                 {
-                    if (ch.c == thrower || Passes(f, thrower, ch.c)) continue;
+                    if (ch.c == thrower || Passes(f, thrower, ch.c) || dodged != null && dodged.TryGetValue(ch.c, out int jumped) && t > jumped) continue;
                     Vector2 q = ch.pos + ch.vel * Mathf.Min(t, 8) + (moved != null && moved.Contains(ch.c) ? shift : Vector2.zero);
+                    // 首拍只认出手点前方的节
+                    if (t == 1 && Vector2.Dot((q - s.Pos).normalized, s.Dir.ToVector2().normalized) <= 0.3f) continue;
                     Vector2 near = Custom.ClosestPointOnLineSegment(tail, next, q);
                     float along = Vector2.Distance(tail, near);
                     if (along < first && Custom.DistLess(near, q, ch.rad + CatThrow.Rad + pad)) { hit = ch.c; index = ch.index; blocked = vel.x > 0f ? ch.blockR : ch.blockL; first = along; }
@@ -1195,7 +1317,7 @@ namespace RwTerraria.Tribes
         }
 
 
-        private static List<(string k, float rate, HeadShield.Result[] parts)> ShotSpots(Ask a, Mark m, IntVector2 at, Dictionary<long, List<(string, float, HeadShield.Result[])>> cache)
+        private static List<(IntVector2 k, float rate, HeadShield.Result[] parts)> ShotSpots(Ask a, Mark m, IntVector2 at, Dictionary<long, List<(IntVector2, float, HeadShield.Result[])>> cache)
         {
             long key = ((long)at.x << 32) | (uint)at.y;
             if (cache.TryGetValue(key, out var got)) return got;
@@ -1203,29 +1325,29 @@ namespace RwTerraria.Tribes
             try { return cache[key] = Spots(a, m, at); } finally { Add(ref SpotsMs, sw); }
         }
 
-        private static List<(string k, float rate, HeadShield.Result[] parts)> Spots(Ask a, Mark m, IntVector2 at)
+        private static List<(IntVector2 k, float rate, HeadShield.Result[] parts)> Spots(Ask a, Mark m, IntVector2 at)
         {
             Room room = a.Room;
             Vector2 shift = at == m.Cur ? Vector2.zero : room.MiddleOfTile(at) - room.MiddleOfTile(m.Cur), aimAt = m.Pos + shift;
             float range = W("throwTiles") * Tile + a.Len + Tile, drop = 0.5f * CatThrow.Gravity * room.gravity * FlightTicks * FlightTicks;
             IntVector2 d = at - m.Cur;
-            (float, HeadShield.Result[])? Good(string k)
+            (float, HeadShield.Result[])? Good(IntVector2 k)
             {
-                bool up = NavPose.HeadNamed(k[0]);
-                IntVector2 t = NavPose.Tile(k), other = new IntVector2(t.x, up ? t.y - 1 : t.y + 1);
+                bool up = HeadNamed(S(k));
+                IntVector2 t = T(k), other = new IntVector2(t.x, up ? t.y - 1 : t.y + 1);
                 if (a.Bodies.Contains(t) || a.Bodies.Contains(other) || System.Array.Exists(m.Body, b => b + d == t || b + d == other)) return null;
-                Vector2 feet = up ? room.MiddleOfTile(t) - new Vector2(0f, a.Len) : new Vector2(t.x * Tile + Tile / 2f, t.y * Tile + a.FeetRad);
+                Vector2 feet = a.Graph.Rest(k).foot;
                 if (!(Mathf.Abs(feet.x - aimAt.x) <= range && aimAt.y <= feet.y + a.Len + Tile && aimAt.y >= feet.y - drop)) return null;
                 float fire = a.Trips[k].Ticks + a.Draw + W("aimTicks"), s = m.Drift * (1f + W("arriveSigma") * Mathf.Max(0f, fire - m.Stunned));
                 var parts = Drifts.Select(o => Hits(room, a.Field, feet, a.Len, m.C, aimAt.x, a.P, a.Kit, m.Blow, shift + o * s, m.Moved)).Where(x => x != null).Select(x => x.Value).ToArray();
                 return parts.Length == 0 ? ((float, HeadShield.Result[])?)null : ((float)parts.Length / Drifts.Length, parts);
             }
-            return a.Trips.Keys.Where(k => a.Graph.Out.ContainsKey(k) && CatRoute.Stops(a.Graph, k)).Select(k => (k, g: Good(k))).Where(x => x.g != null).Select(x => (x.k, x.g.Value.Item1, x.g.Value.Item2)).ToList();
+            return a.Trips.Keys.Where(k => a.Graph.Out.ContainsKey(k) && a.Graph.Stops(k)).Select(k => (k, g: Good(k))).Where(x => x.g != null).Select(x => (x.k, x.g.Value.Item1, x.g.Value.Item2)).ToList();
         }
 
         private static readonly Vector2[] Drifts = { Vector2.zero, Vector2.right, Vector2.left, Vector2.up, Vector2.down };
 
-        internal static HashSet<string> AimSpots(Cat cat, Player p, Creature target)
+        internal static HashSet<IntVector2> AimSpots(Cat cat, Player p, Creature target)
         {
             Plan q = PlanOf(cat.Clan, p.room);
             return q.Spots.TryGetValue(cat, out var by) && by.TryGetValue(target, out var k) && k.Count > 0 ? k : null;
@@ -1243,6 +1365,115 @@ namespace RwTerraria.Tribes
                     && (o is global::Weapon || (o is Creature c ? c.dead : o is IPlayerEdible))) l.Add(o);
             foreach (PhysicalObject o in ClanFavor.Gifts(clan, room)) if (o != null && o.room == room && !o.slatedForDeletetion && !l.Contains(o)) l.Add(o);
             return l;
+        }
+
+        // 跨房救援：同伴被族外的怪叼进隔壁房时，相邻房间拿着矛或石头的猫谁去
+        private sealed class Aid { internal Cat Victim; internal Creature Holder; internal AbstractRoom Room; internal readonly Dictionary<Cat, float> Gain = new Dictionary<Cat, float>(); }
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Clan, Dictionary<Cat, Aid>> Rescues = new System.Runtime.CompilerServices.ConditionalWeakTable<Clan, Dictionary<Cat, Aid>>();
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Clan, long[]> RescuedAt = new System.Runtime.CompilerServices.ConditionalWeakTable<Clan, long[]>();
+
+        internal static float RescueGain(Cat cat, AbstractRoom room) =>
+            RescuesOf(cat.Clan).Values.Where(r => r.Room == room && r.Gain.ContainsKey(cat)).Select(r => r.Gain[cat]).DefaultIfEmpty(0f).Max();
+
+        internal static bool Rescuing(Clan clan, Cat victim) => RescuesOf(clan).TryGetValue(victim, out Aid r) && r.Gain.Count > 0;
+
+        private static Dictionary<Cat, Aid> RescuesOf(Clan clan)
+        {
+            var all = Rescues.GetOrCreateValue(clan); long[] at = RescuedAt.GetValue(clan, _ => new long[1]);
+            RainWorldGame game = clan.Cats.Select(c => c.Body?.world?.game).FirstOrDefault(g => g != null);
+            if (game == null || game.clock - at[0] < W("planEvery") && at[0] != 0) return all;
+            at[0] = game.clock;
+            foreach (Cat v in clan.Cats)
+            {
+                if (!v.Living || !(v.Body?.realizedCreature is Player vp) || !(vp.grabbedBy.Select(g => g.grabber).FirstOrDefault(g => !(g is Player) && CatFoe.Holds(g, vp)) is Creature holder))
+                {
+                    all.Remove(v);
+                    continue;
+                }
+                if (vp.inShortcut || holder.inShortcut || holder.room == null) continue;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                all[v] = Team(clan, v, vp, holder);
+                RescueMs += sw.Elapsed.TotalMilliseconds;
+            }
+            return all;
+        }
+
+        private static Aid Team(Clan clan, Cat v, Player vp, Creature holder)
+        {
+            Room room = holder.room; var rescue = new Aid { Victim = v, Holder = holder, Room = room.abstractRoom };
+            ClanLife life = clan.Life;
+            float value = life.Saves(v, vp, holder);
+            if (value <= 0f) return rescue;
+            var path = CatFoe.Path(holder);
+            float due = CatFoe.Doom(holder, vp) ?? (path != null && path.Count > 0 ? path[path.Count - 1].t : holder is Lizard ? float.MaxValue : 0f);
+            float window = W("horizon");
+            var team = new List<(Cat c, float t, List<(float a, float h, float loose)> shots, float cost, CatFoe.Blow blow)>();
+            foreach (Cat k in clan.Cats)
+            {
+                if (k == v || !k.Living || !k.Adult || !(k.Body?.realizedCreature is Player q) || q.room == null || q.inShortcut || q.grabbedBy.Count > 0 || q.slugOnBack?.HasASlug == true) continue;
+                if (q.room == room || !ClanRooms.Neighbors(q.room.abstractRoom).Contains(room.abstractRoom)) continue;
+                CatBrain.Arm arm = CatBrain.Arms(q);
+                if (arm != CatBrain.Arm.Spear && arm != CatBrain.Arm.Rock) continue;
+                if (!(ExitTo(q.room, room.abstractRoom) is IntVector2 door) || !(CatRoute.DoorTicks(q, door) is float toDoor)) continue;
+                if (!(CatRoute.GraphIn(room, q) is NavGraph g) || !(ExitTo(room, q.room.abstractRoom) is IntVector2 entry)) continue;
+                bool rock = arm == CatBrain.Arm.Rock;
+                var blow = new CatFoe.Blow(holder, q, rock ? AbstractPhysicalObject.AbstractObjectType.Rock : AbstractPhysicalObject.AbstractObjectType.Spear, vp);
+                var aim = Aim(room, g, entry, q, holder, vp, blow, rock, toDoor, path);
+                if (aim is var (rate, parts, arrive) && arrive < due)
+                {
+                    float damage = rock ? 0.01f : CatFoe.SpearDamage(q), bonus = rock ? 45f : 20f;
+                    int n = Mathf.Max(1, Mathf.Min(rock ? 1 : Spears(q), 1 + (int)((Mathf.Min(due, arrive + window) - arrive) / W("throwTicks"))));
+                    var shots = Enumerable.Range(0, n).Select(i => (rate, parts.Average(x => blow.Harm(damage, x)), parts.Average(x => blow.Loosen(damage, bonus, x)))).ToList();
+                    team.Add((k, arrive, shots, life.Beyond(k, room.abstractRoom) - life.Rally(q.room.abstractRoom, arrive), blow));
+                }
+            }
+            if (team.Count == 0) return rescue;
+            team = team.OrderBy(x => x.t).ToList();
+            float Chance(IEnumerable<(Cat c, float t, List<(float a, float h, float loose)> shots, float cost, CatFoe.Blow blow)> g0)
+            {
+                var shots = g0.SelectMany(x => x.shots).ToList();
+                if (shots.Count == 0) return 0f;
+                float kill = team[0].blow.Kill(shots.Select(s => (s.a, s.h)).ToList(), window);
+                return 1f - (1f - kill) * shots.Aggregate(1f, (f, s) => f * (1f - s.a * s.loose));
+            }
+            int best = 0; float top = 0f;
+            for (int k = 1; k <= team.Count; k++)
+            {
+                float v0 = value * Chance(team.Take(k)) - team.Take(k).Sum(x => x.cost);
+                if (v0 > top + W("minGain")) { top = v0; best = k; }
+            }
+            var chosen = team.Take(best).ToList(); float all = Chance(chosen);
+            foreach (var x in chosen) rescue.Gain[x.c] = value * (all - Chance(chosen.Where(y => y.c != x.c)));
+            return rescue;
+        }
+
+        // 从进门那边能站的点里挑命中最好的
+        private static (float rate, HeadShield.Result[] parts, float arrive)? Aim(Room room, NavGraph g, IntVector2 entry, Player q, Creature holder, Player victim, CatFoe.Blow blow, bool rock, float toDoor, List<(IntVector2 at, float t)> path)
+        {
+            double[] dist = g.Ticks(g.Mouth(entry));
+            Field field = FieldOf(room);
+            var kit = CatThrow.Kit.Of(q, !rock, q.grasps[0]?.grabbed as Spear);
+            float len = Len(q), range = W("throwTiles") * Tile + len + Tile, drop = 0.5f * CatThrow.Gravity * room.gravity * FlightTicks * FlightTicks;
+            IntVector2 cur = room.GetTilePosition(holder.mainBodyChunk.pos);
+            var moved = new HashSet<Creature> { holder, victim };
+            var body = new HashSet<IntVector2>(holder.bodyChunks.Select(b => room.GetTilePosition(b.pos)));
+            (float rate, HeadShield.Result[] parts, float arrive)? best = null;
+            foreach (int i in Enumerable.Range(0, dist.Length).Where(i => !double.IsInfinity(dist[i])).OrderBy(i => dist[i]).Take(40))
+            {
+                IntVector2 k = g.Pos[i];
+                if (!g.Out.ContainsKey(k) || !g.Stops(k) || body.Contains(T(k))) continue;
+                float fire = toDoor + (float)dist[i] + W("aimTicks");
+                IntVector2 at = cur;
+                if (path != null) foreach (var x in path) { if (x.t > fire) break; at = x.at; }
+                Vector2 shift = room.MiddleOfTile(at) - room.MiddleOfTile(cur), aimAt = holder.mainBodyChunk.pos + shift, feet = g.Rest(k).foot;
+                if (!(Mathf.Abs(feet.x - aimAt.x) <= range && aimAt.y <= feet.y + len + Tile && aimAt.y >= feet.y - drop)) continue;
+                float s = CatFoe.Speed(holder) * (1f + W("arriveSigma") * Mathf.Max(0f, fire - holder.stun));
+                var parts = Drifts.Select(o => Hits(room, field, feet, len, holder, aimAt.x, q, kit, blow, shift + o * s, moved)).Where(x => x != null).Select(x => x.Value).ToArray();
+                if (parts.Length == 0) continue;
+                float rate = (float)parts.Length / Drifts.Length;
+                if (best == null || rate > best.Value.rate || rate == best.Value.rate && fire < best.Value.arrive) best = (rate, parts, fire);
+            }
+            return best;
         }
 
         internal static IntVector2? ExitTo(Room room, AbstractRoom next)

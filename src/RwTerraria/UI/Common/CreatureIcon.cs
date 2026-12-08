@@ -42,6 +42,17 @@ namespace RwTerraria.UI
             Fit(main, el, el.sourceSize, box, cap, new Color(c.r, c.g, c.b, 1f));
         }
 
+        internal static FAtlasElement Of(AbstractCreature ac, out Color color)
+        {
+            color = Color.white;
+            string custom = MonsterSprites.Element(Monsters.Of(ac), "icon");
+            if (custom != null) return Futile.atlasManager.GetElementWithName(custom);
+            IconSymbol.IconSymbolData data = CreatureSymbol.SymbolDataFromCreature(ac);
+            Color c = Combat.MonsterDefs.Of(ac)?.Body?.Tint ?? CreatureSymbol.ColorOfCreature(data);
+            color = new Color(c.r, c.g, c.b, 1f);
+            return Textures.Get("atlas:" + CreatureSymbol.SpriteNameOfCreature(data));
+        }
+
         // DLC 未启用时模板未注册，只借用它的图标与颜色。
         private static (string name, Color color) InactiveSymbol(string from) => from switch
         {

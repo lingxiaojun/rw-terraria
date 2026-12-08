@@ -201,9 +201,7 @@ namespace RwTerraria.PlayerSys
             if (r.Pipe.HasValue)
             {
                 dest = c.room.GetWorldCoordinate(r.Pipe.Value);
-                r.Kind.Seat(c, out Vector2 feet, out _, out _);
-                Vector2 mouth = c.room.MiddleOfTile(r.Pipe.Value);
-                if (Custom.DistLess(c.mainBodyChunk.pos, mouth, PipeNear) || Custom.DistLess(feet, mouth, PipeNear)) BeginPipe(p, r);
+                if (AtMouth(r, r.Pipe.Value)) BeginPipe(p, r);
             }
             else if (dir != Vector2.zero)
             {
@@ -218,6 +216,13 @@ namespace RwTerraria.PlayerSys
                 if (r.Kind.Sideways) dir = new Vector2(Mathf.Sign(dir.x), 0f);
             }
             Followers.Go(c, dest);
+            // 新目的地离原目标远时不排队，立即换
+            if (ai.pathFinder is PathFinder pf && pf.nextDestination is WorldCoordinate next && next.room == pf.GetEffectualDestination.room
+                && Custom.ManhattanDistance(next, pf.GetEffectualDestination) > r.Kind.Lead / 2)
+            {
+                pf.nextDestination = null;
+                pf.AssignNewDestination(next);
+            }
             return true;
         }
 
@@ -278,7 +283,7 @@ namespace RwTerraria.PlayerSys
             bool together = c.room == p.room || c.inShortcut && p.inShortcut;
             // 重伤的秃鹫、被电的蜥蜴常晕一下就醒，这种不把人甩下
             string lost = c.dead ? "steed dead" : !c.Consious && c.stun > KnockOut ? "steed stunned" : !PlayerStats.Of(p).CanInteract ? "rider dead"
-                : PlayerHold.Grabbed(p) ? "rider grabbed" : !together ? "apart" : null;
+                : PlayerHold.Grabbed(p) ? "rider grabbed" : c.grabbedBy.Count > 0 ? "steed grabbed" : !together ? "apart" : null;
             if (lost != null)
             {
                 Off(p, lost, Vector2.zero);
@@ -379,7 +384,7 @@ namespace RwTerraria.PlayerSys
             if (!PlayerStats.Of(p).CanInteract || PlayerHold.Grabbed(p) || p.room == null || p.inShortcut) return null;
             foreach (AbstractCreature ac in p.room.abstractRoom.creatures)
             {
-                if (!(ac.realizedCreature is Creature c) || c.dead || !c.Consious || c.inShortcut || c.room != p.room || Riders.TryGetValue(c, out _) || Bosses.BossDirector.Fighting(c)) continue;
+                if (!(ac.realizedCreature is Creature c) || c.dead || !c.Consious || c.inShortcut || c.grabbedBy.Count > 0 || c.room != p.room || Riders.TryGetValue(c, out _) || Bosses.BossDirector.Fighting(c)) continue;
                 Kind k = KindOf(c);
                 if (k != null && (!friend || k.Befriends) && k.Like(c, p) >= Threshold && pick(c)) return c;
             }
@@ -410,6 +415,14 @@ namespace RwTerraria.PlayerSys
             Rides.Remove(p);
             Riders.Remove(r.Steed);
             TerraBody.Of(p)?.Unmount(kick);
+        }
+
+        internal static bool AtMouth(Ride r, IntVector2 entrance)
+        {
+            Creature c = r.Steed;
+            r.Kind.Seat(c, out Vector2 feet, out _, out _);
+            Vector2 mouth = c.room.MiddleOfTile(entrance);
+            return Custom.DistLess(c.mainBodyChunk.pos, mouth, PipeNear) || Custom.DistLess(feet, mouth, PipeNear);
         }
 
         internal static void EnterPipe(Player p, IntVector2 entrance)

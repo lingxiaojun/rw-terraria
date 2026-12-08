@@ -44,7 +44,7 @@ namespace RwTerraria.Bosses.HiVulture
             _body.Source = Def.Id;
             _body.Noter = Note;
             _body.SmashPlaced = true;
-            IntVector2 at = Def.Spawn ?? new IntVector2(room.TileWidth / 2, room.TileHeight / 2);
+            IntVector2 at = SpawnTile(room);
             Creature c = SpawnFromSkyOr(room, at);
             if (c != null) c.abstractCreature.saveCreature = false;
             _body.Reset();

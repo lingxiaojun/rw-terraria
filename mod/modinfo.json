@@ -1,8 +1,8 @@
 {
 	"id": "rwterraria",
-	"name": "rw-terraria-test",
+	"name": "rw-terraria",
 	"authors": "patatachip8",
-	"description": "[Test build] Only a full playthrough has been verified. Balance, sprites and drops are not tuned yet, and some side quests and story are unfinished.<LINE><LINE>Brings Terraria's characters, mechanics and a selection of its items, bosses and NPCs into Rain World, with new Rain World story, bosses, items and gear.<LINE>Requires Terraria 1.4.5 or newer (Steam or GOG) installed on the same PC. Rain Meadow is optional, for online play.<LINE><LINE>【测试版】仅完成全流程跑通测试；数值、贴图、掉落等尚未调配，部分支线和剧情尚未完成。<LINE><LINE>把泰拉瑞亚的角色、机制、部分物品/Boss/NPC 搬进雨世界，并添加属于雨世界的剧情、Boss、物品装备。<LINE>需要同一台电脑上装有泰拉瑞亚 1.4.5 或更新（Steam 或 GOG）。联机另需 Rain Meadow（可选）。",
+	"description": "[First Release]<LINE>Brings Terraria's characters, mechanics and a selection of its items, bosses and NPCs into Rain World, with new Rain World story, bosses, items and gear.<LINE>Requires Terraria 1.4.5 or newer (Steam or GOG) installed on the same PC. Rain Meadow is optional, for online play.<LINE><LINE>The full playthrough is complete and the overall framework is in place. Balance, sprites and drops are still being refined.<LINE>Next, the focus is a livelier world: more ecological diversity; smarter scavengers and slugcats with a stronger social presence; and increasingly intelligent, complex interactions between creatures and the player. A few more side quests, items and scenes will follow too.<LINE><LINE>【初版】<LINE>把泰拉瑞亚的角色、机制、部分物品/Boss/NPC 搬进雨世界，并添加属于雨世界的剧情、Boss、物品装备。<LINE>需要同一台电脑上装有泰拉瑞亚 1.4.5 或更新（Steam 或 GOG）。联机另需 Rain Meadow（可选）。<LINE><LINE>全流程已打通，整体框架已定；数值、贴图、掉落仍在完善。<LINE>接下来重点让世界更有生机：增加生态多样性，让拾荒者、蛞蝓猫更聪明、更有社会感和存在感；各种生物与玩家的交互也将逐渐变得更智能复杂；支线、物品和场景也会少量补充。",
 	"version": "0.1.0",
 	"target_game_version": "v1.11.8",
 	"tags": ["Game Modes"],

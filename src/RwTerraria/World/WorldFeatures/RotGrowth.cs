@@ -144,6 +144,7 @@ namespace RwTerraria.WorldSys
 
         private static HashSet<int> SpeckTiles(string room)
         {
+            if (!room.StartsWith("SS_", System.StringComparison.OrdinalIgnoreCase)) return null;
             if (SpeckFiles.TryGetValue(room, out HashSet<int> t)) return t;
             string file = AssetManager.ResolveFilePath("world" + System.IO.Path.DirectorySeparatorChar + "ss-rooms" + System.IO.Path.DirectorySeparatorChar
                 + room.ToLowerInvariant() + "_rotspecks.txt");

@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
+using MonoMod.Cil;
 using MoreSlugcats;
 using RWCustom;
 using RwTerraria.PlayerSys;
@@ -9,12 +10,12 @@ namespace RwTerraria.Tribes
 {
     internal sealed class CatMind
     {
-        internal IntVector2? Door; internal bool DoorOpen;
-        internal readonly Dictionary<AbstractRoom, long> Blocked = new Dictionary<AbstractRoom, long>(); internal AbstractRoom In;
+        internal IntVector2? Door, JoinDoor; internal bool DoorOpen;
+        internal readonly Dictionary<AbstractRoom, long> Blocked = new Dictionary<AbstractRoom, long>(), BlockedAt = new Dictionary<AbstractRoom, long>(); internal AbstractRoom In;
         internal bool Armed, Steered;
-        internal CatBrain.Goal Goal; internal readonly CatHunt.Commit<CatBrain.Goal> Chose = new CatHunt.Commit<CatBrain.Goal>(); internal readonly CatHunt.Commit<PhysicalObject> Job = new CatHunt.Commit<PhysicalObject>(); internal long GoalCheck = -1; internal bool Fed;
+        internal CatBrain.Goal Goal; internal readonly CatHunt.Commit<CatBrain.Goal> Chose = new CatHunt.Commit<CatBrain.Goal>(g => g == CatBrain.Goal.Own); internal readonly CatHunt.Commit<PhysicalObject> Job = new CatHunt.Commit<PhysicalObject>(); internal long GoalCheck = -1; internal bool Fed;
         internal string Options;
-        internal string Refuge; internal long RefugeAt;
+        internal IntVector2? Refuge; internal long RefugeAt;
         internal long Since, Due;
         internal bool Pending; internal IntVector2? From; internal long Shown; internal float Meal;
         internal readonly Dictionary<float, (float h, float v)> Risks = new Dictionary<float, (float, float)>();
@@ -25,13 +26,13 @@ namespace RwTerraria.Tribes
         internal Creature Prey;
         internal int Phase, PhaseTicks, MeleeCooldown, RollDir;
         internal Player Carry;
-        internal string Fetch;
+        internal IntVector2? Fetch;
         internal string BearWhy;
         internal readonly Dictionary<IntVector2, (long at, Cat bearer, float v, CatHunt.Commit<Cat> pick)> Bearers = new Dictionary<IntVector2, (long, Cat, float, CatHunt.Commit<Cat>)>();
         internal long ArmAt = -1; internal Spear ArmSpear; internal float ArmWant, ArmH;
-        internal string Aim, ShotWhy, ThrowCheck; internal HashSet<string> Aims; internal long AimAt = -1;
+        internal IntVector2? Aim; internal string ShotWhy, ThrowCheck; internal HashSet<IntVector2> Aims; internal long AimAt = -1;
         internal int HoldDir, HoldTicks;
-        internal readonly Dictionary<string, CatHunt.Soon> Later = new Dictionary<string, CatHunt.Soon>(); internal NavGraph LaterIn; internal long LaterSwept;
+        internal readonly Dictionary<string, CatHunt.Soon> Later = new Dictionary<string, CatHunt.Soon>(); internal CatNav.NavGraph LaterIn; internal long LaterSwept;
         internal int Crouch;
         internal AbstractRoom Ahead;
     }
@@ -46,7 +47,7 @@ namespace RwTerraria.Tribes
             if (now == At && Equals(target, For)) return Last;
             if (!Equals(target, For)) { For = target; Near = float.MaxValue; Slow = 0; }
             if (ticks < Near) { Near = ticks.Value; Slow = 0; }
-            else if (heading) Slow++;
+            else if (heading && !CatRoute.Excused(p)) Slow++;
             At = now;
             return Last = Slow > ClanLife.L("forageGiveUp");
         }
@@ -85,8 +86,9 @@ namespace RwTerraria.Tribes
                 }
                 else if (self.behaviorType == SlugNPCAI.BehaviorType.Attacking)
                     self.behaviorType = self.utilityComparer.HighestUtilityModule() is ThreatTracker ? SlugNPCAI.BehaviorType.Fleeing : SlugNPCAI.BehaviorType.Idle;
+                var tw = System.Diagnostics.Stopwatch.StartNew();
                 Think(self, cat);
-                if (!fight && self.behaviorType == SlugNPCAI.BehaviorType.Following && (cat.Mind.Goal != Goal.Own || Own(self, cat) != null)) self.behaviorType = SlugNPCAI.BehaviorType.Idle;
+                ThinkMs += tw.Elapsed.TotalMilliseconds;
                 if (self.behaviorType == SlugNPCAI.BehaviorType.GrabItem && self.grabTarget == null) self.behaviorType = SlugNPCAI.BehaviorType.Idle;
             };
             On.MoreSlugcats.SlugNPCAI.IUseARelationshipTracker_UpdateDynamicRelationship += (orig, self, rel) =>
@@ -127,13 +129,14 @@ namespace RwTerraria.Tribes
                 }
                 orig(self, coord);
             };
-            On.MoreSlugcats.SlugNPCAI.IdleScore += (orig, self, at) =>
-                at.TileDefined && Clans.CatOf(self.creature) != null ? orig(self, at) - CatRoute.Linger(self.cat, at.Tile) : orig(self, at);
             On.MoreSlugcats.SlugNPCAI.Move += (orig, self) =>
             {
                 orig(self);
                 if (!(Clans.CatOf(self.creature) is Cat cat)) return;
+                if (self.cat.room?.shelterDoor is ShelterDoor door && door.IsClosing && door.closedFac > 0.87f) self.cat.sleepWhenStill = true;
+                var pw = System.Diagnostics.Stopwatch.StartNew();
                 Press(self, cat);
+                PressMs += pw.Elapsed.TotalMilliseconds;
                 if (cat.Mind.Pending) { self.cat.input[0] = new Player.InputPackage(); self.cat.enteringShortCut = null; }
             };
             // 避难所里原版把生物都放到门内出生点，先记下离屏时的格子
@@ -158,19 +161,30 @@ namespace RwTerraria.Tribes
 
         private static void HookItems()
         {
-            On.Player.SlugcatGrab += (orig, self, obj, graspUsed) =>
+            // 族猫副手要拿着吃的，不每拍放掉
+            IL.Player.Update += il =>
             {
-                if (!(obj is Spear spear && self.isNPC && graspUsed != 0 && self.grasps[0] != null && self.grasps[0].grabbed != obj && self.AI != null && Clans.CatOf(self.abstractCreature) != null)) { orig(self, obj, graspUsed); return; }
-                if (self.CanPutSpearToBack) self.spearOnBack.SpearToBack(spear);
+                var c = new ILCursor(il);
+                while (c.TryGotoNext(i => i.MatchCallOrCallvirt(out var m) && m.Name == "ReleaseGrasp"))
+                {
+                    bool npc = false;
+                    for (var k = c.Prev; k != null && !npc && k.Offset >= c.Prev.Offset - 40; k = k.Previous) npc = k.MatchCallOrCallvirt(out var g) && g.Name == "get_isNPC";
+                    if (!(c.Prev.MatchLdcI4(1) && npc)) { c.Index++; continue; }
+                    c.Remove();
+                    c.EmitDelegate<System.Action<Player, int>>((p, i) => { if (Clans.CatOf(p.abstractCreature) == null) p.ReleaseGrasp(i); });
+                    return;
+                }
+                RwTerraria.Core.Log.Warn("CatBrain: no NPC off-hand release in Player.Update");
             };
+            On.Player.PickupCandidate += (orig, self, favor) => Clans.CatOf(self.abstractCreature) != null ? null : orig(self, favor);
             On.MoreSlugcats.SlugNPCAI.NearestLethalWeapon += (orig, self, target) =>
                 Clans.CatOf(self.creature) is Cat cat && self.cat.room != null ? Weapon(self, cat, target, orig) : orig(self, target);
             On.MoreSlugcats.SlugNPCAI.SpearThrowPositionScore += (On.MoreSlugcats.SlugNPCAI.orig_SpearThrowPositionScore orig, SlugNPCAI self, WorldCoordinate tst, IntVector2 at, ref List<IntVector2> area) =>
                 Clans.CatOf(self.creature) != null && tst.TileDefined && CatRoute.Costs(self) is System.Func<Vector2, float> cost && cost(self.cat.room.MiddleOfTile(tst.Tile)) == float.MaxValue ? float.MinValue : orig(self, tst, at, ref area);
             On.Player.NPCForceGrab += (orig, self, obj) =>
             {
-                if (!(self.AI is SlugNPCAI ai && obj != ai.grabTarget && Clans.CatOf(self.abstractCreature) is Cat cat
-                    && cat.Clan.Cats.Exists(c => c != cat && c.Living && (c.Body?.realizedCreature as Player)?.AI?.grabTarget == obj))) orig(self, obj);
+                if (!(Clans.CatOf(self.abstractCreature) is Cat cat)) { orig(self, obj); return; }
+                if (self.dontGrabStuff == 0 && !(self.AI is SlugNPCAI ai && obj != ai.grabTarget && cat.Clan.Cats.Exists(c => c != cat && c.Living && (c.Body?.realizedCreature as Player)?.AI?.grabTarget == obj))) Take(self, cat, obj);
             };
             On.MoreSlugcats.SlugNPCAI.PassingGrab += (orig, self) => { if (Clans.CatOf(self.creature) == null) orig(self); };
             On.Player.CanIPickThisUp += (orig, self, obj) => !(obj is Player && Clans.CatOf(self.abstractCreature) != null) && orig(self, obj);
@@ -243,9 +257,9 @@ namespace RwTerraria.Tribes
                 life.Unreached(cat, p.room.abstractRoom, next, CatRoute.TripsFrom(p).at);
                 m.Door = null;
             }
+            if (m.Goal == Goal.Join && m.JoinDoor is IntVector2 jd && !CatRoute.Lost(p, jd)) { m.Door = jd; m.DoorOpen = true; }
             bool busy = Carry(ai, cat) | Wait(ai, cat);
-            Follow(ai, cat);
-            ai.toldToPlay = life.Leaving ? -2000 : ai.preyTracker.MostAttractivePrey != null ? 2000 : cat.Adult ? 0 : (int)ClanLife.L("pupPlay");
+            ai.friendTracker.followClosestFriend = false;
             Choose(ai, cat, busy);
             GiveUp(ai, cat);
             if (m.Goal == Goal.Job) CatMelee.Pick(ai, cat);
@@ -257,13 +271,32 @@ namespace RwTerraria.Tribes
         {
             CatMind m = cat.Mind;
             AbstractRoom here = p.room.abstractRoom;
-            if (m.In != here) { m.In = here; m.Blocked.Clear(); m.Lost.Clear(); m.Risks.Clear(); }
+            if (m.In != here) { m.In = here; m.JoinDoor = null; m.Blocked.Clear(); m.BlockedAt.Clear(); m.Lost.Clear(); m.Risks.Clear(); }
+            if (m.BlockedAt.Count > 0) Unblock(p, m);
             if (CatRoute.Trips(p).trips == null || p.grabbedBy.Count > 0 || p.inShortcut) return;
             long at = CatRoute.TripsFrom(p).at;
+            bool lead = cat == (cat.Clan.Life.Van ?? cat.Clan.Life.Head);
+            if (Stale(m.Blocked, at) || lead && Stale(cat.Clan.Life.Blocked, at) || Stale(m.Lost, at)) Recheck(p, cat, here, at, lead);
+        }
+
+        private static void Recheck(Player p, Cat cat, AbstractRoom here, long at, bool lead)
+        {
+            CatMind m = cat.Mind;
             bool Door(AbstractRoom r) => CatHunt.ExitTo(p.room, r) is IntVector2 d && !CatRoute.Lost(p, d);
             Recheck(m.Blocked, at, Door);
-            if (cat == (cat.Clan.Life.Van ?? cat.Clan.Lead) && Recheck(cat.Clan.Life.Blocked, at, k => k.from != here || Door(k.next))) cat.Clan.Life.Forget();
+            if (lead && Recheck(cat.Clan.Life.Blocked, at, k => k.from != here || Door(k.next))) cat.Clan.Life.Forget();
             Recheck(m.Lost, at, o => !CatRoute.Lost(p, o));
+        }
+
+        private static void Unblock(Player p, CatMind m)
+        {
+            foreach (AbstractRoom k in m.BlockedAt.Where(kv => p.room.game.clock - kv.Value >= ClanLife.L("blockedTicks")).Select(kv => kv.Key).ToList()) { m.Blocked.Remove(k); m.BlockedAt.Remove(k); }
+        }
+
+        private static bool Stale<T>(Dictionary<T, long> table, long at)
+        {
+            foreach (var kv in table) if (kv.Value != at) return true;
+            return false;
         }
 
         private static bool Recheck<T>(Dictionary<T, long> table, long at, System.Func<T, bool> reaches)
@@ -287,8 +320,8 @@ namespace RwTerraria.Tribes
             if (target == null || CatHunt.Bare(target)) { m.Aim = null; m.Aims = null; return; }
             long now = p.room.game.clock;
             if (now - m.AimAt < AimEvery) return;
-            m.Aims = CatHunt.AimSpots(cat, p, target) is HashSet<string> spots ? new HashSet<string>(spots) : null;
-            m.Aim = m.Aims == null ? null : m.Aim != null && m.Aims.Contains(m.Aim) ? m.Aim : m.Aims.First();
+            m.Aims = CatHunt.AimSpots(cat, p, target) is HashSet<IntVector2> spots ? new HashSet<IntVector2>(spots, CatNav.Cmp) : null;
+            m.Aim = m.Aims == null ? null : m.Aim is IntVector2 aim && m.Aims.Contains(aim) ? aim : m.Aims.First();
             m.AimAt = now;
         }
 
@@ -320,7 +353,7 @@ namespace RwTerraria.Tribes
         private static Cat Lift(Cat pc, Player pup, bool fresh = false) =>
             pup.isSlugpup && pup.onBack == null && pc.Clan.Life.ExitFor(pc, pup.room) is IntVector2 door ? Bearer(pc, pup, door, fresh).bearer : null;
 
-        private static bool OnGround(Player p) => CatRoute.Here(p) is string k && k[0] == 'G';
+        private static bool DropSpot(Player p) => CatRoute.Here(p) is IntVector2 k && CatNav.S(k) == CatNav.G && CatRoute.Graph(p) is CatNav.NavGraph g && g.Stops(k);
 
         private static void Stop(CatMind m) { m.Carry = null; m.Fetch = null; }
 
@@ -333,7 +366,7 @@ namespace RwTerraria.Tribes
             if (pup == null)
             {
                 if (!(m.Carry is Player want)) return false;
-                if (!CanCarry(p, want) || !(Clans.CatOf(want.abstractCreature) is Cat pc) || Lift(pc, want) != cat || m.Fetch == null || !Custom.DistLess(want.mainBodyChunk.pos, p.room.MiddleOfTile(NavPose.Tile(m.Fetch)), 3f * Tile)) { Stop(m); return false; }
+                if (!CanCarry(p, want) || !(Clans.CatOf(want.abstractCreature) is Cat pc) || Lift(pc, want) != cat || m.Fetch == null || !Custom.DistLess(want.mainBodyChunk.pos, p.room.MiddleOfTile(CatNav.T(m.Fetch.Value)), 3f * Tile)) { Stop(m); return false; }
                 if (CatRoute.CanGrab(p, want))
                 {
                     p.spearOnBack?.DropSpear();
@@ -343,7 +376,7 @@ namespace RwTerraria.Tribes
             }
             else
             {
-                if (OnGround(p) && (!CanCarry(p, pup) || cat.Clan.Life.Anchor == p.room.abstractRoom && !cat.Clan.Life.Leaving)) p.slugOnBack.DropSlug();
+                if (DropSpot(p) && (!CanCarry(p, pup) || cat.Clan.Life.Anchor == p.room.abstractRoom && !cat.Clan.Life.Leaving)) p.slugOnBack.DropSlug();
                 Stop(m);
             }
             ai.grabTarget = null;
@@ -373,20 +406,7 @@ namespace RwTerraria.Tribes
             return waited;
         }
 
-        private static void Follow(SlugNPCAI ai, Cat cat)
-        {
-            Creature leader = cat.Clan.Life.Leads(cat) || cat.Clan.Life.Leaving ? null : cat.Clan.Life.Leader;
-            FriendTracker f = ai.friendTracker;
-            if (leader?.room != ai.cat.room) leader = null;
-            if (f.friend == leader) { if (f.friendRel != null) f.friendRel.tempLike = 1f; return; }
-            f.friend = leader;
-            f.friendRel = leader == null ? null : ai.creature.state.socialMemory.GetOrInitiateRelationship(leader.abstractCreature.ID);
-            if (f.friendRel == null) return;
-            f.friendRel.like = 1f;
-            f.friendRel.tempLike = 1f;
-        }
-
-        internal enum Goal { Own, Refuge, Job, Eat, Spear, Door, Rest }
+        internal enum Goal { Own, Refuge, Job, Eat, Spear, Door, Rest, Join }
 
         private static void Choose(SlugNPCAI ai, Cat cat, bool busy)
         {
@@ -395,9 +415,10 @@ namespace RwTerraria.Tribes
             ClanLife life = cat.Clan.Life;
             long now = p.room.game.clock;
             Creature prey = busy ? null : CatHunt.Target(cat, p.room);
-            PhysicalObject meal = busy || prey != null ? null : CatHunt.Food(cat, p.room);
+            bool bedding = Bedding(cat, p.room);
+            PhysicalObject meal = busy || bedding || prey != null ? null : CatHunt.Food(cat, p.room);
             if (meal != null && m.Lost.ContainsKey(meal)) meal = null;
-            Spear spear = !busy && cat.Adult && Arms(p) != Arm.Melee && !(SpearOnBack(p) && p.grasps[0] == null) && (p.grasps[0] == null || p.CanPutSpearToBack) ? ai.NearestLethalWeapon(p) as Spear : null;
+            Spear spear = !busy && !bedding && cat.Adult && Arms(p) != Arm.Melee && CatHunt.Spears(p) < (p.slugOnBack?.HasASlug == true ? 1 : 2) ? ai.NearestLethalWeapon(p) as Spear : null;
             if ((now - m.GoalCheck >= CatHunt.W("planEvery") || ai.HasEdible() != m.Fed) && CatRoute.Start(p) is var (node, trip))
             {
                 m.GoalCheck = now; m.Fed = ai.HasEdible();
@@ -405,18 +426,28 @@ namespace RwTerraria.Tribes
                 var why = new Dictionary<Goal, string>();
                 X Note<X>(Goal g, System.Func<X> f) { Peril.Want = Clans.Tracing; Peril.Shown = null; try { return f(); } finally { Peril.Want = false; why[g] = Peril.Shown; } }
                 var (shelterH, shelter) = Note(Goal.Refuge, () => CatHunt.Sheltered(p, cat, h));
-                (Goal g, float v, float h) hide = (Goal.Refuge, -shelter + life.Rally(h), shelterH);
+                (Goal g, float v, float h) hide = (Goal.Refuge, -shelter + life.Rally(p.room.abstractRoom, h), shelterH);
                 var go = OwnTo(ai, cat, h);
                 (Goal g, float v, float h) own = Add(go.g, Note(go.g, () => CatHunt.Weigh(p, cat, go.to, t => 0f, go.floor, go.dwell)), go.rally);
+                if (own.g == Goal.Door && life.NextFor(cat) is AbstractRoom ahead && own.v > float.MinValue) own.v += CatHunt.RescueGain(cat, ahead) - life.Beyond(cat, ahead);
                 var options = new List<(Goal g, float v, float h)> { (own.g, own.v + gain, own.h), hide };
+                (IntVector2 door, float v, float h)? join = null;
+                foreach (AbstractRoom n in life.Joins(cat))
+                    if (CatHunt.ExitTo(p.room, n) is IntVector2 jd && CatRoute.DoorTrip(p, jd) is var (jn, jt) && !m.Blocked.ContainsKey(n))
+                    {
+                        var (jv, jh) = Note(Goal.Join, () => CatHunt.Weigh(p, cat, (jn, jt), t => 0f, float.MaxValue));
+                        jv += life.Rally(p.room.abstractRoom, jt.Ticks + life.Cross(n)) - life.Beyond(cat, n) + CatHunt.RescueGain(cat, n);
+                        if (join == null || jv > join.Value.v) join = (jd, jv, jh);
+                    }
+                if (join is var (jDoor, jVal, jH)) options.Add((Goal.Join, jVal, jH));
                 CatHunt.Orders orders = CatHunt.OrdersOf(cat.Clan);
                 if (orders.Flee) options.RemoveAt(0);
                 else if (prey != null && orders.Prey == prey.abstractCreature) { options.Clear(); options.Add((Goal.Job, 0f, 0f)); }
                 else
                 {
                     if (prey != null || meal != null) options.Add(Add(Goal.Job, CatHunt.Worth(cat, p.room), 0f));
-                    if (p.slugOnBack?.HasASlug != true && p.grasps.Select(g => g?.grabbed).FirstOrDefault(o => o != null && ai.WantsToEatThis(o)) is PhysicalObject held)
-                        options.Add(Add(Goal.Eat, Note(Goal.Eat, () => CatHunt.Weigh(p, cat, (node, trip), t => CatHunt.Feed(cat, p, held), float.MinValue, EatTicks(p))), life.Rally(EatTicks(p))));
+                    if (p.slugOnBack?.HasASlug != true && Held(ai) is var (held, heavy))
+                        options.Add(Add(Goal.Eat, Note(Goal.Eat, () => CatHunt.Weigh(p, cat, (node, trip), t => CatHunt.Feed(cat, p, held), float.MinValue, heavy ? EatTicks(p) : 0f, after: heavy ? 0f : EatTicks(p))), life.Rally(p.room.abstractRoom, EatTicks(p))));
                     if (spear != null) options.Add((Goal.Spear, m.ArmWant, m.ArmH));
                     if (p.grabbedBy.Count == 0 && (m.Goal == Goal.Rest ? p.aerobicLevel > ClanLife.L("restedAt") : Tired(p))) options.Add(Note(Goal.Rest, () => RestWorth(p, cat)));
                 }
@@ -425,34 +456,65 @@ namespace RwTerraria.Tribes
                 Goal pick = m.Chose.Pick(options.Select(o => (o.g, doomed ? -o.h : o.v)), shelter / Peril.Ahead);
                 var best = options.First(o => o.g == pick);
                 m.Goal = best.g;
+                m.JoinDoor = best.g == Goal.Join ? join?.door : null;
+                if (m.JoinDoor is IntVector2 jdoor) { m.Door = jdoor; m.DoorOpen = true; }
                 string W(Goal g) => why.TryGetValue(g, out string w) && !string.IsNullOrEmpty(w) ? $"[{w.Trim()}]" : "";
                 if (Clans.Tracing) m.Options = $"原{own.g}{own.v:0.000}/{own.h:0.00}{W(own.g)} 躲{hide.v:0.000}/{hide.h:0.00}{W(Goal.Refuge)} " + string.Join(" ", options.Where(o => o.g != own.g && o.g != Goal.Refuge).Select(o => $"{o.g}{o.v:0.000}/{o.h:0.00}{W(o.g)}"))
-                    + " 险源[" + CatRoute.Trips(p).peril?.Dbg + " 起" + node + " 程龄" + (now - CatRoute.TripsFrom(p).at) + " 程剂" + (trip.WormNow / NavWorms.Lethal).ToString("0.00") + "/" + (trip.Linger / NavWorms.Lethal).ToString("0.00") + "]";
+                    + " 险源[" + CatRoute.Trips(p).peril?.Dbg + " 起" + CatNav.Nm(node) + " 程龄" + (now - CatRoute.TripsFrom(p).at) + " 程剂" + (trip.Worm / NavWorms.Lethal).ToString("0.00") + "]";
             }
             Goal goal = m.Goal;
             ai.grabTarget = goal == Goal.Job ? (prey == null ? meal : CatHunt.Bare(prey) ? prey : Wield(p, cat) == Arm.Fetch ? ai.NearestLethalWeapon(prey) : null)
                 : goal == Goal.Spear ? spear : null;
-            if (ai.grabTarget is PhysicalObject want && !(want is global::Weapon) && p.grasps[0] != null && CatRoute.CanGrab(p, want)) FreeHand(p);
-            Arm arm = Wield(p, cat);
-            if (p.grasps[0]?.grabbed is Rock && (arm == Arm.Spear || arm == Arm.Fetch)) p.ReleaseGrasp(0);
         }
 
         private static (Goal g, float v, float h) Add(Goal g, (float v, float h) x, float plus) => (g, x.v == float.MinValue ? float.MinValue : x.v + plus, x.h);
 
-        private static (Goal g, (string node, Peril.Trip trip)? to, float floor, float dwell, float rally) OwnTo(SlugNPCAI ai, Cat cat, float h)
+        private static (Goal g, (IntVector2 node, Peril.Trip trip)? to, float floor, float dwell, float rally) OwnTo(SlugNPCAI ai, Cat cat, float h)
         {
             Player p = ai.cat; ClanLife life = cat.Clan.Life;
             if (cat.Mind.Door is IntVector2 door) return (Goal.Door, CatRoute.DoorTrip(p, door), float.MaxValue, 0f, 0f);
-            WorldCoordinate d = ai.pathFinder.GetDestination;
-            if (ai.behaviorType == SlugNPCAI.BehaviorType.Fleeing || d.room != p.room.abstractRoom.index || !d.TileDefined) return (Goal.Own, null, float.MinValue, 0f, 0f);
-            return (Goal.Own, CatRoute.TripTo(p, p.room.MiddleOfTile(d.Tile)), float.MinValue, h, life.Rally(h));
+            if (ai.behaviorType == SlugNPCAI.BehaviorType.Fleeing) return (Goal.Own, null, float.MinValue, 0f, 0f);
+            return (Goal.Own, CatRoute.OwnTrip(ai, cat), float.MinValue, h, life.Rally(p.room.abstractRoom, h));
         }
 
-        // NPC 只有主手能拿东西：副手的每拍会被原版放掉
-        private static void FreeHand(Player p)
+        // 成年猫主手矛、背上矛，副手只拿要吃的；幼崽主手只拿要吃的。族猫拿东西只走这里
+        internal static bool Take(Player p, Cat cat, PhysicalObject o)
         {
-            if (p.grasps[0]?.grabbed is Spear s && p.CanPutSpearToBack) p.spearOnBack.SpearToBack(s);
-            else p.ReleaseGrasp(0);
+            if (o is Spear s)
+            {
+                if (!cat.Adult) return false;
+                if (p.grasps[0] == null || p.grasps[0].grabbed is Rock) { if (p.grasps[0] != null) p.ReleaseGrasp(0); p.SlugcatGrab(s, 0); return true; }
+                if (!BackFree(p)) return false;
+                p.spearOnBack.SpearToBack(s); return true;
+            }
+            int hand = cat.Adult ? 1 : 0;
+            if (Edible(p.AI, o) && p.grasps[hand] == null) { p.SlugcatGrab(o, hand); return true; }
+            if (o is Rock && cat.Adult && p.grasps[0] == null && !HasSpear(p) && !SpearOnBack(p)) { p.SlugcatGrab(o, 0); return true; }
+            return false;
+        }
+
+        private static bool BackFree(Player p) => p.spearOnBack != null && p.spearOnBack.spear == null && p.slugOnBack?.HasASlug != true;
+
+        private static void Tidy(SlugNPCAI ai, Cat cat)
+        {
+            Player p = ai.cat; Goal goal = cat.Mind.Goal;
+            bool Food(PhysicalObject o) => Edible(ai, o) && ai.WantsToEatThis(o);
+            for (int i = 0; i < 2; i++)
+            {
+                PhysicalObject o = p.grasps[i]?.grabbed;
+                if (o == null || o is Player) continue;
+                bool fits = cat.Adult ? (i == 0 ? o is Spear || o is Rock && !SpearOnBack(p) : Food(o)) : i == 0 && Food(o);
+                if (fits) continue;
+                p.ReleaseGrasp(i);
+                if (o is Spear || Food(o)) Take(p, cat, o);
+            }
+            bool eating = goal == Goal.Eat || goal == Goal.Job && !(CatHunt.Target(cat, p.room) is Creature t && !CatHunt.Bare(t));
+            if (p.grasps[1]?.grabbed is PhysicalObject load && p.HeavyCarry(load) && (CatNav.NavWalker.Caught(p) || !eating && !Blocks(p, cat))) p.ReleaseGrasp(1);
+            if (cat.Adult && !(p.grasps[0]?.grabbed is Spear) && SpearOnBack(p))
+            {
+                if (p.grasps[0]?.grabbed is Rock) p.ReleaseGrasp(0);
+                if (p.grasps[0] == null) p.spearOnBack.SpearToHand(p.evenUpdate);
+            }
         }
 
         private static void GiveUp(SlugNPCAI ai, Cat cat)
@@ -484,12 +546,12 @@ namespace RwTerraria.Tribes
             {
                 m.ArmAt = now;
                 float need = 1f / (1f + CatHunt.Spears(p)), top = CatHunt.W("minGain");
-                var errand = Errand(cat);
+                var errand = Errand(p, cat);
                 m.ArmSpear = null;
                 foreach (PhysicalObject o in CatHunt.Known(cat.Clan, p.room))
                 {
                     if (!(o is Spear spear) || o.grabbedBy.Count > 0 || m.Lost.ContainsKey(o) || !p.CanIPickThisUp(o) || !CatRoute.Grabbable(p, o)) continue;
-                    var (v, risk) = CatHunt.Weigh(p, cat, CatRoute.GrabTrip(p, o), t => CatHunt.W("spearValue") * CatHunt.Disc(t) * need - errand(t), top, 0f);
+                    var (v, risk) = CatHunt.Weigh(p, cat, CatRoute.GrabTrip(p, o), t => CatHunt.W("spearValue") * CatHunt.Disc(t) * need - errand(o, t), top, 0f);
                     if (v <= top || Claimed(cat, o, v)) continue;
                     m.ArmSpear = spear; top = v; m.ArmH = risk;
                 }
@@ -502,12 +564,12 @@ namespace RwTerraria.Tribes
 
         private static bool Claimed(Cat cat, PhysicalObject o, float v) => cat.Clan.Cats.Exists(c => c != cat && c.Living && c.Body?.realizedCreature is Player q && q.AI?.grabTarget == o && c.Mind.ArmWant >= v);
 
-        private static System.Func<float, float> Errand(Cat cat)
+        private static System.Func<PhysicalObject, float, float> Errand(Player p, Cat cat)
         {
-            ClanLife life = cat.Clan.Life;
-            if (!life.Leaving) return t => 0f;
-            float pick = CatHunt.W("pickTicks");
-            return t => -life.Rally(t + pick);
+            ClanLife life = cat.Clan.Life; AbstractRoom here = p.room.abstractRoom;
+            if (life.Holds(here).stake <= 0f) return (o, t) => 0f;
+            var hold = CatHunt.Hold(cat, p);
+            return (o, t) => -life.Rally(here, hold(o, t));
         }
 
         private static WorldCoordinate? Stand(SlugNPCAI ai, Cat cat)
@@ -520,53 +582,31 @@ namespace RwTerraria.Tribes
                 return Followers.Balk(ai, gateDoor, cat.Clan.Cats.IndexOf(cat));
             }
             if (ClanGate.Station(ai, cat) is WorldCoordinate gateSpot) return gateSpot;
-            if (Bedding(cat, room) && Berth(cat, room) is string berth) return room.GetWorldCoordinate(NavPose.Tile(berth));
+            if (Bedding(cat, room) && CatRoute.Bed(cat, room) is IntVector2 bed) return room.GetWorldCoordinate(CatNav.T(bed));
             return null;
         }
 
-        // 族里要在这间避难所睡的猫按序号依次挑睡位：各自图里离入口最远、身体不和已挑的重叠的点；挑不到的在腔室里随处睡
-        internal static string Berth(Cat cat, Room room)
-        {
-            if (!room.abstractRoom.shelter) return null;
-            if (berthsAt != room.game.clock || berthsIn != room || berthsOf != cat.Clan)
-            {
-                // 已分到的睡位不变，后进房的只在剩下的空位里挑，免得先睡下的猫被换到别处
-                berths.Clear(); berthsAt = room.game.clock; berthsIn = room; berthsOf = cat.Clan;
-                var taken = new List<(Vector2 h, Vector2 f, float rh, float rf)>();
-                var beds = cat.Clan.Cats.Where(c => c.Living && c.Body?.realizedCreature is Player p && p.room == room && c.Clan.Life.Bed(c) == room.abstractRoom && CatRoute.SleepSpots(p, room) != null)
-                    .OrderBy(c => Held(c, room) == null ? 1 : 0).ToList();
-                foreach (Cat c in beds)
-                {
-                    Player p = (Player)c.Body.realizedCreature; List<string> spots = CatRoute.SleepSpots(p, room);
-                    float rh = p.bodyChunks[0].rad, rf = p.bodyChunks[1].rad;
-                    bool Free(string n) => CatRoute.Rest(p, n) is var (h, f) && !taken.Exists(t => CatRoute.Overlap((h, f, rh, rf), t));
-                    string pick = Held(c, room) is string had && spots.Contains(had) && Free(had) ? had : spots.FirstOrDefault(Free);
-                    if (pick == null || !(CatRoute.Rest(p, pick) is var (ph, pf))) continue;
-                    berths[c] = pick; kept[c] = (room.abstractRoom, pick); taken.Add((ph, pf, rh, rf));
-                }
-            }
-            return berths.TryGetValue(cat, out string n) ? n : null;
-        }
-        private static string Held(Cat c, Room room) => kept.TryGetValue(c, out var k) && k.room == room.abstractRoom ? k.berth : null;
-        private static readonly Dictionary<Cat, (AbstractRoom room, string berth)> kept = new Dictionary<Cat, (AbstractRoom, string)>();
-        private static readonly Dictionary<Cat, string> berths = new Dictionary<Cat, string>();
-        private static long berthsAt = -1; private static Room berthsIn; private static Clan berthsOf;
-
-        internal static bool Lugging(Player p) => p.grasps[0]?.grabbed is PhysicalObject load && !(load is Player) && p.HeavyCarry(load);
-
         // 放门口会堵门：抱重物时导航不接手，挪不开
         private static bool Blocks(Player p, Cat cat) =>
-            cat.Clan.Life.ExitFor(cat, p.room) is IntVector2 door && CatRoute.Graph(p) is NavGraph g && CatRoute.Here(p) is string at && CatRoute.Mouth(g, p.room, door).Contains(at);
+            cat.Clan.Life.ExitFor(cat, p.room) is IntVector2 door && CatRoute.Graph(p) is CatNav.NavGraph g && CatRoute.Here(p) is IntVector2 at && g.Mouth(door).Contains(at);
 
-        internal static bool Bedding(Cat cat, Room room) => cat.Clan.Life.Now == ClanLife.Mode.Sleep && !cat.Clan.Life.Leaving && cat.Clan.Life.Bed(cat) == room.abstractRoom;
+        internal static bool Bedding(Cat cat, Room room) => cat.Clan.Life.Now == ClanLife.Mode.Sleep && !cat.Clan.Life.Leaving && cat.Clan.Life.Bed == room.abstractRoom;
 
         private static WorldCoordinate? Own(SlugNPCAI ai, Cat cat) =>
             cat.Mind.Door is IntVector2 door ? ai.cat.room.GetWorldCoordinate(door) : Stand(ai, cat);
 
-        private const int PlaceWait = 200, WatchedWaitMs = 1000;
+        private const int PlaceWait = 200, WatchedWaitMs = 200;
 
         // 交接：刚实体化的猫冻住，图和计划一到就按离屏已过的拍数落点；摆好前玩家进不了这间房（Clans 的进房闸门）
+        internal static double ThinkMs, PressMs, SettleMs;
+
         internal static void Settle(Player p, Cat cat)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try { SettleNow(p, cat); } finally { SettleMs += sw.Elapsed.TotalMilliseconds; }
+        }
+
+        private static void SettleNow(Player p, Cat cat)
         {
             CatMind m = cat.Mind;
             long now = p.room.game.clock;
@@ -584,7 +624,9 @@ namespace RwTerraria.Tribes
 
         private static void Glance(Player p, Cat cat)
         {
-            if (Random.value >= ClanLife.L("glanceChance") || !(p.graphicsModule is PlayerGraphics look)) return;
+            if (!(p.graphicsModule is PlayerGraphics look)) return;
+            if (ClanFavor.Friend(cat.Clan, p.room.abstractRoom) is Player you && Random.value < ClanLife.L("friendGlance")) { look.LookAtPoint(you.mainBodyChunk.pos, 80f); return; }
+            if (Random.value >= ClanLife.L("glanceChance")) return;
             Player mate = cat.Clan.Cats.Where(c => c != cat && c.Living).Select(c => c.Body?.realizedCreature as Player)
                 .FirstOrDefault(q => q?.room == p.room && Custom.DistLess(q.firstChunk.pos, p.firstChunk.pos, ClanLife.L("shareRange") * Tile));
             if (mate != null) look.LookAtPoint(mate.firstChunk.pos, 80f);
@@ -595,31 +637,32 @@ namespace RwTerraria.Tribes
             Player p = ai.cat;
             CatMind m = cat.Mind;
             if (p.room == null || ai.creature.controlled || p.onBack != null) return;
-            if (NavWalker.Caught(p)) { if (Lugging(p)) p.ReleaseGrasp(0); if (CatRoute.Drive(ai, cat)) return; }
+            Tidy(ai, cat);
+            if (CatNav.NavWalker.Caught(p) && CatRoute.Drive(ai, cat)) return;
             if (m.Melee != CatMelee.Kind.None) { CatMelee.Drive(ai, cat); return; }
             bool eat = m.Goal == Goal.Eat && ai.HasEdible();
-            if (Lugging(p) && !((m.Goal == Goal.Eat || m.Goal == Goal.Job) && ai.WantsToEatThis(p.grasps[0].grabbed)) && !Blocks(p, cat)) p.ReleaseGrasp(0);
-            // 半空松手会飘离落点，等走完这条边再歇
-            if (m.Goal == Goal.Rest && !p.inShortcut && !CatRoute.Midway(p)) { p.input[0] = new Player.InputPackage(); return; }
             if (m.Goal != Goal.Refuge) m.Refuge = null;
             else if (m.Refuge == null || CatRoute.TripsFrom(p).at != m.RefugeAt) { m.Refuge = CatRoute.Retreat(p).node ?? m.Refuge; m.RefugeAt = CatRoute.TripsFrom(p).at; }
             if (m.Door is IntVector2 door && p.shortcutDelay < 1 && !p.enteringShortCut.HasValue && CatRoute.Reached(p, CatRoute.DoorKey(door)))
                 p.enteringShortCut = door;
-            if (cat.Adult && SpearOnBack(p) && p.grasps[0] == null && (ai.grabTarget == null || ai.grabTarget == p.spearOnBack.spear) && !ai.AttackingPrey() && !ai.HasEdible() && (CatHunt.Calm(p, cat, 20f) || CatHunt.Target(cat, p.room) != null && m.Aims?.Contains(CatRoute.At(p)) == true))
-            {
-                p.input[0] = new Player.InputPackage { pckp = !p.spearOnBack.interactionLocked };
-                return;
-            }
             bool pup = p.slugOnBack?.HasASlug == true;
-            if (eat && (Lugging(p) || p.eatMeat > 0 || CatRoute.Here(p) != null) && CatRoute.Clear(p))
+            if (ai.grabTarget is PhysicalObject want && !pup && CatRoute.CanGrab(p, want) && Take(p, cat, want)) { ai.grabTarget = null; p.input[0] = new Player.InputPackage(); return; }
+            CatRoute.Drive(ai, cat);
+            if (m.Goal != Goal.Job && ai.grabTarget == null && (CatRoute.Arrived(p) || CatRoute.Settled(p))) Posture(ai, p);
+            if ((eat || m.Goal == Goal.Rest) && !p.inShortcut && (CatRoute.Settled(p) || eat && Held(ai)?.heavy == true))
             {
-                p.input[0] = new Player.InputPackage { pckp = true };
+                p.input[0] = new Player.InputPackage { pckp = eat };
                 return;
             }
-            bool drove = CatRoute.Drive(ai, cat);
             if (cat.Adult && m.Goal == Goal.Job) Throw(p, cat);
-            if (p.input[0].x != 0 || p.input[0].y != 0 || p.input[0].jmp || p.input[0].thrw || ai.HasEdible() && !eat || pup) p.input[0].pckp = false;
-            if (!drove && !cat.Adult && p.canJump > 0 && p.input[0].x == 0 && Random.value < ClanLife.L("pupHop") * ai.creature.personality.energy) p.input[0].jmp = true;
+            if (p.input[0].x != 0 || p.input[0].y != 0 || p.input[0].jmp || p.input[0].thrw || ai.HasEdible() || pup) p.input[0].pckp = false;
+        }
+
+        private static void Posture(SlugNPCAI ai, Player p)
+        {
+            float energy = ai.creature.personality.energy;
+            if (Random.value < Mathf.Lerp(0f, 0.01f, Mathf.InverseLerp(0.35f, 0f, energy))) p.standing = false;
+            else if (Random.value < Mathf.Lerp(0f, 0.01f, Mathf.InverseLerp(0.65f, 1f, energy))) p.standing = true;
         }
 
         private static void Throw(Player p, Cat cat)
@@ -727,25 +770,31 @@ namespace RwTerraria.Tribes
         {
             float step = CatHunt.W("restStep"), a = p.aerobicLevel;
             bool gourmand = p.SlugCatClass == MoreSlugcats.MoreSlugcatsEnums.SlugcatStatsName.Gourmand;
-            float still = a - NavPhys.Rest(a, gourmand, false, false, p.Malnourished), walk = a - NavPhys.Rest(a, gourmand, true, false, p.Malnourished);
+            float still = a - Fatigue.Rest(a, gourmand, false, false, p.Malnourished), walk = a - Fatigue.Rest(a, gourmand, true, false, p.Malnourished);
             float saved = walk > 0f ? step * (still / walk - 1f) : 0f;
             float rate = CatHunt.Stay(p, cat, CatHunt.W("horizon")).h / Peril.Ahead;
             var (h, v) = CatHunt.Stay(p, cat, step);
-            return (Goal.Rest, -v + cat.Clan.Life.Rally(step) + (CatHunt.W("tiredRisk") - 1f) * rate * saved, h);
+            return (Goal.Rest, -v + cat.Clan.Life.Rally(p.room.abstractRoom, step) + (CatHunt.W("tiredRisk") - 1f) * rate * saved, h);
         }
 
         internal static float Recover(float a, bool gourmand, bool malnourished)
         {
             int n = 0;
-            for (; a > ClanLife.L("restedAt") && n < 2000; n++) a = NavPhys.Rest(a, gourmand, false, false, malnourished);
+            for (; a > ClanLife.L("restedAt") && n < 2000; n++) a = Fatigue.Rest(a, gourmand, false, false, malnourished);
             return n;
         }
 
         internal static bool Tired(Player p) => p.gourmandExhausted || p.exhausted || p.lungsExhausted;
 
-        private static float EatTicks(Player p) => p.grasps[0]?.grabbed is Creature
+        private static float EatTicks(Player p) => System.Array.Exists(p.grasps, g => g?.grabbed is Creature && !(g.grabbed is IPlayerEdible))
             ? (p.eatMeat < 48 ? 48 - p.eatMeat : 15 - (p.eatMeat - 48) % 15)
             : Mathf.Max(1, p.eatCounter);
+
+        // 重物不拖着走，原地抓着吃
+        internal static bool Heavy(Player p, PhysicalObject o) => p.HeavyCarry(o);
+
+        internal static (PhysicalObject food, bool heavy)? Held(SlugNPCAI ai) =>
+            ai.cat.grasps.Select(g => g?.grabbed).FirstOrDefault(o => o != null && ai.WantsToEatThis(o)) is PhysicalObject f ? (f, Heavy(ai.cat, f)) : ((PhysicalObject, bool)?)null;
 
         internal static bool Edible(SlugNPCAI ai, PhysicalObject o) => !CatHunt.Spared(o) && (o is IPlayerEdible e && e.Edible || o is Creature c && c.dead && ai.TheoreticallyEatMeat(c, false));
 
@@ -797,5 +846,16 @@ namespace RwTerraria.Tribes
             spear.RealizeInRoom();
             return (Spear)spear.realizedObject;
         }
+    }
+
+    internal static class Fatigue
+    {
+        internal static float Rest(float aerobic, bool tired, bool moving, bool crawl, bool mal)
+        {
+            float tiring = 1f + 3f * Mathf.InverseLerp(0.9f, 1f, aerobic), rec = mal ? 1.2f : 1f;
+            return aerobic - rec / ((tired ? (crawl ? (moving ? 400f : 125f) : (moving ? 800f : 200f)) : (moving ? 1100f : 400f)) * tiring);
+        }
+
+        internal static int Drag(float aerobic, bool exhausted) => exhausted ? (int)Custom.LerpMap(aerobic, 0.7f, 0.4f, 6f, 0f) : (int)Custom.LerpMap(aerobic, 1f, 0.4f, 2f, 0f, 2f);
     }
 }

@@ -29,7 +29,7 @@ namespace RwTerraria.WorldSys
         private readonly FineGrid _grid;
         private OreMap _map;
         private byte[] _dist;
-        private bool _dirty = true;
+        private RectInt _dirty;
         private readonly List<Cell> _cells = new List<Cell>();
         private readonly List<Sparkle> _sparkles = new List<Sparkle>();
         private float _frameAcc;
@@ -50,28 +50,36 @@ namespace RwTerraria.WorldSys
             FineGrid.TileChanged += (g, tx, ty) =>
             {
                 if (!Table.TryGetValue(g.Room, out OreView v) || v._dist == null) return;
-                OreMap.AirDistance(g, false, v._dist, Cap, tx * 2 - Cap, ty * 2 - Cap, tx * 2 + 2 + Cap, ty * 2 + 2 + Cap);
-                v._dirty = true;
+                int x0 = tx * 2 - Cap, y0 = ty * 2 - Cap, x1 = tx * 2 + 2 + Cap, y1 = ty * 2 + 2 + Cap;
+                OreMap.AirDistance(g, false, v._dist, Cap, x0, y0, x1, y1);
+                v.MarkDirty(x0, y0, x1, y1);
             };
         }
 
-        private bool Refresh()
+        private void MarkDirty(int x0, int y0, int x1, int y1)
         {
+            if (_dirty.width > 0) { x0 = Mathf.Min(x0, _dirty.xMin); y0 = Mathf.Min(y0, _dirty.yMin); x1 = Mathf.Max(x1, _dirty.xMax); y1 = Mathf.Max(y1, _dirty.yMax); }
+            _dirty = new RectInt(x0, y0, x1 - x0, y1 - y0);
+        }
+
+        private void Refresh()
+        {
+            int w = _grid.Width, h = _grid.Height;
             OreMap m = OreMap.For(room);
             if (m != _map || _dist == null)
             {
                 _map = m;
-                _dist = new byte[_grid.Width * _grid.Height];
-                OreMap.AirDistance(_grid, false, _dist, Cap, 0, 0, _grid.Width, _grid.Height);
-                _dirty = true;
+                _dist = new byte[w * h];
+                OreMap.AirDistance(_grid, false, _dist, Cap, 0, 0, w, h);
+                MarkDirty(0, 0, w, h);
             }
-            if (!_dirty) return true;
-            _dirty = false;
-            _cells.Clear();
-            if (_map.Count == 0 && Meteorites.Blocks(room) == 0) return true;
-            int w = _grid.Width;
-            for (int sy = 0; sy < _grid.Height; sy++)
-                for (int sx = 0; sx < w; sx++)
+            if (_dirty.width <= 0) return;
+            int x0 = Mathf.Max(0, _dirty.xMin), y0 = Mathf.Max(0, _dirty.yMin), x1 = Mathf.Min(w, _dirty.xMax), y1 = Mathf.Min(h, _dirty.yMax);
+            _dirty = default;
+            _cells.RemoveAll(c => c.Sx >= x0 && c.Sx < x1 && c.Sy >= y0 && c.Sy < y1);
+            if (_map.Count == 0 && Meteorites.Blocks(room) == 0) { _cells.Clear(); return; }
+            for (int sy = y0; sy < y1; sy++)
+                for (int sx = x0; sx < x1; sx++)
                 {
                     int tile = Kind(sx, sy);
                     int d = _dist[sx + sy * w];
@@ -85,7 +93,6 @@ namespace RwTerraria.WorldSys
                     _cells.Add(c);
                 }
             _cells.Sort((a, b) => a.D.CompareTo(b.D));
-            return true;
         }
 
         private bool Same(int sx, int sy, int tile) => Kind(sx, sy) == tile && _grid.Solid(sx, sy);
@@ -195,7 +202,8 @@ namespace RwTerraria.WorldSys
 
         public override void DrawSprites(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam, float timeStacker, Vector2 camPos)
         {
-            if (slatedForDeletetion || room == null || !Refresh()) { base.DrawSprites(sLeaser, rCam, timeStacker, camPos); return; }
+            if (slatedForDeletetion || room == null) { base.DrawSprites(sLeaser, rCam, timeStacker, camPos); return; }
+            Refresh();
             Vector2 cam = new Vector2(Mathf.Floor(camPos.x), Mathf.Floor(camPos.y));
             Rect view = TerraScale.ViewRect(rCam);
             bool spelunker = PlayerSys.Senses.Spelunker(room);

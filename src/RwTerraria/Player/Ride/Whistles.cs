@@ -16,7 +16,7 @@ namespace RwTerraria.PlayerSys
         {
             if (type == RwItems.WhistleDismiss) Followers.Dismiss(p);
             else Followers.Call(p, type == RwItems.WhistleGather);
-            Audio.SoundInstance s = Audio.TerraSound.PlayFile("sounds/whistle.wav", p.room, p.mainBodyChunk.pos);
+            Audio.SoundInstance s = Audio.TerraSound.PlayFile("sounds/whistle.wav", p.room, p.mainBodyChunk.pos, 0.6f);
             if (s != null) s.Pitch = Pitch[System.Array.IndexOf(Modes, type)];
         }
     }

@@ -24,7 +24,6 @@ namespace RwTerraria.Projectiles
             var list = new List<Info>();
             foreach (Proj p in host.All)
                 if (p.Active && p.Def.Minion && p.Item != null && Tracked(p.Type)) list.Add(new Info { Item = p.Item.Type, Prefix = p.Item.Prefix });
-            if (list.Count == 0) return;
             Pending.Clear();
             Pending.AddRange(list);
             _diedIn = host.Player.room?.game;

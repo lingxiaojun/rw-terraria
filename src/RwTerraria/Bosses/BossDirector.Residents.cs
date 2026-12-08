@@ -111,7 +111,7 @@ namespace RwTerraria.Bosses
             b.Note("calmed down");
         }
 
-        internal static bool Fighting(Creature c) => c != null && Bosses.Exists(b => b.Body == c && b.State == BossState.Fight);
+        internal static bool Fighting(Creature c) => BodyOf(c)?.State == BossState.Fight;
 
         private static void Leave(Boss b, string why)
         {
@@ -191,14 +191,14 @@ namespace RwTerraria.Bosses
 
         internal static bool Peaceful(Creature c, Player p)
         {
-            Boss b = Bosses.Find(x => x.Body == c);
+            Boss b = BodyOf(c);
             return b != null && b.Def.Resident && b.State == BossState.Present && !Hostile(b, p);
         }
 
         internal static bool Readout(Creature c, Player p, out float comm, out float like)
         {
             comm = like = 0f;
-            Boss b = Bosses.Find(x => x.Body == c);
+            Boss b = BodyOf(c);
             if (b == null || !Kin(b)) return false;
             comm = Comm(b, p);
             like = Like(b, p);
@@ -220,36 +220,26 @@ namespace RwTerraria.Bosses
 
         private static Room CalledRoom(Boss b, RainWorldGame game)
         {
+            if (b.Def.Home == "sky") return b.CalledBy.room;
             AbstractRoom ar = game.world.GetAbstractRoom(b.Def.Room);
             if (ar == null) return null;
             if (ar.realizedRoom == null) game.world.ActivateRoom(ar);
             return ar.realizedRoom;
         }
 
-        internal static int Call(Player p, List<AbstractRoom> rooms, bool sky, int room, out bool flyer)
+        internal static List<Boss> Callable(Player p)
         {
             RainWorldGame game = p.abstractCreature.world.game;
-            int called = 0;
-            flyer = false;
-            foreach (Boss b in Bosses)
-            {
-                if (called >= room) break;
-                CreatureTemplate.Type t = b.Def.MonsterDef?.Body?.Template;
-                bool vulture = t == CreatureTemplate.Type.Vulture || t == CreatureTemplate.Type.KingVulture;
-                if (b.CalledBy == p)
-                {
-                    called++;
-                    flyer |= vulture;
-                    continue;
-                }
-                if (!b.Def.Resident || b.State != BossState.Idle || b.CalledBy != null || Down(game, b.Def) || !b.Def.InRegion(game.world.region?.name) || !Friendly(b, p)) continue;
-                if (!(vulture && sky) && !rooms.Exists(r => r.name == b.Def.Room)) continue;
-                b.CalledBy = p;
-                called++;
-                flyer |= vulture;
-                b.Note("called by whistle");
-            }
-            return called;
+            return Bosses.FindAll(b => b.Def.Resident && b.State == BossState.Idle && b.CalledBy == null && !Down(game, b.Def)
+                && b.Def.InRegion(game.world.region?.name) && Friendly(b, p));
+        }
+
+        internal static List<Boss> Called(Player p) => Bosses.FindAll(b => b.CalledBy == p);
+
+        internal static void Summon(Boss b, Player p)
+        {
+            b.CalledBy = p;
+            b.Note("called by whistle");
         }
 
         internal static bool StaysHome(AbstractCreature ac, AbstractRoom r)

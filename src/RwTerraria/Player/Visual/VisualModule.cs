@@ -43,7 +43,8 @@ namespace RwTerraria.PlayerSys
             {
                 orig(self, sLeaser, rCam, timeStacker, camPos);
                 if (!Available || sLeaser.sprites == null || self.player.isNPC) return;
-                foreach (FSprite s in sLeaser.sprites) s.isVisible = false;
+                // 可见性每帧被重设，所以挪进不上舞台的容器来隐藏
+                foreach (FSprite s in sLeaser.sprites) if (s.container != Offstage) Offstage.AddChild(s);
             };
 
             // 云等背景景物与泰拉角色、NPC、投射物同在 Water 层，它的遮挡判断看不到这些，排在后面就会盖住它们，所以挪到层底并保持彼此先后
@@ -62,6 +63,8 @@ namespace RwTerraria.PlayerSys
                 }
             };
         }
+
+        private static readonly FContainer Offstage = new FContainer();
 
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FNode, object> Scenery = new System.Runtime.CompilerServices.ConditionalWeakTable<FNode, object>();
     }

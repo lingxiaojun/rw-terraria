@@ -78,7 +78,11 @@ namespace RwTerraria.Npcs
             }
         }
 
-        internal static NpcDef Get(string id) => All.Find(d => d.Id == id);
+        internal static NpcDef Get(string id)
+        {
+            foreach (NpcDef d in All) if (d.Id == id) return d;
+            return null;
+        }
 
         internal static HashSet<int> ShopItems()
         {

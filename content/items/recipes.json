@@ -975,7 +975,7 @@
           3
         ],
         [
-          "rw:Rock",
+          "rw:Masonry",
           1
         ]
       ]
@@ -1749,16 +1749,6 @@
         [
           "rw:Scrap",
           5
-        ]
-      ]
-    },
-    {
-      "item": "rw:Masonry",
-      "tile": -1,
-      "req": [
-        [
-          "rw:Rock",
-          1
         ]
       ]
     },

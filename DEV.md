@@ -12,14 +12,13 @@
 | 工具 | 产物 | 何时重跑 |
 |---|---|---|
 | ContentCheck | 无，构建和发版前自动检查内容 | — |
-| NavKey | 导航键，编译时自动算 | — |
 | TerraDump | 随模组部署，首次运行导出本机泰拉数据 | — |
 | ContentWiki | 内容百科网页（`tools/wiki.ps1`） | 看百科时 |
 | CityGen | `content/city/`：每房 30 套聚落布局 | 改了聚落规则或房间地形 |
 | TileMaterials | `content/materials/`：挖出砖石还是金属 | 改了区域或房间 |
 | BuildingArt | `content/items/sprites/building_*` | 改了建筑外观 |
 | MapGen | `content/map-flat.json`（不重叠的单层地图）、`mod/world/sb-rooms/`（裂隙房间）、`mod/world/ss-rooms/`（SS 清完腐化后的房间设置与重新渲染的关卡图，后者要 `local/drizzle`） | 改了区域、房间、月总战场或腐化清理规则 |
-| Clan | `mod/navcache/`：部族猫导航图（不入库，随模组发布）；另有模拟器与实机录像 | 改了建图代码或房间 |
+| Clan | `mod/navtmpl/`：部族猫跳跃模板（模拟器 `rec` 录制）；另有模拟器与实机录像 | 改了猫的移动物理 |
 
 ## 架构
 运行的是雨世界，泰拉是从主菜单开 “泰拉” 存档时才叠上去的一层。雨世界负责房间、雨、管道、生物与寻路，模组只挂钩接管；泰拉负责角色、物品、弹幕与 Boss，按泰拉重做，数据与贴图运行时从本机泰拉读取。

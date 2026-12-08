@@ -61,7 +61,11 @@ namespace RwTerraria.Bosses
             return null;
         }
 
-        internal static bool Holding(AbstractRoom r) => r != null && Bosses.Exists(b => b.Holding && b.Def.Room == r.name);
+        internal static bool Holding(AbstractRoom r)
+        {
+            if (r != null) foreach (Boss b in Bosses) if (b.Holding && b.Def.Room == r.name) return true;
+            return false;
+        }
 
         internal static bool Settled(Room room) => room.game != _game || room.world == _world && !Holding(room.abstractRoom);
 
@@ -98,7 +102,11 @@ namespace RwTerraria.Bosses
             return b;
         }
 
-        internal static Boss Get(string id) => Bosses.Find(b => b.Def.Id == id);
+        internal static Boss Get(string id)
+        {
+            foreach (Boss b in Bosses) if (b.Def.Id == id) return b;
+            return null;
+        }
 
         internal static BossDef Def(string id) => LoadDefs().Find(d => d.Id == id);
 
@@ -126,7 +134,11 @@ namespace RwTerraria.Bosses
             return any;
         }
 
-        internal static bool SoloArena(string room) => Bosses.Exists(b => b.Def.Solo && b.Def.Room == room);
+        internal static bool SoloArena(string room)
+        {
+            foreach (Boss b in Bosses) if (b.Def.Solo && b.Def.Room == room) return true;
+            return false;
+        }
 
         internal static bool IsBody(Creature c)
         {
@@ -280,13 +292,19 @@ namespace RwTerraria.Bosses
             return PlayerSys.TerraPlayers.Prefer(game, p => room != null && !p.dead && p.room?.abstractRoom.name == room);
         }
 
-        internal static string BossIdOf(Creature c) => c == null ? null : Bosses.Find(b => b.Body == c)?.Def.Id;
+        private static Boss BodyOf(Creature c)
+        {
+            if (c != null) foreach (Boss b in Bosses) if (b.Body == c) return b;
+            return null;
+        }
 
-        internal static float[] PartsOf(Creature c) => c == null ? null : Bosses.Find(b => b.Body == c)?.Parts;
+        internal static string BossIdOf(Creature c) => BodyOf(c)?.Def.Id;
+
+        internal static float[] PartsOf(Creature c) => BodyOf(c)?.Parts;
 
         internal static void PartHit(Creature body, int part)
         {
-            Boss b = Bosses.Find(x => x.Body == body);
+            Boss b = BodyOf(body);
             if (b != null && b.State == BossState.Fight) b.PartHit(part);
         }
 

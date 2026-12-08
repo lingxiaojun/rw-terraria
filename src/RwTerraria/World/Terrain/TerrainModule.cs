@@ -21,6 +21,7 @@ namespace RwTerraria.WorldSys
                 orig(self);
             };
             LevelPainter.Enable();
+            LevelPreload.Enable();
             Decorations.Enable();
             OreMap.Enable();
             OreView.Enable();

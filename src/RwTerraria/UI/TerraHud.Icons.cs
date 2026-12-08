@@ -46,6 +46,7 @@ namespace RwTerraria.UI
         private void ToggleInfo(int icon)
         {
             if (!TerraSettings.HiddenInfo.Remove(icon)) TerraSettings.HiddenInfo.Add(icon);
+            _infoStale = true;
             TerraSettings.Save();
             Audio.TerraSound.PlayUi(Audio.TerraSoundID.MenuTick);
         }

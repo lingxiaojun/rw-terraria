@@ -1,9 +1,10 @@
 namespace RwTerraria.Tribes
 {
-    // 原版把 NPC 猫的所作所为都记在 0 号玩家头上，这里让社群好感只由真玩家改；拾荒者初见族猫时偏友好。
+    // 社群好感只由真玩家改；拾荒者对族猫的好感锁定
     internal static class NpcDeeds
     {
         private static int _npc;
+        private const float ScavLike = 0.8f;
 
         internal static void Enable()
         {
@@ -20,15 +21,7 @@ namespace RwTerraria.Tribes
                 if (!Npc(player)) orig(self, player, amount);
             };
             On.ScavengerAI.LikeOfPlayer += (orig, self, rel) =>
-            {
-                if (rel.trackerRep?.representedCreature is AbstractCreature a && Clans.CatOf(a) != null && self.creature.state.socialMemory is SocialMemory m && m.GetRelationship(a.ID) == null)
-                {
-                    SocialMemory.Relationship r = m.GetOrInitiateRelationship(a.ID);
-                    r.like = r.tempLike = 0.5f;
-                    r.know = 1f / 3f;
-                }
-                return orig(self, rel);
-            };
+                rel.trackerRep?.representedCreature is AbstractCreature a && Clans.CatOf(a) != null ? ScavLike : orig(self, rel);
             On.SocialEventRecognizer.CreaturePutItemOnGround += (orig, self, item, creature) =>
             {
                 if (!Npc(creature)) orig(self, item, creature);

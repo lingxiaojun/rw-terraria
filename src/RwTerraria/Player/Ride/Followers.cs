@@ -263,35 +263,58 @@ namespace RwTerraria.PlayerSys
                 return;
             }
             World world = p.room.world;
-            var added = new List<string>();
             bool sky = System.Array.Exists(p.room.abstractRoom.nodes, n => n.type == AbstractRoomNode.Type.SkyExit);
             List<AbstractRoom> near = Nearby(p.room.abstractRoom, world, Hops);
-            int bosses = Bosses.BossDirector.Call(p, near, sky, Max - list.Count, out bool flyer);
-            bool Room() => list.Count + bosses < Max;
-            void Take(AbstractCreature ac)
+            List<Bosses.Boss> called = Bosses.BossDirector.Called(p), bosses = Bosses.BossDirector.Callable(p);
+            var taken = new HashSet<string>(list.Select(f => Single(f.Ac.creatureTemplate.type)).Concat(called.Select(b => Single(b.Def.MonsterDef?.Body?.Template))));
+            int pending = called.Count;
+            void Take(Pick c)
             {
-                string one = Single(ac);
-                if (one != null && list.Exists(f => Single(f.Ac) == one)) return;
-                if (Room() && Add(p, ac)) added.Add(ac.creatureTemplate.type.value);
-            }
-            if (sky && !flyer)
-            {
-                var vultures = new List<AbstractCreature>();
-                foreach (AbstractRoom r in Nearby(p.room.abstractRoom, world, int.MaxValue)) Collect(r, p, vultures, true);
-                if (world.offScreenDen != null) Collect(world.offScreenDen, p, vultures, true);
-                if (vultures.Count > 0)
+                string one = Single(c.Type);
+                if (one != null && taken.Contains(one) || list.Count + pending >= Max) return;
+                if (c.Boss != null)
                 {
-                    Take(vultures[0]);
-                    if (Follows(vultures[0])) FlyIn(vultures[0], p);
+                    Bosses.BossDirector.Summon(c.Boss, p);
+                    pending++;
                 }
+                else if (!Add(p, c.Ac)) return;
+                else if (IsVulture(c.Type)) FlyIn(c.Ac, p);
+                if (one != null) taken.Add(one);
             }
-            var others = new List<AbstractCreature>();
-            foreach (AbstractRoom r in near) Collect(r, p, others, false);
-            float Dist(AbstractCreature ac) => ac.realizedCreature is Creature c && c.room == p.room ? Vector2.Distance(c.mainBodyChunk.pos, p.mainBodyChunk.pos) : 0f;
-            List<AbstractCreature> order = others.OrderBy(ac => ac.creatureTemplate.TopAncestor().type == CreatureTemplate.Type.LizardTemplate ? 0 : 1)
-                .ThenBy(ac => near.IndexOf(ac.Room)).ThenBy(Dist).ToList();
-            if (OpenWater(p) && order.Find(ac => ac.creatureTemplate.type == CreatureTemplate.Type.JetFish) is AbstractCreature fish) Take(fish);
-            foreach (AbstractCreature ac in order) Take(ac);
+            if (sky)
+            {
+                List<AbstractRoom> all = Nearby(p.room.abstractRoom, world, int.MaxValue);
+                if (world.offScreenDen != null) all.Add(world.offScreenDen);
+                Pick first = Picks(all, p, bosses, true).OrderBy(c => all.IndexOf(c.Room)).FirstOrDefault();
+                if (first != null) Take(first);
+            }
+            float Dist(Pick c) => c.Ac?.realizedCreature is Creature x && x.room == p.room ? Vector2.Distance(x.mainBodyChunk.pos, p.mainBodyChunk.pos) : 0f;
+            List<Pick> order = Picks(near, p, bosses, false).OrderBy(c => StaticWorld.GetCreatureTemplate(c.Type).TopAncestor().type == CreatureTemplate.Type.LizardTemplate ? 0 : 1)
+                .ThenBy(c => near.IndexOf(c.Room)).ThenBy(Dist).ToList();
+            if (OpenWater(p) && order.Find(c => c.Type == CreatureTemplate.Type.JetFish) is Pick fish) Take(fish);
+            foreach (Pick c in order) Take(c);
+        }
+
+        private sealed class Pick
+        {
+            internal AbstractCreature Ac;
+            internal Bosses.Boss Boss;
+            internal AbstractRoom Room;
+            internal CreatureTemplate.Type Type;
+        }
+
+        private static List<Pick> Picks(List<AbstractRoom> rooms, Player p, List<Bosses.Boss> bosses, bool vultures)
+        {
+            var found = new List<AbstractCreature>();
+            foreach (AbstractRoom r in rooms) Collect(r, p, found, vultures);
+            List<Pick> picks = found.Select(ac => new Pick { Ac = ac, Room = ac.Room, Type = ac.creatureTemplate.type }).ToList();
+            foreach (Bosses.Boss b in bosses)
+            {
+                CreatureTemplate.Type t = b.Def.MonsterDef?.Body?.Template;
+                AbstractRoom home = rooms.Find(r => r.name == b.Def.Room);
+                if (t != null && home != null && IsVulture(t) == vultures) picks.Add(new Pick { Boss = b, Room = home, Type = t });
+            }
+            return picks;
         }
 
         // 房外的秃鹫照原版远飞计时要十几秒：叫到就从玩家头顶最近的天空入口飞进来
@@ -299,28 +322,50 @@ namespace RwTerraria.PlayerSys
         {
             AbstractRoom r = p.room.abstractRoom;
             if (ac.realizedCreature != null || ac.Room == r) return;
-            int node = -1;
-            float best = float.MaxValue;
-            for (int i = 0; i < r.nodes.Length; i++)
-            {
-                if (r.nodes[i].type != AbstractRoomNode.Type.SkyExit) continue;
-                float d = Mathf.Abs(p.room.LocalCoordinateOfNode(i).x - p.abstractCreature.pos.x);
-                if (d < best) { best = d; node = i; }
-            }
+            int node = SkyExit(p.room, p.abstractCreature.pos.x);
             if (node < 0) return;
             if (ac.InDen) ac.Room.MoveEntityOutOfDen(ac);
             ac.Move(new WorldCoordinate(r.index, -1, -1, node));
         }
 
-        private static bool OpenWater(Player p) => p.room.water && (p.mainBodyChunk.submersion > 0f || p.room.FloatWaterLevel(p.mainBodyChunk.pos) > p.room.PixelHeight / 3f);
-
-        private static string Single(AbstractCreature ac)
+        internal static int SkyExit(Room room, int x)
         {
-            CreatureTemplate.Type t = ac.creatureTemplate.type;
-            return IsVulture(ac) ? "vulture" : t == CreatureTemplate.Type.JetFish ? "jetfish" : t == CreatureTemplate.Type.CicadaA || t == CreatureTemplate.Type.CicadaB ? "cicada" : null;
+            int node = -1;
+            float best = float.MaxValue;
+            for (int i = 0; i < room.abstractRoom.nodes.Length; i++)
+            {
+                if (room.abstractRoom.nodes[i].type != AbstractRoomNode.Type.SkyExit) continue;
+                float d = Mathf.Abs(room.LocalCoordinateOfNode(i).x - x);
+                if (d < best) { best = d; node = i; }
+            }
+            return node;
         }
 
-        private static bool IsVulture(AbstractCreature ac) => ac.creatureTemplate.type == CreatureTemplate.Type.Vulture || ac.creatureTemplate.type == CreatureTemplate.Type.KingVulture;
+        private static bool OpenWater(Player p) => p.room.water && (p.mainBodyChunk.submersion > 0f || p.room.FloatWaterLevel(p.mainBodyChunk.pos) > p.room.PixelHeight / 3f);
+
+        private static string Single(CreatureTemplate.Type t) =>
+            IsVulture(t) ? "vulture" : t == CreatureTemplate.Type.JetFish ? "jetfish" : t == CreatureTemplate.Type.CicadaA || t == CreatureTemplate.Type.CicadaB ? "cicada" : null;
+
+        private static bool IsVulture(CreatureTemplate.Type t) => t == CreatureTemplate.Type.Vulture || t == CreatureTemplate.Type.KingVulture;
+
+        internal static void Company(Player p, List<AbstractCreature> into)
+        {
+            AbstractCreature steed = Riding.Of(p)?.Steed?.abstractCreature;
+            if (Lists.TryGetValue(p, out List<Follow> list))
+                foreach (Follow f in list)
+                    if (f.Ac != steed) into.Add(f.Ac);
+            World world = p.abstractCreature.world;
+            Tribes.Roster roster = Tribes.Roster.Of(world.game);
+            foreach (Tribes.Clan clan in roster.Clans)
+                if (clan.Id == roster.Following)
+                    foreach (Tribes.Cat cat in clan.Cats)
+                        if (cat.Body != null && cat.Living) into.Add(cat.Body);
+            if (world.scavengersWorldAI == null) return;
+            foreach (ScavengerAbstractAI.ScavengerSquad squad in world.scavengersWorldAI.playerAssignedSquads)
+                if (squad.targetCreature == p.abstractCreature && squad.missionType == ScavengerAbstractAI.ScavengerSquad.MissionID.ProtectCreature)
+                    foreach (AbstractCreature ac in squad.members)
+                        if (ac.state.alive) into.Add(ac);
+        }
 
         internal static void Dismiss(Player p)
         {
@@ -367,7 +412,7 @@ namespace RwTerraria.PlayerSys
                 if (e is AbstractCreature ac) all.Add(ac);
             foreach (AbstractCreature ac in all)
                 if (ac.state.alive && !found.Contains(ac) && !Leaders.TryGetValue(ac, out _) && Riding.RiderOf(ac.realizedCreature) == null
-                    && IsVulture(ac) == vultures
+                    && IsVulture(ac.creatureTemplate.type) == vultures
                     && Riding.Befriends(ac, p))
                     found.Add(ac);
         }
@@ -382,7 +427,7 @@ namespace RwTerraria.PlayerSys
                 foreach (Creature c in old) hits.Remove(c);
             }
             if (!Lists.TryGetValue(p, out List<Follow> list) || list.Count == 0) return;
-            bool raining = p.room != null && p.room.world.rainCycle.TimeUntilRain <= 0;
+            bool raining = p.room != null && p.room.world.rainCycle.TimeUntilRain <= 100 * 40;
             bool dead = p.dead || PlayerHealth.For(p).Dead;
             for (int i = list.Count - 1; i >= 0; i--)
             {

@@ -160,7 +160,7 @@ namespace RwTerraria.PlayerSys
                     : inward.y < 0f ? TerraInput.IsHeld(TerraAction.Down) : TerraInput.IsHeld(TerraAction.Up);
                 bool hooked = r == null && Projectiles.Grapples.LatchedOn(p, z.Entrance);
                 if (!held && !hooked) continue;
-                if (Sealed(p.room, z) || !(hooked ? LineClear(p, z) && (InReach(p, z.Entrance) || TerraBody.Of(p).GrappleStalled) : Touches(z, lo, hi))) continue;
+                if (Sealed(p.room, z) || !(hooked ? LineClear(p, z) && (InReach(p, z.Entrance) || TerraBody.Of(p).GrappleStalled) : Touches(z, lo, hi) || r != null && Riding.AtMouth(r, z.Entrance))) continue;
                 return z;
             }
             return null;

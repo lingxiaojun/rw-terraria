@@ -72,7 +72,8 @@ namespace RwTerraria.WorldSys
             if (_ticks > TimeoutTicks) { Log.Info("room warp wait: " + State(p, a)); Finish(false, "roomTimeout"); return; }
             if (a.realizedRoom == null) { p.room.world.ActivateRoom(a); return; }
             Room dest = a.realizedRoom;
-            if (!dest.ReadyForPlayer || !dest.shortCutsReady || !dest.readyForAI || !Bosses.BossDirector.Settled(dest)) return;
+            LevelPreload.Start(dest);
+            if (!dest.ReadyForPlayer || !dest.shortCutsReady || !dest.readyForAI || !Bosses.BossDirector.Settled(dest) || !LevelPainter.Prepared(dest)) return;
             Vector2? pos = _where(dest);
             if (!pos.HasValue) { Finish(false, "noSpot"); return; }
             Move(p, dest, pos.Value);
@@ -136,7 +137,7 @@ namespace RwTerraria.WorldSys
         {
             for (int i = 0; i < p.grasps.Length; i++)
                 if (p.grasps[i] != null) p.ReleaseGrasp(i);
-            for (int i = p.grabbedBy.Count - 1; i >= 0; i--) p.grabbedBy[i].Release();
+            PlayerSys.RwHolds.BreakFree(p);
             foreach (AbstractPhysicalObject connected in p.abstractCreature.GetAllConnectedObjects())
                 if (connected != p.abstractCreature && connected.realizedObject is Spear spear && spear.mode == Weapon.Mode.StuckInCreature)
                     spear.ChangeMode(Weapon.Mode.Free);

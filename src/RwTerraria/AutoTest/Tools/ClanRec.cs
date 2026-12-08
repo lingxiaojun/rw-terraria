@@ -10,8 +10,10 @@ namespace RwTerraria.AutoTest
     {
         private static Clan _clan;
         private static string _dir;
-        private static int _left, _frame;
-        private static double _cats;
+        private static int _left, _frame, _rainAt;
+        private static double _cats, _worst; private static string _worstWho = "-"; private static double[] _sections;
+
+        private static double[] Sections() => new[] { CatHunt.AssignMs, Peril.SnapMs, Clans.UpdateMs, CatNav.Lanes.ScanMs, Clans.LifeMs, CatBrain.ThinkMs, CatBrain.PressMs, CatRoute.DriveMs, CatBrain.SettleMs, CatHunt.RescueMs };
         private static string _ledger;
         private static bool _mine, _eyes;
         private static MonoMod.RuntimeDetour.Hook _frameHook;
@@ -51,7 +53,7 @@ namespace RwTerraria.AutoTest
         private static void Frame(Action<RoomCamera> orig, RoomCamera cam)
         {
             if (_left <= 0 || _eyes) { orig(cam); return; }
-            if (!(_clan?.Lead?.Body?.realizedCreature is Player lead) || lead.room != cam.room || lead.inShortcut) return;
+            if (!(_clan?.Life.Head?.Body?.realizedCreature is Player lead) || lead.room != cam.room || lead.inShortcut) return;
             if (lead.room != _aimRoom) Aim(lead);
             UnityEngine.Vector2 at = lead.mainBodyChunk.pos, half = Half(lead.room) * 0.85f;
             var fields = SBCameraScroll.RoomCameraMod.GetFields(cam);
@@ -62,9 +64,8 @@ namespace RwTerraria.AutoTest
         private const int Tail = 200, StuckTicks = 2400;
         private static readonly System.Collections.Generic.Dictionary<Cat, (UnityEngine.Vector2 at, long since)> _still = new System.Collections.Generic.Dictionary<Cat, (UnityEngine.Vector2, long)>();
 
-        // 族群在过夜、这只猫已停在自己的睡位上（离屏的到了床房就算）
         private static bool Abed(Cat c) => c.Body?.Room is AbstractRoom r && c.Clan.Life.Sleeps(c, r)
-            && (!(c.Body.realizedCreature is Player p) || p.room != null && CatRoute.Here(p) is string at && at == CatBrain.Berth(c, p.room));
+            && (!(c.Body.realizedCreature is Player p) || p.room != null && CatRoute.Bed(c, p.room) is RWCustom.IntVector2 bed && CatRoute.Goal(p)?.Contains(bed) == true && CatRoute.Arrived(p));
 
         // 到了睡位、死了，或在避难所外原地不动满 StuckTicks 拍（卡死），都算尘埃落定
         private static bool Settled(long now) => _clan.Cats.All(c => !c.Living || Abed(c) || _still.TryGetValue(c, out var s) && now - s.since >= StuckTicks);
@@ -117,7 +118,7 @@ namespace RwTerraria.AutoTest
         private static string Foes(Player p) => p.room == null ? "" : string.Join(" ", p.room.abstractRoom.creatures.Select(a => a.realizedCreature).Where(x => x != null && !(x is Player) && x.room == p.room && !x.dead && Tribes.CatHunt.Intent(x) > 0)
             .Select(x => $"{Who(x)}:{Tribes.CatHunt.Intent(x)}:{(Tribes.CatFoe.ArriveTrace(x, p.room.GetTilePosition(p.mainBodyChunk.pos)) is float t ? (t == float.MaxValue ? "无" : t.ToString("0")) : "算中")}"));
 
-        internal const string Head = "clock,who,room,x,y,behavior,grasp,node,door,chief,stomach,phase,anchor,goal,follow,stake,bed,carry,sleep,grabbed,stun,risk,unseen,lost,plan,nav,mindCarry,press,roomCap,shelter,foes,hungry,job,stamina,pose,fetch,options,worm\n";
+        internal const string Head = "clock,who,room,x,y,behavior,grasp,node,door,head,stomach,phase,anchor,goal,stake,bed,carry,sleep,grabbed,stun,risk,unseen,lost,plan,nav,mindCarry,press,roomCap,shelter,foes,hungry,job,stamina,pose,fetch,options,worm,gdist\n";
 
         private static string Who(PhysicalObject o) => o is Creature c ? Who(c) : o?.abstractPhysicalObject.type.value ?? "";
         private static string Who(Creature c) => c == null ? "" : c is Player q ? $"{q.SlugCatClass.value}{q.abstractCreature.ID.number % 1000}" : Who(c.abstractCreature);
@@ -209,9 +210,9 @@ namespace RwTerraria.AutoTest
             if (!(p.AI?.grabTarget is PhysicalObject o) || p.room == null) return "";
             RWCustom.IntVector2 t = p.room.GetTilePosition(o.firstChunk.pos);
             var spots = CatRoute.GrabSpots(p, o);
-            string at = CatRoute.At(p);
+            RWCustom.IntVector2? at = CatRoute.At(p);
             float gap = o.bodyChunks.Min(c => UnityEngine.Vector2.Distance(p.bodyChunks[0].pos, c.pos) - c.rad);
-            return $"{o.GetType().Name}@{t.x};{t.y}({p.room.GetTile(t).Terrain}{(o.room != p.room ? " 不在本房" : "")}) 点{spots.Count}[{string.Join(" ", spots.Take(3))}]{(at != null && spots.Contains(at) ? " 在点上" : "")} 差{gap:0} 拿{(p.CanIPickThisUp(o) ? 1 : 0)} 抓{(p.NPCGrabCheck(o) ? 1 : 0)} 够{(CatRoute.CanGrab(p, o) ? 1 : 0)}{(o.grabbedBy.Count > 0 ? " 被抓着" : "")}";
+            return $"{o.GetType().Name}@{t.x};{t.y}({p.room.GetTile(t).Terrain}{(o.room != p.room ? " 不在本房" : "")}) 点{spots.Count}[{string.Join(" ", spots.Take(3).Select(Tribes.CatNav.Nm))}]{(at is RWCustom.IntVector2 n && spots.Contains(n) ? " 在点上" : "")} 差{gap:0} 拿{(p.CanIPickThisUp(o) ? 1 : 0)} 抓{(p.NPCGrabCheck(o) ? 1 : 0)} 够{(CatRoute.CanGrab(p, o) ? 1 : 0)}{(o.grabbedBy.Count > 0 ? " 被抓着" : "")}";
         }
 
         private static string Worm(Player p)
@@ -221,11 +222,16 @@ namespace RwTerraria.AutoTest
             foreach (UpdatableAndDeletable o in p.room.updateList)
                 if (o is WormGrass g)
                     foreach (WormGrass.WormGrassPatch pt in g.patches) { if (pt.trackedCreatures.Exists(t => t.creature == p)) tracked++; bit += pt.worms.Count(w => w.attachedChunk?.owner == p); }
-            float d = Tribes.Peril.Grass(p), share = Tribes.NavWorms.Shares(new Tribes.NavCat(p), p.bodyChunks[0].pos, p.bodyChunks[1].pos);
+            float d = Tribes.Peril.Grass(p), share = CatRoute.Graph(p) is Tribes.CatNav.NavGraph ng ? Tribes.CatNav.GrassAt(ng, p.bodyChunks[0].pos, p.bodyChunks[1].pos) : 0f;
             return d == 0f && tracked == 0 && bit == 0 && share == 0f ? "" : $"剂{d:0.00} 跟{tracked} 咬{bit} 份{share:0}";
         }
 
-        private static string Follow(Player p) => p?.AI is MoreSlugcats.SlugNPCAI ai && ai.behaviorType == MoreSlugcats.SlugNPCAI.BehaviorType.Following ? ai.friendTracker.friendDest.Tile.ToString().Replace(",", "") : "";
+        private static string Gdist(Player p)
+        {
+            if (p.room == null || !(CatRoute.Goal(p) is System.Collections.Generic.HashSet<RWCustom.IntVector2> goal) || goal.Count == 0) return "";
+            RWCustom.IntVector2 at = p.room.GetTilePosition(p.mainBodyChunk.pos);
+            return goal.Min(n => RWCustom.Custom.ManhattanDistance(at, Tribes.CatNav.T(n))).ToString();
+        }
 
         internal static string Rows(Clan clan, RainWorldGame game)
         {
@@ -236,13 +242,13 @@ namespace RwTerraria.AutoTest
             {
                 if (!c.Living || c.Body == null) continue;
                 var at = c.Body.pos.Tile; Player p = c.Body.realizedCreature as Player;
-                string chief = (c == clan.Lead ? "酋" : "") + (c == life.Van ? "先" : ""), common = $"{c.Mind.Door?.ToString().Replace(",", "")}{(c.Mind.Door != null && !c.Mind.DoorOpen ? "等" : "")},{chief},{c.Stomach},{phase},{anchor},{life.Goal?.name},{Follow(c.Body.realizedCreature as Player)},{stake},{life.Bed(c)?.name}{(c.Body?.realizedCreature is Player bp && bp.room != null && Tribes.CatBrain.Berth(c, bp.room) is string berth ? " 位" + berth.Replace(",", ";") : "")}";
+                string head = (c == life.Head ? "领" : "") + (c == life.Van ? "先" : ""), common = $"{c.Mind.Door?.ToString().Replace(",", "")}{(c.Mind.Door != null && !c.Mind.DoorOpen ? "等" : "")},{head},{c.Stomach},{phase},{anchor},{life.Goal?.name},{stake},{life.Bed?.name}{(c.Body?.realizedCreature is Player bp && bp.room != null && CatRoute.Bed(c, bp.room) is RWCustom.IntVector2 bed ? " 位" + Tribes.CatNav.Nm(bed).Replace(",", ";") : "")}";
                 if (p == null) { sb.Append($"{game.clock},{Who(c.Body)},{c.Body.Room?.name},{at.x},{at.y},离屏,,,{common},,,,,,{c.Mind.Due - game.clock},,,,{Who(c.Mind.Carry)},,,,,,,\n"); continue; }
                 if (_met.Add(c) && p.abstractCreature.personality is var ps) sb.Append($"{game.clock},事件,{Who(p)} 性格 同情{ps.sympathy:0.00} 攻击{ps.aggression:0.00} 胆{ps.bravery:0.00} 精力{ps.energy:0.00} 紧张{ps.nervous:0.00} 支配{ps.dominance:0.00}\n");
                 string carry = p.slugOnBack?.slugcat is Player s ? "背" + Who(s) : p.onBack is Player b ? "被" + Who(b) : "" + (p.isSlugpup && c.Mind.BearWhy != null ? " 谁背[" + c.Mind.BearWhy + "]" : "");
                 var q = p.room == null ? null : CatHunt.Brief(clan, p.room);
                 string plan = q is var (at0, fight, leave, blind, stay) ? $"{at0} {(fight ? "打" : "撤")}{(leave ? " 走" : "")}{(blind ? " 盲" : "")} 留{stay:0.00} 的{Who(CatHunt.Assigned(c, p.room))} {CatHunt.WhyTrace(c, p.room)}" : "";
-                sb.Append($"{game.clock},{Who(p)},{p.room?.abstractRoom.name},{at.x},{at.y},{p.AI?.behaviorType},{p.grasps[0]?.grabbed?.GetType().Name},{Csv(CatRoute.At(p))},{common},{carry},{(Abed(c) ? 1 : 0)},{(p.grabbedBy.Count > 0 ? Who(p.grabbedBy[0].grabber) : "")},{p.stun},{(p.room == null ? -1 : Math.Min(9f, CatHunt.Shelter(p, c))):0.00},,{(CatRoute.Unreachable(p) ? 1 : 0)},{Csv(plan)},{Csv(CatRoute.Dbg(p))},{Who(c.Mind.Carry)},{Press(p, c, game.clock)},{(p.room == null ? "" : ClanRooms.Capacity(p.room.abstractRoom).ToString())},{Csv(CatHunt.ShelterTrace(p, c))},{Csv(Foes(p))},{(c.Hungry ? 1 : 0)},{Who(p.room == null ? null : Tribes.CatHunt.JobTrace(c, p.room))},{p.aerobicLevel:0.00}{(p.exhausted ? "累" : "")}{(p.gourmandExhausted ? "瘫" : "")}{(p.lungsExhausted ? "喘" : "")},{Csv(Pose(p))},{Csv(Fetch(p))},{Csv(c.Mind.Options)},{Worm(p)}\n");
+                sb.Append($"{game.clock},{Who(p)},{p.room?.abstractRoom.name},{at.x},{at.y},{p.AI?.behaviorType},{p.grasps[0]?.grabbed?.GetType().Name}/{p.grasps[1]?.grabbed?.GetType().Name}/{(p.spearOnBack?.HasASpear == true ? "Spear" : p.slugOnBack?.HasASlug == true ? "Slugpup" : "")},{Csv(CatRoute.At(p) is RWCustom.IntVector2 node ? Tribes.CatNav.Nm(node) : null)},{common},{carry},{(Abed(c) ? 1 : 0)},{(p.grabbedBy.Count > 0 ? Who(p.grabbedBy[0].grabber) : "")},{p.stun},{(p.room == null ? -1 : Math.Min(9f, CatHunt.Shelter(p, c))):0.00},,{(CatRoute.Unreachable(p) ? 1 : 0)},{Csv(plan)},{Csv(CatRoute.Dbg(p))},{Who(c.Mind.Carry)},{Press(p, c, game.clock)},{(p.room == null ? "" : ClanRooms.Capacity(p.room.abstractRoom).ToString())},{Csv(CatHunt.ShelterTrace(p, c))},{Csv(Foes(p))},{(c.Hungry ? 1 : 0)},{Who(p.room == null ? null : Tribes.CatHunt.JobTrace(c, p.room))},{p.aerobicLevel:0.00}{(p.exhausted ? "累" : "")}{(p.gourmandExhausted ? "瘫" : "")}{(p.lungsExhausted ? "喘" : "")},{Csv(Pose(p))},{Csv(Fetch(p))},{Csv(c.Mind.Options)},{Worm(p)},{Gdist(p)}\n");
             }
             if (life.Ledger != _ledger) { _ledger = life.Ledger; sb.Append($"{game.clock},账,{anchor},{Csv(_ledger)}\n"); }
             if (game.clock % 200 == 0)
@@ -267,32 +273,36 @@ namespace RwTerraria.AutoTest
             On.Player.Update += (orig, self, eu) =>
             {
                 if (!self.isNPC) { orig(self, eu); return; }
-                var sw = System.Diagnostics.Stopwatch.StartNew(); orig(self, eu); _cats += sw.Elapsed.TotalMilliseconds;
+                var sw = System.Diagnostics.Stopwatch.StartNew(); orig(self, eu); double t = sw.Elapsed.TotalMilliseconds; _cats += t;
+                if (t > _worst) { _worst = t; _worstWho = self.abstractCreature.ID.number.ToString(); }
             };
             On.RainWorldGame.Update += (orig, self) =>
             {
-                _cats = 0; CatHunt.AssignMs = 0; int gc = System.GC.CollectionCount(0);
+                _cats = 0; _worst = 0; _worstWho = "-"; int gc = System.GC.CollectionCount(0);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 orig(self);
                 double ms = sw.Elapsed.TotalMilliseconds;
                 if (_left <= 0 && _zoom0 is float zoom0) { _zoom0 = null; SetZoom(self.cameras[0], zoom0); }
                 if (_left <= 0 || self.GamePaused || _clan == null) return;
+                if (_rainAt > 0 && --_rainAt == 0) { self.world.rainCycle.timer = self.world.rainCycle.cycleLength + 10; _rainAt = -1; }
                 RoomCamera cam = self.cameras[0];
-                if (!_eyes && _clan.Lead?.Body is AbstractCreature la && la.realizedCreature is Creature lc && lc.room != null)
+                if (!_eyes && _clan.Life.Head?.Body is AbstractCreature la && la.realizedCreature is Creature lc && lc.room != null)
                 {
                     if (lc is Player lp && lp.room == cam.room && !lp.inShortcut) Aim(lp);
                     if (lc.room != cam.room && lc.room.CameraViewingPoint(lc.mainBodyChunk.pos) is int at && at >= 0) { _mine = true; cam.MoveCamera(lc.room, at); _mine = false; }
                 }
                 if (self.clock % 2 == 0) Trace(Rows(_clan, self));
                 Track(self.clock);
-                if (!_eyes && _left > Tail && Settled(self.clock))
+                if (!_eyes && _rainAt == 0 && _left > Tail && Settled(self.clock))
                 {
                     int stuck = _clan.Cats.Count(c => c.Living && !Abed(c));
                     Runner.Write($"clanRec: clan {(!_clan.Cats.Any(c => c.Living) ? "all dead" : stuck > 0 ? $"settled, {stuck} stuck for {StuckTicks} ticks" : "all in their berths")}, stopping in {Tail} ticks");
                     _left = Tail;
                 }
                 _left--;
-                File.AppendAllText(Path.Combine(_dir, "ticks.csv"), $"{_frame},{self.clock},{ms:0.00},{_cats:0.00},{System.GC.CollectionCount(0) - gc},{CatHunt.AssignMs:0.00},{cam.room?.abstractRoom.name}:{cam.currentCameraPosition}\n");
+                // 各段为与上一行之间的增量
+                double[] now = Sections(); string parts = string.Join(",", now.Select((v, i) => (v - _sections[i]).ToString("0.00"))); _sections = now;
+                File.AppendAllText(Path.Combine(_dir, "ticks.csv"), $"{_frame},{self.clock},{ms:0.00},{_cats:0.00},{System.GC.CollectionCount(0) - gc},{parts},{_worst:0.00},{_worstWho},{cam.room?.abstractRoom.name}:{cam.currentCameraPosition}\n");
                 UnityEngine.ScreenCapture.CaptureScreenshot(Path.Combine(_dir, $"f{_frame++:0000}.png"));
             };
 
@@ -305,7 +315,7 @@ namespace RwTerraria.AutoTest
                 var cats = a.Strs("cats"); var tiles = a.List("tiles");
                 for (int i = 0; i < cats.Count; i++)
                 {
-                    var cat = new Cat { Clan = _clan, Seed = 100000000 + i * 7919 + a.Int("seed", 1), Class = cats[i], Adult = cats[i] != MoreSlugcats.MoreSlugcatsEnums.SlugcatStatsName.Slugpup.value, Chief = i == 0, Food = a.Int("food", 4) };
+                    var cat = new Cat { Clan = _clan, Seed = 100000000 + i * 7919 + a.Int("seed", 1), Class = cats[i], Adult = cats[i] != MoreSlugcats.MoreSlugcatsEnums.SlugcatStatsName.Slugpup.value, Food = a.Int("food", 4) };
                     _clan.Cats.Add(cat);
                     var t = (System.Collections.Generic.List<object>)tiles[i];
                     Clans.Spawn(room.world, room.abstractRoom, cat, new RWCustom.IntVector2(System.Convert.ToInt32(t[0]), System.Convert.ToInt32(t[1])));
@@ -314,6 +324,7 @@ namespace RwTerraria.AutoTest
                 AbstractRoom goal = a.Has("goal") ? room.world.GetAbstractRoom(a.Str("goal", "")) : room.abstractRoom;
                 _clan.Life.Probe(room.abstractRoom, goal);
                 if (a.Has("goal") || a.Has("stay")) _clan.Life.ForcedGoal = goal;
+                _clan.Life.ForcedCamp = a.Bool("camp");
                 return () => true;
             });
             Steps.Register("navReady", a =>
@@ -326,13 +337,15 @@ namespace RwTerraria.AutoTest
                 _dir = Path.Combine(Runner.OutputDir, "frames");
                 Directory.CreateDirectory(_dir);
                 foreach (string f in Directory.GetFiles(_dir, "*.png")) File.Delete(f);
-                File.WriteAllText(Path.Combine(_dir, "ticks.csv"), "frame,clock,ms,cats,gc,plan,cam\n");
+                File.WriteAllText(Path.Combine(_dir, "ticks.csv"), "frame,clock,ms,cats,gc,plan,snap,clans,lanes,life,think,press,drive,settle,rescue,worst,worstId,cam\n");
+                _sections = Sections();
                 File.WriteAllText(Path.Combine(Runner.OutputDir, "trace.csv"), Head);
                 _left = a.Int("ticks", 400);
                 _aimRoom = null;
                 _zoom0 = SBCameraScroll.RoomCameraMod.camera_zoom;
                 _frame = 0;
                 _eyes = a.Bool("eyes");
+                _rainAt = a.Int("rainAt", 0);
                 return a.Bool("background") ? (Func<bool>)(() => true) : () => _left <= 0;
             });
             // 用开局区域里自然放下的部族

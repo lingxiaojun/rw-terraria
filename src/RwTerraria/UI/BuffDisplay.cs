@@ -26,7 +26,7 @@ namespace RwTerraria.UI
 
         private static bool Custom(int type) => type >= Items.RwItems.FirstId;
 
-        private static string Tex(int type) => Custom(type) ? "items/sprites/buff_" + type + ".png" : "Images/Buff_" + type;
+        private static string Tex(int type) => Custom(type) ? IdStrings.Of("items/sprites/buff_", type, ".png") : IdStrings.Of("Images/Buff_", type);
 
         internal void Layout(bool misc, int perColumn)
         {

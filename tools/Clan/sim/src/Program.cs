@@ -16,7 +16,6 @@ static class P
     const string AllCs = @"D:\Code\apps\rw-terraria\local\decompiled\all.cs";
     internal const string PersistentData = @"C:\Users\patat\AppData\LocalLow\Videocult\Rain World";
     const string ModConfigs = PersistentData + @"\ModConfigs\";
-    // simmod/plugins 放 SIMMOD 里的程序集，simmod/content 联到 SIMCONTENT（缺省仓库的 content）：内容按程序集目录的上一级找
     static readonly string SimMod = Path.Combine(Path.GetDirectoryName(typeof(P).Assembly.Location), "simmod");
     static readonly string ModBin = Path.Combine(SimMod, "plugins");
     static readonly string ModBuild = Environment.GetEnvironmentVariable("SIMMOD");
@@ -25,9 +24,9 @@ static class P
     static void LayOutMod()
     {
         Directory.CreateDirectory(ModBin);
-        foreach (string f in new[] { "RwTerraria.dll", "RwTerraria.pdb", "RwTerraria.navkey" }) if (File.Exists(Path.Combine(ModBuild, f))) File.Copy(Path.Combine(ModBuild, f), Path.Combine(ModBin, f), true);
-        string content = Path.Combine(SimMod, "content");
-        if (!Directory.Exists(content)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{content}\" \"{ModContent}\"") { CreateNoWindow = true, UseShellExecute = false }).WaitForExit();
+        foreach (string f in new[] { "RwTerraria.dll", "RwTerraria.pdb" }) if (File.Exists(Path.Combine(ModBuild, f))) File.Copy(Path.Combine(ModBuild, f), Path.Combine(ModBin, f), true);
+        foreach (var (link, to) in new[] { (Path.Combine(SimMod, "content"), ModContent), (Path.Combine(SimMod, "navtmpl"), Path.Combine(Path.GetDirectoryName(ModContent), "mod", "navtmpl")) })
+            if (!Directory.Exists(link)) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{to}\"") { CreateNoWindow = true, UseShellExecute = false }).WaitForExit();
     }
     static readonly List<IDisposable> Keep = new List<IDisposable>();
     internal static System.Random Rng = new System.Random(int.Parse(Environment.GetEnvironmentVariable("RNGSEED") ?? "1"));
@@ -36,7 +35,7 @@ static class P
     {
         string n = new AssemblyName(a.Name).Name;
         if (n == "Assembly-CSharp") return Assembly.LoadFrom(Patched + @"\Assembly-CSharp.dll");
-        foreach (string d in new[] { Patched, RW + @"\RainWorld_Data\Managed", RW + @"\BepInEx\core", RW + @"\BepInEx\plugins", @"E:\steam\steamapps\workshop\content\312520\3388224007\plugins", ModBin })
+        foreach (string d in new[] { Patched, RW + @"\RainWorld_Data\Managed", RW + @"\BepInEx\core", RW + @"\BepInEx\plugins", @"E:\steam\steamapps\workshop\content\312520\3388224007\plugins", @"E:\steam\steamapps\workshop\content\312520\2928752589\plugins", ModBin })
             if (File.Exists(d + "\\" + n + ".dll")) return Assembly.LoadFrom(d + "\\" + n + ".dll");
         return null;
     }
@@ -221,8 +220,6 @@ static class Run
         typeof(UnityEngine.Random).GetField("SimRng").SetValue(null, P.Rng);
         P.Stub(typeof(Player), "WatcherUpdate", null, new Action<Action<Player>, Player>((o, p) => { }));
         P.Stub(typeof(Application), "get_persistentDataPath", null, new Func<Func<string>, string>(o => Sandbox));
-        // 现场建的图存 simmod/navcache（run.sh 联到 gcache 按导航键分的目录），各局共用
-        P.Stub(typeof(RwTerraria.Tribes.NavStore), "get_CacheDir", null, new Func<Func<string>, string>(o => Path.Combine(Path.GetDirectoryName(typeof(P).Assembly.Location), "simmod", "navcache")));
         P.Stub(typeof(Application), "get_streamingAssetsPath", null, new Func<Func<string>, string>(o => StreamingAssets));
         // 给空目录：自动测试找不到配置就不启动，也碰不到真实游戏目录里别的会话的测试配置
         P.Stub(typeof(Application), "get_dataPath", null, new Func<Func<string>, string>(o => Path.Combine(Path.GetDirectoryName(typeof(P).Assembly.Location), "simgame", "RainWorld_Data")));
@@ -252,7 +249,7 @@ static class Run
     {
         Directory.CreateDirectory(to);
         foreach (string f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
-        foreach (string d in Directory.GetDirectories(from)) if (Path.GetFileName(d) != "backup" && Path.GetFileName(d) != "navcache") CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
+        foreach (string d in Directory.GetDirectories(from)) if (Path.GetFileName(d) != "backup") CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
     }
 
     internal static void Init()

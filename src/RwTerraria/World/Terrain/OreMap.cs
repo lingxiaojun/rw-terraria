@@ -195,12 +195,34 @@ namespace RwTerraria.WorldSys
             string name = room.abstractRoom.name;
             int w = Grid.Width, h = Grid.Height;
             if (RockyCache.TryGetValue(name, out bool[] cached) && cached.Length == w * h) return cached;
+            var paths = new string[room.cameraPositions.Length];
+            long stamp = (w * 31L + h) * 1009 + (long)(RockyBusy * 1000f);
+            for (int cam = 0; cam < paths.Length; cam++)
+            {
+                string p = WorldLoader.FindRoomFile(name, false, "_" + (cam + 1) + ".png", false);
+                if (p == null || !File.Exists(p)) continue;
+                paths[cam] = p;
+                stamp = unchecked(stamp * 31 + File.GetLastWriteTimeUtc(p).Ticks * 17 + new FileInfo(p).Length);
+            }
+            // 结果按图片版本存盘
+            string file = Path.Combine(Path.Combine(Path.Combine(Application.persistentDataPath, "rwterraria"), "rocky"), name + ".bin");
+            try
+            {
+                if (File.Exists(file))
+                    using (var r = new BinaryReader(File.OpenRead(file)))
+                        if (r.ReadInt64() == stamp)
+                        {
+                            byte[] bits = r.ReadBytes(w * h);
+                            if (bits.Length == w * h) return RockyCache[name] = Array.ConvertAll(bits, b => b != 0);
+                        }
+            }
+            catch (IOException) { }
             var busy = new float[w * h];
             for (int i = 0; i < busy.Length; i++) busy[i] = 1f;
-            for (int cam = 0; cam < room.cameraPositions.Length; cam++)
+            for (int cam = 0; cam < paths.Length; cam++)
             {
-                string path = WorldLoader.FindRoomFile(name, false, "_" + (cam + 1) + ".png", false);
-                if (path == null || !File.Exists(path)) continue;
+                string path = paths[cam];
+                if (path == null) continue;
                 var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
                 Color32[] px;
                 int iw, ih;
@@ -236,6 +258,16 @@ namespace RwTerraria.WorldSys
             var rocky = new bool[w * h];
             for (int i = 0; i < rocky.Length; i++) rocky[i] = busy[i] < RockyBusy;
             RockyCache[name] = rocky;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                using (var wr = new BinaryWriter(File.Create(file)))
+                {
+                    wr.Write(stamp);
+                    wr.Write(Array.ConvertAll(rocky, b => (byte)(b ? 1 : 0)));
+                }
+            }
+            catch (IOException) { }
             return rocky;
         }
 

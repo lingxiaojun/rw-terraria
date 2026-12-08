@@ -20,14 +20,12 @@ function Lock-Game([int]$MaxWaitMin = 30) {
 
 function Unlock-Game($m) { $m.ReleaseMutex(); $m.Dispose() }
 
-# 先过内容检查（几秒），再构建部署。$Out 为空时部署到游戏目录；否则部署到 $Out（发版用暂存目录）。
-function Build-Mod([string]$Out = "", [switch]$SkipCheck) {
+# 先过内容检查（几秒），再构建部署到游戏的模组文件夹。
+function Build-Mod([switch]$SkipCheck) {
     if (-not $SkipCheck) {
         dotnet run --project (Join-Path $Repo "tools\ContentCheck") -- $Repo
         if ($LASTEXITCODE -ne 0) { throw "内容检查未通过" }
     }
-    $deployArgs = @("-p:Deploy=true")
-    if ($Out) { $deployArgs += "-p:ModDir=$Out" }
-    dotnet build (Join-Path $Repo "src\RwTerraria") -v q -nologo @deployArgs
+    dotnet build (Join-Path $Repo "src\RwTerraria") -v q -nologo -p:Deploy=true
     if ($LASTEXITCODE -ne 0) { throw "构建失败" }
 }

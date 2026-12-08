@@ -184,7 +184,7 @@ namespace RwTerraria.WorldSys
             foreach (int m in add)
             {
                 dirty.Add(m);
-                if (cam != null && !s.DetachSeen.Contains(m) && SpawnShards(g, s, cam, m, !s.Restoring)) s.DetachSeen.Add(m);
+                if ((cam != null || s.Restoring) && !s.DetachSeen.Contains(m) && SpawnShards(g, s, cam, m, !s.Restoring)) s.DetachSeen.Add(m);
             }
         }
 
@@ -252,7 +252,7 @@ namespace RwTerraria.WorldSys
         }
 
         // 支撑须在主线程读：原地形会被门的开合改写
-        internal static void Prepare(FineGrid g, LevelSnapshot s)
+        internal static void Prepare(FineGrid g, LevelSnapshot s, Owners reuse = null)
         {
             int w = s.W, h = s.WritableH;
             int cx0 = Cell(s.CamX), cy0 = Cell(s.CamY), cw = Cell(s.CamX + w - 1) - cx0 + 1, ch = Cell(s.CamY + h - 1) - cy0 + 1;
@@ -266,7 +266,7 @@ namespace RwTerraria.WorldSys
                     cellWall[k] = cellSup[k] == Unowned && g.OrigNaturalWall(sx >> 1, sy >> 1) ? g.Index(sx >> 1, sy >> 1) : -1;
                 }
             int gridW = g.Width, tilesW = g.TilesW;
-            s.DecorOwners = System.Threading.Tasks.Task.Run(() => Build(s, cellSup, cellWall, cx0, cy0, cw, gridW, tilesW));
+            s.DecorOwners = System.Threading.Tasks.Task.Run(() => Build(s, cellSup, cellWall, cx0, cy0, cw, gridW, tilesW, reuse));
         }
 
         private static Owners For(FineGrid g, LevelSnapshot s)
@@ -275,14 +275,17 @@ namespace RwTerraria.WorldSys
             return s.DecorOwners.Result;
         }
 
-        private static Owners Build(LevelSnapshot s, int[] cellSup, int[] cellWall, int cx0, int cy0, int cw, int gridW, int tilesW)
+        internal static Owners Finished(LevelSnapshot s) =>
+            s?.DecorOwners is System.Threading.Tasks.Task<Owners> t && t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ? t.Result : null;
+
+        private static Owners Build(LevelSnapshot s, int[] cellSup, int[] cellWall, int cx0, int cy0, int cw, int gridW, int tilesW, Owners reuse)
         {
             int w = s.W, h = s.WritableH;
             var col = new int[w];
             var row = new int[h];
             for (int ix = 0; ix < w; ix++) col[ix] = Cell(ix + s.CamX) - cx0;
             for (int iy = 0; iy < h; iy++) row[iy] = (Cell(iy + s.CamY) - cy0) * cw;
-            var o = new Owners { Of = new int[w * h] };
+            var o = new Owners { Of = reuse?.Of?.Length == w * h ? reuse.Of : new int[w * h], Wall = reuse?.Wall?.Length == w * h ? reuse.Wall : null };
             var deco = new bool[w * h];
             for (int iy = 0; iy < h; iy++)
                 for (int ix = 0; ix < w; ix++)
@@ -339,7 +342,7 @@ namespace RwTerraria.WorldSys
         private static void BuildWalls(LevelSnapshot s, Owners o, int[] cellSup, int[] cellWall, int[] row, int[] col, int tilesW)
         {
             int w = s.W, h = s.WritableH;
-            o.Wall = new int[w * h];
+            if (o.Wall == null) o.Wall = new int[w * h];
             for (int p = 0; p < o.Wall.Length; p++) o.Wall[p] = -1;
             bool Art(int p) => !LevelPixel.IsSky(s.Pixels[p]) && LevelPixel.Depth(s.Pixels[p]) < FarDepth;
             int WallOf(int p) => cellWall[row[p / w] + col[p % w]];

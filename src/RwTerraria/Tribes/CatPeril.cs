@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using RWCustom;
 using UnityEngine;
+using static RwTerraria.Tribes.CatNav;
 
 namespace RwTerraria.Tribes
 {
@@ -10,7 +11,7 @@ namespace RwTerraria.Tribes
     {
         internal struct Trip
         {
-            internal float Ticks, Worm, WormNow, Linger, Rate; internal float[] Caught; internal Peril Owner; internal long At;
+            internal float Ticks, Worm; internal float[] Caught; internal Peril Owner; internal long At;
         }
 
         private sealed class Foe
@@ -29,24 +30,22 @@ namespace RwTerraria.Tribes
         private readonly float[] flightAt, trap, off;
         private static readonly GameTable<Room, Dictionary<(NavGraph, Player), (IntVector2 at, float[] map)>> terraMaps = new GameTable<Room, Dictionary<(NavGraph, Player), (IntVector2, float[])>>();
         private readonly byte[] filled;
+        private readonly float[][] once;
         private readonly float[][] cols, colp, colk, colks;
         private readonly CatFoe.Reach[] reach;
-        private Dictionary<int, float> blockedUntil;
-        private readonly float[] run, climb; private readonly int stamina; private readonly float air;
-        private readonly List<(CatFoe.Reach r, IntVector2 goal, float mob)> carriers;
-        private readonly IntVector2[] mine; private readonly float grass0; private readonly int plants;
+        private readonly float[] run, climb; private readonly int stamina; private readonly float breath; private readonly int air;
+        private readonly float grass0; private readonly int plants; private readonly OccView occ; private readonly int occVer;
         internal readonly long Origin;
         private readonly Vector2 me0, me1;
 
         internal int Count => key.Length + flights.Count;
         private int Size => 2 * Count + 1 + key.Length;
         private int Worm => 2 * Count;
-        internal int Flights => flights.Count;
-        internal float Within => within;
 
-        private Peril(Foe[] key, List<object> flying, List<CatFoe.Flight> flights, NavGraph g, Room room, Player p, float grass0, float air)
+        private Peril(Foe[] key, List<object> flying, List<CatFoe.Flight> flights, NavGraph g, Room room, Player p, float grass0, float breath, int air)
         {
-            this.key = key; this.flying = flying; this.flights = flights; this.g = g; this.room = room; this.air = air; me0 = p.bodyChunks[0].pos; me1 = p.bodyChunks[1].pos;
+            occVer = Lanes.Of(room).Version; occ = Lanes.Of(room).View(g, p, null);
+            this.key = key; this.flying = flying; this.flights = flights; this.g = g; this.room = room; this.breath = breath; this.air = air; me0 = p.bodyChunks[0].pos; me1 = p.bodyChunks[1].pos;
             (run, climb) = Tired(p); stamina = Stamina(p);
             Origin = room.game.clock;
             sigma = CatHunt.W("arriveSigma"); within = Ahead; haste = CatHunt.W("foeHaste"); margin = CatHunt.W("arriveMargin");
@@ -58,26 +57,16 @@ namespace RwTerraria.Tribes
             cols = new float[n][]; colp = new float[n][]; colk = new float[n][]; colks = new float[n][];
             for (int i = 0; i < n; i++)
                 if (reach[i] != null) (cols[i], colp[i], colk[i], colks[i]) = reach[i].Cols(g, key[i].Bites, tiles);
-            carriers = key.Where(k => k.Carrier).Select(k => CatFoe.Route(k.C)).Where(x => x != null).Select(x => x.Value).ToList();
-            mine = p.bodyChunks.Select(b => room.GetTilePosition(b.pos)).ToArray(); this.grass0 = grass0; plants = NavWorms.PlantsOf(room).Version;
+            once = new float[Count][];
+            for (int i = 0; i < Count; i++) once[i] = i < n && reach[i] != null ? reach[i].Once(g, key[i].Bites, off[i], tiles) : Unknown(tiles);
+            this.grass0 = grass0; plants = NavWorms.PlantsOf(room).Version;
         }
 
-        private Dictionary<int, float> Blocked()
+        internal static float[] Unknown(int n)
         {
-            if (blockedUntil != null) return blockedUntil;
-            var b = new Dictionary<int, float>();
-            int h = room.TileHeight;
-            void Put(int x, int y, float t)
-            {
-                if (x < 0 || y < 0 || x >= room.TileWidth || y >= h || System.Array.Exists(mine, m => m.x == x && m.y == y)) return;
-                b[x * h + y] = Mathf.Max(b.TryGetValue(x * h + y, out float u) ? u : 0f, t);
-            }
-            foreach (var r in carriers)
-                if (CatFoe.Path(r) is List<(IntVector2 at, float t)> path)
-                    foreach (var (at, t) in path)
-                        for (int dx = -1; dx <= 1; dx++)
-                            for (int dy = -1; dy <= 1; dy++) Put(at.x + dx, at.y + dy, t);
-            return blockedUntil = b;
+            var a = new float[n];
+            for (int i = 0; i < n; i++) a[i] = float.NaN;
+            return a;
         }
 
         private static List<object> Flying(Room room)
@@ -104,18 +93,20 @@ namespace RwTerraria.Tribes
 
         private static bool Soon(float a, float b) => a == b || Mathf.Abs(a - b) <= Mathf.Max(0.1f * Mathf.Max(a, b), 5f);
 
-        internal string Dbg => $"剂{grass0:0.00} 份{NavWorms.Shares(g.Cat, me0, me1) + NavWorms.PlantShares(NavWorms.PlantsOf(room), g.Cat, me0, me1):0}";
+        internal string Dbg => $"剂{grass0:0.00} 份{GrassAt(g, me0, me1) + NavWorms.PlantShares(NavWorms.PlantsOf(room), g.Kit.Rad0, g.Kit.Rad1, me0, me1):0}";
 
-        internal bool Same(Peril o) => o == this || o != null && Same(o, g, room, flying, key, reach, stamina, plants, air);
+        internal bool Same(Peril o) => o == this || o != null && o.occVer == occVer && Same(o, g, room, flying, key, reach, stamina, plants, air);
 
-        private static bool Same(Peril last, NavGraph g, Room room, List<object> flying, Foe[] key, CatFoe.Reach[] reach, int stamina, int plants, float air) =>
-            last.g == g && last.room == room && last.flying.SequenceEqual(flying) && last.key.Length == key.Length && last.key.Zip(key, Same).All(x => x)
-            && last.reach.Zip(reach, (r, f) => r == f || r != null && f != null && Drift(r.from, f.from) <= Drift0 && r.mob == f.mob && r.full == f.full && r.lunge == f.lunge && r.lag == 0f && f.lag == 0f).All(x => x)
-            && last.stamina == stamina && last.plants == plants && Breaths(last.air) == Breaths(air);
+        private static bool Same(Peril last, NavGraph g, Room room, List<object> flying, Foe[] key, CatFoe.Reach[] reach, int stamina, int plants, int air)
+        {
+            if (last.g != g || last.room != room || last.flying.Count != flying.Count || last.key.Length != key.Length) return false;
+            for (int i = 0; i < flying.Count; i++) if (!Equals(last.flying[i], flying[i])) return false;
+            for (int i = 0; i < key.Length; i++) if (!Same(last.key[i], key[i])) return false;
+            for (int i = 0; i < System.Math.Min(last.reach.Length, reach.Length); i++) if (!SameReach(last.reach[i], reach[i])) return false;
+            return last.stamina == stamina && last.plants == plants && last.air == air;
+        }
 
-        private static int Breaths(float air) => air == float.MaxValue ? -1 : (int)(air / AirStep);
-
-        private const float AirStep = 20f;
+        private static bool SameReach(CatFoe.Reach r, CatFoe.Reach f) => r == f || r != null && f != null && Drift(r.from, f.from) <= Drift0 && r.mob == f.mob && r.full == f.full && r.lunge == f.lunge && r.lag == 0f && f.lag == 0f;
 
         private static bool Same(Foe a, Foe b) => a.C == b.C && Soon(a.StunEnd, b.StunEnd) && Drift(a.At, b.At) <= Drift0 && a.Bites == b.Bites && a.Full == b.Full && a.Carrier == b.Carrier
             && a.Terra == b.Terra && Near(a.Scale, b.Scale, 0.2f) && Near(a.Rate, b.Rate);
@@ -131,15 +122,14 @@ namespace RwTerraria.Tribes
             foreach (Player q in scan.Players) if (PlayerThreat?.Invoke(p, q) is var (st, pace) && st > 0f) found.Add(Terran(q, p, (int)now, st, pace));
             var key = found.ToArray();
             var flying = scan.Flying;
-            float air = Air(p, g);
+            int air = (int)(p.airInLungs * 10f);
+            float breath = (p.airInLungs - 1f / 3f) * g.Kit.AirFull * (p.lungsExhausted ? 0.5f : 1f);
             int plants = NavWorms.PlantsOf(room, true).Version;
             var reach = key.Select(k => k.Terra != null ? null : CatFoe.Fresh(k.C)).ToArray();
-            if (last != null && now - last.Origin <= CatHunt.W("arriveMargin") && Same(last, g, room, flying, key, reach, Stamina(p), plants, air)) return last;
+            if (last != null && now - last.Origin <= CatHunt.W("arriveMargin") && last.occVer == Lanes.Of(room).Version && Same(last, g, room, flying, key, reach, Stamina(p), plants, air)) return last;
             var fl = flying.Count == 0 ? new List<CatFoe.Flight>() : CatFoe.Flights(room, p);
-            return new Peril(key, flying, fl, g, room, p, Grass(p), air);
+            return new Peril(key, flying, fl, g, room, p, Grass(p), breath, air);
         }
-
-        private static float Air(Player p, NavGraph g) => p.submerged ? NavAir.Of(NavPhys.From(p, new NavCat(p)), NavAir.Drown).Left(g.Drain) : float.MaxValue;
 
         private sealed class Scan { internal long At = -1; internal readonly List<(Creature c, bool bites)> Foes = new List<(Creature, bool)>(); internal readonly List<Player> Players = new List<Player>(); internal List<object> Flying; }
 
@@ -221,26 +211,20 @@ namespace RwTerraria.Tribes
         {
             int w = room.TileWidth, h = room.TileHeight;
             var tiles = Enumerable.Repeat(float.MaxValue, w * h).ToArray();
-            var ix = g.Ix; var after = ix.After;
-            int ne = ix.edge.Length;
-            string start = null; float near = float.MaxValue;
+            IntVector2? start = null; float near = float.MaxValue;
             foreach (var kv in g.ByTile) { float d = (kv.Key - f.At).ToVector2().sqrMagnitude; if (d < near) { near = d; start = kv.Value[0]; } }
-            int s = start == null ? -1 : ix.Of(null, start);
-            if (s < 0) return tiles;
-            var dist = Enumerable.Repeat(float.MaxValue, after.Length).ToArray();
-            var open = new NavPlan.Heap(); open.Push((0f, 0f, s)); dist[s] = 0f;
-            while (open.Count > 0)
+            if (start == null) return tiles;
+            double[] dist = g.Ticks(new[] { start.Value });
+            for (int v = 0; v < dist.Length; v++)
             {
-                var (d, _, v) = open.Pop();
-                if (d > dist[v]) continue;
-                IntVector2 at = NavPose.Tile(v < ne ? ix.edge[v].To : ix.node[v - ne]);
+                if (double.IsInfinity(dist[v])) continue;
+                IntVector2 at = T(g.Pos[v]);
                 for (int dx = -1; dx <= 1; dx++)
                     for (int dy = -1; dy <= 2; dy++)
                     {
                         int x = at.x + dx, y = at.y + dy;
-                        if (x >= 0 && y >= 0 && x < w && y < h) tiles[x * h + y] = Mathf.Min(tiles[x * h + y], d);
+                        if (x >= 0 && y >= 0 && x < w && y < h) tiles[x * h + y] = Mathf.Min(tiles[x * h + y], (float)dist[v]);
                     }
-                foreach (var (u, c, _) in after[v]) if (d + c < dist[u]) { dist[u] = d + c; open.Push((d + c, 0f, u)); }
             }
             return tiles;
         }
@@ -256,8 +240,8 @@ namespace RwTerraria.Tribes
         {
             int k = Index(t);
             if (k < 0) return k;
-            string node = null; bool named = false;
-            string Node() { if (!named) { node = g.ByTile.TryGetValue(t, out var nodes) ? nodes[0] : null; named = true; } return node; }
+            IntVector2? node = null; bool named = false;
+            IntVector2? Node() { if (!named) { node = g.ByTile.TryGetValue(t, out var nodes) ? nodes[0] : (IntVector2?)null; named = true; } return node; }
             Vector2 mid = room.MiddleOfTile(t);
             for (int i = 0; i < key.Length; i++)
             {
@@ -273,8 +257,21 @@ namespace RwTerraria.Tribes
                 for (int i = 0; i < nf; i++) (flightAt[k * nf + i], trap[k * nf + i]) = CatFoe.Trap(flights[i], g, Node(), t);
                 System.Threading.Volatile.Write(ref filled[k], 1);
             }
+            for (int i = Count - 1; i >= 0; i--)
+                if (float.IsNaN(System.Threading.Volatile.Read(ref once[i][k]))) System.Threading.Volatile.Write(ref once[i][k], Once(i, k, t));
             return k;
         }
+
+        private const float Tau = 30f;
+
+        private float Once(int i, int k, IntVector2 t)
+        {
+            int n = key.Length;
+            float q = i >= n ? (trap[k * flights.Count + i - n] < 0f ? MaxP * Decay(flightAt[k * flights.Count + i - n]) : 0f) : First(i, k) * Decay(Arrival(i, k, t));
+            return -Mathf.Log(1f - Mathf.Min(0.99f, q));
+        }
+
+        private static float Decay(float arrive) => arrive == float.MaxValue ? 0f : Mathf.Exp(-Mathf.Max(0f, arrive) / Tau);
 
         // 格 k 须已 Fill
         private float Arrival(int i, int k, IntVector2 t)
@@ -283,6 +280,13 @@ namespace RwTerraria.Tribes
             if (i >= n) return flightAt[k * flights.Count + i - n];
             if (key[i].Terra != null) return Arrive(off[i], TerraAt(key[i], t));
             return reach[i] == null ? float.MaxValue : Arrive(off[i], cols[i][k]);
+        }
+
+        internal float HazAt(IntVector2 t)
+        {
+            int k = Fill(t); float h = 0f;
+            if (k >= 0) for (int i = 0; i < Count; i++) h += once[i][k];
+            return h;
         }
 
         private float First(int i, int k) => reach[i] == null ? 0f : colp[i][k] > 0f ? colp[i][k] : key[i].P0;
@@ -361,24 +365,21 @@ namespace RwTerraria.Tribes
         {
             float h = 0f;
             for (int i = 0; i < Worm; i++) if (drop < 0 || i != drop && i != Count + drop) h += caught[i];
-            return h + NavWorms.Price(caught[Worm] * NavWorms.Lethal) / NavWorms.Lethal;
+            return h + caught[Worm] / NavWorms.Lethal;
         }
 
 
 
         internal static float Grass(Creature c)
         {
-            if (c.room == null) return 0f;
-            bool any = false; float most = 0f;
+            float most = 0f;
+            if (c.room == null) return most;
             foreach (UpdatableAndDeletable o in c.room.updateList)
                 if (o is WormGrass g)
                     foreach (WormGrass.WormGrassPatch pt in g.patches)
                     {
-                        bool a = false, b = false; float ta = 0f, tb = 0f;
-                        foreach (var t in pt.trackedCreatures) if (t.creature == c) { float v = t.bury > 0f ? 1f : t.pull; ta = a ? System.Math.Max(ta, v) : v; a = true; }
-                        foreach (var w in pt.worms) if (w.attachedChunk?.owner == c) { float v = w.dragForce / DragDeath; tb = b ? System.Math.Max(tb, v) : v; b = true; }
-                        float m = Mathf.Max(ta, tb);
-                        most = any ? System.Math.Max(most, m) : m; any = true;
+                        foreach (var t in pt.trackedCreatures) if (t.creature == c) most = Mathf.Max(most, t.bury > 0f ? 1f : t.pull);
+                        foreach (var w in pt.worms) if (w.attachedChunk?.owner == c) most = Mathf.Max(most, w.dragForce / DragDeath);
                     }
             return most;
         }
@@ -426,10 +427,11 @@ namespace RwTerraria.Tribes
             Creature struck = null, float fire = 0f, float hit = 0f, float stun = 0f, float kill = 0f, Creature without = null)
         {
             int drop = without == null ? -1 : Slot(without);
+            int i = struck == null || hit <= 0f ? -1 : Slot(struck);
+            if (i < 0 && then == null && !Want) return Combine(Caught(trip, at, leave, also, alsoAt, alsoLeave), drop);
             float H((int i, float from, float len) s) => Lives(Scratch(), trip.At, trip, at, leave, also, alsoAt, alsoLeave, s, then, thenAt, thenLeave, drop);
             float miss = H(default);
             string shown = Shown;
-            int i = struck == null || hit <= 0f ? -1 : Slot(struck);
             if (i < 0) return miss;
             double h = Mathf.Clamp01(hit), k = Mathf.Clamp(kill, 0f, (float)h);
             double p = (1.0 - h) * System.Math.Exp(-miss) + k * System.Math.Exp(-H((i, fire, float.MaxValue)));
@@ -443,18 +445,15 @@ namespace RwTerraria.Tribes
         {
             float age = now - Origin;
             stun.from += age;
-            float worm = 0f;
             if (Want) System.Array.Clear(Kinds(), 0, Count);
             void Leg(Trip t, IntVector2 to, float until)
             {
                 Merge(caught, t);
                 if (t.Ticks + age <= within) Stay(caught, to, t.Ticks + age, until + age, stun);
-                worm = Mathf.Max(worm, Worst(t, until - t.Ticks));
             }
             Leg(trip, at, leave);
             if (also is Trip a) Leg(a, alsoAt, alsoLeave);
             if (then is Trip b) Leg(b, thenAt, thenLeave);
-            caught[Worm] = Mathf.Max(caught[Worm], worm / NavWorms.Lethal);
             if (Want) Shown = Show(caught, age);
             return Combine(caught, drop);
         }
@@ -497,23 +496,10 @@ namespace RwTerraria.Tribes
         internal float Rider(Trip trip, IntVector2 at, float leave, float heavier, float start, Creature without = null)
         {
             float[] caught = Scratch();
-            Lives(caught, trip.At, trip, at, leave, null, default, 0f, default);
+            if (Want) Lives(caught, trip.At, trip, at, leave, null, default, 0f, default);
+            else System.Array.Copy(Caught(trip, at, leave, null, default, 0f), caught, Size);
             caught[Worm] = start + caught[Worm] * heavier;
             return Combine(caught, without == null ? -1 : Slot(without));
-        }
-
-        internal static float Worst(Trip t, float stay) => Mathf.Max(t.Worm, t.WormNow + t.Linger + t.Rate * Mathf.Max(0f, stay - NavWalker.Pause));
-
-        internal float[] Parts(int[] runs, long start)
-        {
-            var caught = new float[Size];
-            float t = start - Origin;
-            for (int i = 0; i < runs.Length; i += 2)
-            {
-                float enter = t; t += runs[i + 1];
-                if (enter <= within) Stay(caught, new IntVector2((short)(runs[i] & 0xFFFF), runs[i] >> 16), enter, t);
-            }
-            return caught;
         }
 
         internal Creature Source(int i) => i < key.Length ? key[i].C : null;
@@ -526,72 +512,62 @@ namespace RwTerraria.Tribes
             bool gourmand = p.SlugCatClass == MoreSlugcats.MoreSlugcatsEnums.SlugcatStatsName.Gourmand, tired = p.gourmandExhausted || p.exhausted;
             for (float a = p.aerobicLevel; tired && r.Count < 2000; )
             {
-                float k = Mathf.InverseLerp(10f, 0f, NavPhys.Drag(a, true)), stun = !gourmand && a > 0.9f ? 1f + 0.05f * 7f : 1f;
+                float k = Mathf.InverseLerp(10f, 0f, Fatigue.Drag(a, true)), stun = !gourmand && a > 0.9f ? 1f + 0.05f * 7f : 1f;
                 r.Add((0.5f + 0.5f * k) / stun); c.Add((0.4f + 0.6f * k) / stun);
-                a = NavPhys.Rest(a, true, true, false, false);
+                a = Fatigue.Rest(a, true, true, false, false);
                 tired = a >= 0.4f;
             }
             return (r.ToArray(), c.ToArray());
         }
 
-        private float Slow(float t, string node)
+        private float Slow(float t, IntVector2 node)
         {
             int i = (int)t;
             if (Count == 0) return 1f;
             if (i < 0 || i >= run.Length) return 1f;
-            return 1f / (node[0] == 'P' || node[0] == 'V' ? climb[i] : run[i]);
+            return 1f / (S(node) == P || S(node) == V ? climb[i] : run[i]);
         }
 
-        // 边的采样拍数，和相邻采样格间最大的跳距（管道）及其位置；只随 Runs 变
-        private static System.Tuple<int[], int, int, float> Shape(int[] runs)
-        {
-            int gap = -1, samples = 0; float far = 0f;
-            for (int i = 0; i < runs.Length; i += 2) samples += runs[i + 1];
-            for (int i = 2; i < runs.Length; i += 2) { IntVector2 a = Cell(runs[i - 2]), b = Cell(runs[i]); float d = Mathf.Abs(a.x - b.x) + Mathf.Abs(a.y - b.y); if (d > far) { far = d; gap = i; } }
-            return System.Tuple.Create(runs, samples, gap, far);
-        }
+        internal sealed class HazField { internal float[] Edges; internal Peril From; }
+        private sealed class FieldSlot { internal HazField Cur; }
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NavGraph, FieldSlot> fields = new System.Runtime.CompilerServices.ConditionalWeakTable<NavGraph, FieldSlot>();
 
-        // 管道里没有采样，按边的拍数补上，出口时刻才对得上
-        private float Pass(NavEdge e, float t, float[] caught, float slow = 1f)
+        internal HazField Field()
         {
-            int[] runs = e.Runs;
-            var shape = e.RunShape;
-            if (shape == null || shape.Item1 != runs) e.RunShape = shape = Shape(runs);
-            int samples = shape.Item2, gap = shape.Item3; float lag = e.Ticks > samples && shape.Item4 > 2f ? (e.Ticks - samples) * slow : 0f;
-            var blocked = Blocked();
-            if (blocked.Count == 0)
+            int[] mobs = Mobs();
+            FieldSlot slot = fields.GetValue(g, _ => new FieldSlot());
+            lock (slot)
             {
-                for (int i = 0; i < runs.Length; i += 2)
+                if (slot.Cur is HazField cur && cur.From is Peril o)
                 {
-                    if (i == gap) t += lag;
-                    float enter = t;
-                    t += runs[i + 1] * slow;
-                    if (enter <= within) t += Stay(caught, Cell(runs[i]), enter, t);
+                    int[] om = o.Mobs();
+                    if (om.Length == mobs.Length && om.Zip(mobs, (a, b) => Same(o.key[a], key[b]) && SameReach(o.reach[a], reach[b])).All(x => x)) return cur;
                 }
-                return t;
+                float[] edges = null;
+                if (mobs.Length > 0)
+                {
+                    edges = new float[g.EFrom.Length]; var path = new float[Size];
+                    foreach (Edge e in g.InE)
+                    {
+                        System.Array.Clear(path, 0, Count);
+                        Pass(e, path);
+                        foreach (int i in mobs) edges[e.Id] += path[i];
+                    }
+                }
+                return slot.Cur = new HazField { Edges = edges, From = this };
             }
-            float go = Free(blocked, runs, 0, t);
-            if (go > t) { float enter = t; t = go; if (enter <= within) t += Stay(caught, Cell(e.StartCell), enter, go); }
-            for (int i = 0; i < runs.Length; i += 2)
-            {
-                if (i == gap) t += lag;
-                float enter = t;
-                t = Free(blocked, runs, i + 2, t + runs[i + 1] * slow);
-                if (enter <= within) t += Stay(caught, Cell(runs[i]), enter, t);
-            }
-            return t;
         }
 
-        private static IntVector2 Cell(int c) => new IntVector2((short)(c & 0xFFFF), c >> 16);
+        private int[] Mobs() => Enumerable.Range(0, key.Length).Where(i => key[i].Terra == null && reach[i] != null).ToArray();
 
-        private float Free(Dictionary<int, float> blocked, int[] runs, int i, float at) =>
-            i < runs.Length && blocked.TryGetValue((runs[i] & 0xFFFF) * room.TileHeight + (runs[i] >> 16), out float free) ? Mathf.Max(at, free) : at;
-
-        internal float[] Edge(NavEdge e, long start, float[] from)
+        private void Pass(Edge e, float[] caught)
         {
-            var caught = from == null ? new float[Size] : (float[])from.Clone();
-            Pass(e, start - Origin, caught);
-            return caught;
+            for (int i = 0; i < Count; i++)
+            {
+                float m = 0f;
+                foreach (int c in e.Cells) { int k = Fill(new IntVector2(c / room.TileHeight, c % room.TileHeight)); if (k >= 0) m = Mathf.Max(m, once[i][k]); }
+                caught[i] += m;
+            }
         }
 
         internal float[] Wait(IntVector2 at, long arrive, float stay, float[] from)
@@ -615,7 +591,7 @@ namespace RwTerraria.Tribes
             return Loss(Combine(caught)) - Loss(before);
         }
 
-        internal static IntVector2 Head(NavGraph g, string node) => NavThreat.TileOf(g.Rest(node).head);
+        internal static IntVector2 Head(NavGraph g, IntVector2 node) => g.Room.GetTilePosition(g.Rest(node).head);
 
         internal float Contact(Creature c, IntVector2 at, long now)
         {
@@ -644,6 +620,27 @@ namespace RwTerraria.Tribes
             return false;
         }
 
+        private sealed class Memo { internal Peril Of; internal Trip T; internal Trip? Also; internal IntVector2 At, AlsoAt; internal float Leave, AlsoLeave; internal float[] Caught = new float[0]; }
+        [System.ThreadStatic] private static Memo[] memos;
+        [System.ThreadStatic] private static int memoNext;
+
+        private float[] Caught(Trip trip, IntVector2 at, float leave, Trip? also, IntVector2 alsoAt, float alsoLeave)
+        {
+            if (memos == null) memos = new[] { new Memo(), new Memo() };
+            foreach (Memo m in memos)
+                if (m.Of == this && SameTrip(m.T, trip) && m.At == at && m.Leave == leave && m.AlsoAt == alsoAt && m.AlsoLeave == alsoLeave && (m.Also is Trip a ? also is Trip b && SameTrip(a, b) : also == null)) return m.Caught;
+            Memo n = memos[memoNext];
+            memoNext = (memoNext + 1) % memos.Length;
+            n.Of = null;
+            if (n.Caught.Length < Size) n.Caught = new float[Size];
+            else System.Array.Clear(n.Caught, 0, Size);
+            Lives(n.Caught, trip.At, trip, at, leave, also, alsoAt, alsoLeave, default);
+            n.Of = this; n.T = trip; n.Also = also; n.At = at; n.AlsoAt = alsoAt; n.Leave = leave; n.AlsoLeave = alsoLeave;
+            return n.Caught;
+        }
+
+        private static bool SameTrip(Trip a, Trip b) => a.Ticks == b.Ticks && a.Worm == b.Worm && a.Caught == b.Caught && a.Owner == b.Owner && a.At == b.At;
+
         [System.ThreadStatic] private static float[] scratch;
         // 不用 lambda：捕获参数会让整个方法每次调用都在堆上分配闭包
         private int Slot(Creature c)
@@ -668,61 +665,57 @@ namespace RwTerraria.Tribes
 
         private sealed class AlongBuf
         {
-            internal readonly float[] dist, ticks, under; internal readonly (float worst, float now)[] worm; internal readonly float[][] caught; internal readonly NavPlan.Heap open = new NavPlan.Heap();
-            internal AlongBuf(int n) { dist = new float[n]; ticks = new float[n]; under = new float[n]; worm = new (float, float)[n]; caught = new float[n][]; }
+            internal readonly double[] dist; internal readonly float[] ticks, hold; internal readonly bool[] done, breathed; internal readonly float[][] caught; internal readonly Edge[] via; internal readonly Heap open = new Heap();
+            internal AlongBuf(int n) { dist = new double[n]; ticks = new float[n]; hold = new float[Budgets * n]; done = new bool[n]; breathed = new bool[n]; caught = new float[n][]; via = new Edge[n]; }
         }
         [System.ThreadStatic] private static AlongBuf alongBuf;
 
-        internal (Dictionary<string, Trip> trips, Dictionary<string, float> cost) Along(string at, long now, float lead = 0f, System.Func<NavEdge, float, float> wait = null)
+        internal (Dictionary<IntVector2, Trip> trips, Dictionary<IntVector2, float> cost, Dictionary<IntVector2, Edge> via) Along(IntVector2 at, long now, float lead = 0f)
         {
             float age = now - Origin;
-            var linger = NavPlan.Linger(g); var rates = NavPlan.Rates(g);
-            var flora = NavWorms.PlantsOf(g.Cat.Room); float clutch = CatHunt.W("clutchTick");
-            var ix = g.Ix; var after = ix.After;
-            int ne = ix.edge.Length, s = ix.Of(null, at);
-            var best = new Dictionary<string, Trip>(s < 0 ? 0 : ix.node.Length); var cost = new Dictionary<string, float>(s < 0 ? 0 : ix.node.Length);
-            if (s < 0) return (best, cost);
-            var deep = ix.deep ?? (ix.deep = Enumerable.Range(0, after.Length).Select(v => g.Deep(v < ne ? ix.edge[v].To : ix.node[v - ne])).ToArray());
-            if (alongBuf == null || alongBuf.dist.Length < after.Length) alongBuf = new AlongBuf(after.Length);
-            var (dist, ticks, worm, caught, under) = (alongBuf.dist, alongBuf.ticks, alongBuf.worm, alongBuf.caught, alongBuf.under);
-            for (int i = 0; i < after.Length; i++) dist[i] = float.MaxValue;
-            System.Array.Clear(caught, 0, caught.Length);
-            caught[s] = new float[Size];
-            ticks[s] = lead; worm[s] = (0f, 0f); under[s] = air < float.MaxValue && g.Wet(at) ? 0f : -1f;
+            var flora = NavWorms.PlantsOf(g.Room); float clutch = CatHunt.W("clutchTick");
+            if (!g.Id.TryGetValue(at, out int s)) return (new Dictionary<IntVector2, Trip>(Cmp), new Dictionary<IntVector2, float>(Cmp), new Dictionary<IntVector2, Edge>(Cmp));
+            int n = g.Pos.Length;
+            var best = new Dictionary<IntVector2, Trip>(n, Cmp); var cost = new Dictionary<IntVector2, float>(n, Cmp); var via = new Dictionary<IntVector2, Edge>(n, Cmp);
+            if (alongBuf == null || alongBuf.dist.Length < n) alongBuf = new AlongBuf(n);
+            var b = alongBuf;
+            for (int i = 0; i < n; i++) { b.dist[i] = double.PositiveInfinity; b.done[i] = false; b.caught[i] = null; b.via[i] = null; }
+            System.Array.Clear(b.hold, 0, Budgets * n);
+            b.dist[s] = 0; b.ticks[s] = lead; b.caught[s] = new float[Size]; b.breathed[s] = g.NFree[Budgets * s];
             var path = new float[Size];
-            var open = alongBuf.open; open.Clear(); open.Push((0f, 0f, s));
-            dist[s] = 0f;
-            while (open.Count > 0)
+            var open = b.open; open.Clear(); open.Push(0, s);
+            while (open.Pop(out double d, out int u))
             {
-                var (d, _, v) = open.Pop();
-                if (d > dist[v]) continue;
-                string node = v < ne ? ix.edge[v].To : ix.node[v - ne];
-                if (!best.ContainsKey(node))
+                if (b.done[u]) continue;
+                b.done[u] = true;
+                IntVector2 node = g.Pos[u]; float[] cu = b.caught[u];
+                if (b.hold[Budgets * u] + g.Exit(node, 0) <= (b.breathed[u] ? Cap(g, 0) : breath) && b.hold[Budgets * u + 1] + g.Exit(node, 1) <= Cap(g, 1) && b.hold[Budgets * u + 2] + g.Exit(node, 2) <= Cap(g, 2))
                 {
-                    float l = linger.TryGetValue(node, out var lv) ? lv.dose : float.MaxValue;
-                    best[node] = new Trip { Ticks = ticks[v], Worm = worm[v].worst, WormNow = worm[v].now, Linger = l, Rate = rates.TryGetValue(node, out float rr) ? rr : 0f, Caught = caught[v], Owner = this, At = now };
-                    cost[node] = d;
+                    best[node] = new Trip { Ticks = b.ticks[u], Worm = cu[Worm], Caught = cu, Owner = this, At = now };
+                    cost[node] = (float)d; if (b.via[u] != null) via[node] = b.via[u];
                 }
-                float at0 = ticks[v] + age, sl = Slow(at0, node), had = float.NaN;
-                bool inside = at0 <= within;
-                foreach (var (u, c, o) in after[v])
+                if (!g.Out.TryGetValue(node, out var outs)) continue;
+                float sl = Slow(b.ticks[u] + age, node), before = Combine(cu);
+                foreach (Edge e in outs)
                 {
-                    if (deep[u] || o.Broke > g.Version) continue;
-                    if (inside) System.Array.Copy(caught[v], path, Size);
-                    float t = Pass(o, at0, inside ? path : caught[v], sl) - age, queue = wait == null ? 0f : wait(o, ticks[v]), wet = -1f;
-                    if (under[v] >= 0f && g.Wet(o.To)) { wet = under[v] + Mathf.Max(c * sl, t - ticks[v]); if (wet + g.Need(null, o.To) * NavAir.Slack + NavAir.Surface > air) continue; }
-                    bool more = false;
-                    if (inside) for (int i = 0; i < path.Length; i++) more |= path[i] > caught[v][i];
-                    if (more && float.IsNaN(had)) had = NavWorms.Rate(Combine(caught[v]));
-                    var wu = NavWorms.Dose(worm[v], o, g.Cat, flora);
-                    float nd = d + c * sl + Mathf.Max(0f, t - ticks[v] - c * sl) + queue + NavWorms.Price(wu.worst, clutch) - NavWorms.Price(worm[v].worst, clutch) + (more ? NavWorms.Rate(Combine(path)) - had : 0f);
-                    if (dist[u] <= nd) continue;
-                    dist[u] = nd; ticks[u] = Mathf.Max(ticks[v] + c * sl, t) + queue; worm[u] = wu; under[u] = wet;
-                    caught[u] = more ? (float[])path.Clone() : caught[v];
-                    open.Push((nd, 0f, u));
+                    int v = g.ETo[e.Id];
+                    if (b.done[v]) continue;
+                    float h0 = b.hold[Budgets * u] + g.EUse[Budgets * e.Id], h1 = b.hold[Budgets * u + 1] + g.EUse[Budgets * e.Id + 1], h2 = b.hold[Budgets * u + 2] + g.EUse[Budgets * e.Id + 2];
+                    if (h0 > (b.breathed[u] ? Cap(g, 0) : breath) || h1 > Cap(g, 1) || h2 > Cap(g, 2) || b.hold[Budgets * u + 2] > PullCap - e.X.Cut) continue;
+                    float t = b.ticks[u] + e.Ticks * sl;
+                    System.Array.Copy(cu, path, Size);
+                    Pass(e, path);
+                    path[Worm] += WormWeight * e.X.Danger + g.Plant(e, flora, clutch);
+                    double nd = d + (t - b.ticks[u]) + e.Pen + occ.Of(g, e) + NavWorms.Lethal * (double)(Combine(path) - before);
+                    if (nd >= b.dist[v]) continue;
+                    if (b.caught[v] == null) b.caught[v] = (float[])path.Clone();
+                    else System.Array.Copy(path, b.caught[v], Size);
+                    b.dist[v] = nd; b.ticks[v] = t; b.via[v] = e; b.breathed[v] = b.breathed[u] || g.NFree[Budgets * v];
+                    b.hold[Budgets * v] = g.NFree[Budgets * v] ? 0f : h0; b.hold[Budgets * v + 1] = g.NFree[Budgets * v + 1] ? 0f : h1; b.hold[Budgets * v + 2] = g.NFree[Budgets * v + 2] ? 0f : h2;
+                    open.Push(nd, v);
                 }
             }
-            return (best, cost);
+            return (best, cost, via);
         }
 
     }

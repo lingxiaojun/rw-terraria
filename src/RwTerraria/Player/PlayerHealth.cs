@@ -268,6 +268,8 @@ namespace RwTerraria.PlayerSys
         {
             SetLife(life);
             Immune = immune;
+            _player.cantBeGrabbedCounter = Math.Max(_player.cantBeGrabbedCounter, immune);
+            _player.playerState.permaDead = false;
             Breath = BreathMax;
             _regenCount = 0;
             _rainAcc = _swarmAcc = _voidAcc = 0f;

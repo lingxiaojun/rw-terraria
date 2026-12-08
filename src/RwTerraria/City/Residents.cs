@@ -153,6 +153,7 @@ namespace RwTerraria.City
             if (!Online.OnlineModule.OwnsRoom(room)) return;
             RoomResidents d = For(room);
             CityDecor.RoomDecor decor = CityDecor.For(room);
+            if (decor.Buildings.Count == 0 && d.Posts.Count == 0) return;
             HashSet<BuildingItem> built = Settlement.Fallen(room.game) && CityDecor.ShowStage == 0 ? new HashSet<BuildingItem>() : decor.Ready;
             foreach (Post p in d.Posts)
                 if (!built.Contains(p.Building) || p.Index >= p.Building.Anchors.Count) Release(p, "closed");
@@ -166,7 +167,7 @@ namespace RwTerraria.City
                     && d.Posts.Find(p => p.Who == null && p.Building == decor.Buildings[h.Building] && p.Index == h.Index) is Post post)
                     Take(post, ac);
             if (CityDecor.ShowStage > 0) return;
-            if (!Settlement.Thriving(room.game) || d.Evicted || d.Posts.Count == 0) return;
+            if (d.Evicted || d.Posts.Count == 0 || !Settlement.Thriving(room.game)) return;
             d.Evicted = true;
             Settlement.Evict(room);
         }

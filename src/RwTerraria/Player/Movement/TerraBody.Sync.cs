@@ -159,8 +159,8 @@ namespace RwTerraria.PlayerSys
         private static Vector2[] BuildSearchOffsets()
         {
             var list = new List<Vector2>();
-            for (int x = -16; x <= 16; x++)
-                for (int y = -16; y <= 16; y++) list.Add(new Vector2(x * 4f, y * 4f));
+            for (int x = -24; x <= 24; x++)
+                for (int y = -24; y <= 24; y++) list.Add(new Vector2(x * 4f, y * 4f));
             list.Sort((a, b) => a.sqrMagnitude != b.sqrMagnitude ? a.sqrMagnitude.CompareTo(b.sqrMagnitude) : a.y.CompareTo(b.y));
             return list.ToArray();
         }

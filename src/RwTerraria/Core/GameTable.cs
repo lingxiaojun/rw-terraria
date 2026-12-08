@@ -85,7 +85,9 @@ namespace RwTerraria
                 case AbstractPhysicalObject a: return a.slatedForDeletion || a.world?.game != null && a.world.game != live;
                 case RoomCamera c: return c.game != live;
                 case RoomCamera.SpriteLeaser s: return s.deleteMeNextFrame || s.drawableObject is UpdatableAndDeletable d && Gone(d, live);
-                case Tracker.CreatureRepresentation c: return c.deleteMeNextFrame || c.representedCreature != null && Gone(c.representedCreature, live);
+                case Tracker.CreatureRepresentation c:
+                    return c.deleteMeNextFrame || c.representedCreature != null && Gone(c.representedCreature, live)
+                        || c.parent?.AI?.creature?.abstractAI is AbstractCreatureAI owner && owner.RealAI != c.parent.AI;
                 case OracleBehavior o: return o.oracle != null && Gone(o.oracle, live);
                 case Tentacle t: return t.owner != null && Gone(t.owner, live);
                 case SaveState s: return s != (live?.session as StoryGameSession)?.saveState;

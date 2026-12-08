@@ -80,8 +80,17 @@ namespace RwTerraria.WorldSys
             return _nearLit[key] = true;
         }
 
-        private bool[] _lightMap;
+        private System.Threading.Tasks.Task<bool[]> _light;
         private const int SmallShadow = 20, CoverStep = 3;
+
+        internal System.Threading.Tasks.Task<bool[]> Light => _light ?? (_light = System.Threading.Tasks.Task.Run(() =>
+        {
+            var lit = new bool[W * WritableH];
+            for (int i = 0; i < lit.Length; i++) lit[i] = LevelPixel.IsSky(Pixels[i]) || LevelPixel.Lit(Pixels[i]);
+            return Box(Box(lit, true), false);
+        }));
+
+        internal bool LightReady => _light == null || _light.IsCompleted;
 
         internal bool PlacedLit(int rx, int ry)
         {
@@ -103,16 +112,9 @@ namespace RwTerraria.WorldSys
         // 闭运算抹掉窄影子：那是背景物件投在更深处的影子，不该印到放在前面的东西上。
         private bool AreaLit(int rx, int ry)
         {
-            if (_lightMap == null)
-            {
-                int h = WritableH;
-                var lit = new bool[W * h];
-                for (int i = 0; i < lit.Length; i++) lit[i] = LevelPixel.IsSky(Pixels[i]) || LevelPixel.Lit(Pixels[i]);
-                _lightMap = Box(Box(lit, true), false);
-            }
             int x = rx - CamX, y = ry - CamY;
             if (x < 0 || y < 0 || x >= W || y >= WritableH) return NearLit(rx, ry);
-            return _lightMap[y * W + x];
+            return Light.Result[y * W + x];
         }
 
         private bool[] Box(bool[] src, bool any)

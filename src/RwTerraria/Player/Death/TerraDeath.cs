@@ -108,6 +108,7 @@ namespace RwTerraria.PlayerSys
             foreach (AbstractCreature ac in game.Players)
                 if (ac.realizedCreature is Player p)
                     for (int i = p.grabbedBy.Count - 1; i >= 0; i--) p.grabbedBy[i].Release();
+            if (TerraPlayers.Local(game) is Player me && me.room != null) RwHolds.BreakFree(me);
             if (++s.Ticks >= s.Total && Downed && game.manager.upcomingProcess == null) RespawnOnline(game, s);
         }
 

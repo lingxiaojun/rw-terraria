@@ -23,7 +23,7 @@ namespace RwTerraria.UI
             _text = text;
         }
 
-        private static string Tex(int icon) => "Images/UI/InfoIcon_" + icon;
+        private static string Tex(int icon) => IdStrings.Of("Images/UI/InfoIcon_", icon);
 
         private void Ensure(int n)
         {

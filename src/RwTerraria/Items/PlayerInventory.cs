@@ -164,6 +164,7 @@ namespace RwTerraria.Items
 
         internal int Add(ItemStack item)
         {
+            if (item.Type == RwItems.Rock) item = new ItemStack(BuildingItems.Masonry, item.Stack);
             ItemSources.Check(item.Type, "inventory add");
             ItemStack r = item.Copy(item.Stack);
             r.Favorited = item.Favorited;

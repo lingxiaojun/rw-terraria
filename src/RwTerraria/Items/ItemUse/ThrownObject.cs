@@ -297,8 +297,7 @@ namespace RwTerraria.Items
         private (string element, Color tint)[] _layers;
         private bool _look;
 
-        // 石头与矛在雨世界里是调色板黑色；图标的浅色只为在背包里看得清
-        private bool PaletteBlack => _item.Type == RwItems.Rock || _item.Type == RwItems.Spear;
+        private bool PaletteBlack => _item.Type == RwItems.Spear;
 
         // 泰拉旋转与 Futile 同为屏幕顺时针。
         public override void DrawSprites(RoomCamera.SpriteLeaser sLeaser, RoomCamera rCam, float timeStacker, Vector2 camPos)

@@ -220,6 +220,9 @@ namespace RwTerraria.Bosses
 
         internal Player CalledBy;
 
+        protected IntVector2 SpawnTile(Room room) => CalledBy?.room == room && room.abstractRoom.name != Def.Room
+            ? room.GetTilePosition(CalledBy.mainBodyChunk.pos) : Def.Spawn ?? new IntVector2(room.TileWidth / 2, room.TileHeight / 2);
+
         internal readonly System.Collections.Generic.List<AbstractCreature> Minions = new System.Collections.Generic.List<AbstractCreature>();
 
         protected System.Collections.Generic.Dictionary<string, object> MonsterData => Def.MonsterDef?.Raw ?? new System.Collections.Generic.Dictionary<string, object>();
@@ -302,8 +305,7 @@ namespace RwTerraria.Bosses
 
         protected Creature SpawnFromSkyOr(Room room, IntVector2 tile)
         {
-            AbstractRoom ar = room.abstractRoom;
-            int sky = Array.FindIndex(ar.nodes, n => n.type == AbstractRoomNode.Type.SkyExit);
+            int sky = PlayerSys.Followers.SkyExit(room, tile.x);
             if (sky < 0 || !room.shortCutsReady) return SpawnCreature(room, tile);
             return EnterFrom(room, sky, "flying in from sky exit");
         }

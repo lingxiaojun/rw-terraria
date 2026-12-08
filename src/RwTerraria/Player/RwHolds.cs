@@ -117,6 +117,7 @@ namespace RwTerraria.PlayerSys
         internal static void BreakFree(Player p)
         {
             for (int i = p.grabbedBy.Count - 1; i >= 0; i--) p.grabbedBy[i].Release();
+            if (p.room == null) { PlayerHold.For(p).Clear(); return; }
             foreach (UpdatableAndDeletable u in p.room.updateList)
             {
                 if (u is Lizard l && l.tongue?.attached?.owner == p) l.tongue.Retract();
@@ -127,6 +128,9 @@ namespace RwTerraria.PlayerSys
                 }
                 else if (u is DaddyCorruption.LittleLeg leg && leg.grabChunk?.owner == p) leg.grabChunk = null;
                 else if (u is SporePlant.AttachedBee b && b.attachedChunk?.owner == p) b.BreakStinger();
+                else if (u is WormGrass wg)
+                    foreach (WormGrass.WormGrassPatch pt in wg.patches) pt.trackedCreatures.RemoveAll(c => c.creature == p);
+                else if (u is DartMaggot dm && dm.stuckInChunk?.owner == p) dm.Unstuck();
                 else if (u is MoreSlugcats.Inspector ins && Grips.TryGetValue(ins, out Grip g))
                     for (int i = 0; i < ins.headGrabChunk.Length; i++)
                     {
@@ -185,7 +189,7 @@ namespace RwTerraria.PlayerSys
             for (int i = 0; i < self.headGrabChunk.Length; i++)
             {
                 Player p = self.headGrabChunk[i]?.owner as Player;
-                if (p != null && (p.isNPC || PlayerHealth.For(p).Dead)) p = null;
+                if (p != null && (p.isNPC || PlayerHealth.For(p).Dead || EchoPowers.Lingering(p))) p = null;
                 if (p != null && g.Ticks[i] == 0 && g.Cooldown > 0) { Let(self, i); p = null; }
                 if (p == null)
                 {
@@ -250,6 +254,7 @@ namespace RwTerraria.PlayerSys
             }
             orig(state);
             if (!before && !holds(state, p)) return;
+            if (EchoPowers.Lingering(p)) push = grab = false;
             if (grab) PlayerHold.For(p).Hold();
             Vector2 dp = Vector2.zero, dv = Vector2.zero;
             float mass = 0f;

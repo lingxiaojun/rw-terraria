@@ -22,46 +22,45 @@ namespace RwTerraria.Tribes
         private readonly Clan _clan;
         private World _world;
         private AbstractRoom _at, _from, _door;
-        private int _now, _rooms = -1;
+        private int _now;
         private readonly Dictionary<(AbstractRoom from, AbstractRoom next), long> _blocked = new Dictionary<(AbstractRoom, AbstractRoom), long>();
         private readonly Dictionary<(AbstractRoom here, AbstractRoom to), (long at, List<(AbstractRoom door, float value)> ranked)> _toward = new Dictionary<(AbstractRoom, AbstractRoom), (long, List<(AbstractRoom, float)>)>();
         private readonly Dictionary<(AbstractRoom from, AbstractRoom first), long> _routesAt = new Dictionary<(AbstractRoom, AbstractRoom), long>();
         private readonly Dictionary<(AbstractRoom from, AbstractRoom first), Dictionary<AbstractRoom, (float ticks, float danger, AbstractRoom first)>> _routes = new Dictionary<(AbstractRoom, AbstractRoom), Dictionary<AbstractRoom, (float, float, AbstractRoom)>>();
-        private Dictionary<Cat, AbstractRoom> _beds; private List<(AbstractRoom room, int cap)> _bedsFor; private int _bedsLiving;
-        private (List<(AbstractRoom room, int cap)> camps, float ticks, float spread)? _plan;
+        private (AbstractRoom camp, float ticks)? _plan;
         private ClanMemory _memory;
-        private List<(AbstractRoom room, int cap)> _camps = new List<(AbstractRoom, int)>();
-        private long _enteredAt; private bool _passing;
+        private AbstractRoom _camp;
         private float _stake, _hazard; private System.Func<float, float> _late;
-        private (float v, long at) _seen;
-        private readonly Dictionary<AbstractRoom, (float v, long at)> _exitSeen = new Dictionary<AbstractRoom, (float, long)>();
+        private (System.Func<float, float> late, float stake) _transit;
+        // 各房看到的险（淡化着的高点）
         private readonly Dictionary<AbstractRoom, float> _windowOf = new Dictionary<AbstractRoom, float>();
         private readonly Dictionary<(Cat, AbstractRoom), (float w, float h, float v, float window, Dictionary<Creature, float> by)> _lastCat = new Dictionary<(Cat, AbstractRoom), (float, float, float, float, Dictionary<Creature, float>)>();
-        private bool _go; private CatHunt.Commit<bool> _goPick = new CatHunt.Commit<bool>();
+        private bool _go; private float _goLeft; private CatHunt.Commit<bool> _goPick = new CatHunt.Commit<bool>();
         private Cat _van; private readonly CatHunt.Commit<Cat> _vanPick = new CatHunt.Commit<Cat>();
         private readonly CatHunt.Commit<AbstractRoom> _doorPick = new CatHunt.Commit<AbstractRoom>(), _goalPick = new CatHunt.Commit<AbstractRoom>();
         private long _hazardAt = -1, _rawAt = -1, _withoutAt = -1; private AbstractRoom _hazardFor;
-        private readonly Dictionary<(AbstractRoom here, AbstractRoom next), (long at, float ticks, float loss, float kept)> _exits = new Dictionary<(AbstractRoom, AbstractRoom), (long, float, float, float)>();
+        private readonly Dictionary<(AbstractRoom here, AbstractRoom next), (long at, float ticks, float loss, float kept, float seen)> _exits = new Dictionary<(AbstractRoom, AbstractRoom), (long, float, float, float, float)>();
         private readonly Dictionary<(Cat, AbstractRoom, Creature), (float h, float v)> _raw = new Dictionary<(Cat, AbstractRoom, Creature), (float, float)>();
         private readonly Dictionary<(AbstractRoom, AbstractRoom), (List<Creature> foes, List<(Cat c, Player p, float w, float h, float v, float[] by)> cats)> _parts = new Dictionary<(AbstractRoom, AbstractRoom), (List<Creature>, List<(Cat, Player, float, float, float, float[])>)>();
         private long _partsAt = -1;
         private readonly Dictionary<(Cat, AbstractRoom), Dictionary<Creature, float>> _split = new Dictionary<(Cat, AbstractRoom), Dictionary<Creature, float>>();
         private readonly Dictionary<Creature, (float gain, float stake, System.Func<float, float> late)> _without = new Dictionary<Creature, (float, float, System.Func<float, float>)>();
-        private (float stay, List<(AbstractRoom n, float v, System.Func<float, float> late)> picks)? _withoutNow;
+        private (float stay, List<(AbstractRoom n, float v, System.Func<float, float> late, AbstractRoom to)> picks)? _withoutNow;
         private readonly Dictionary<AbstractRoom, float> _walked = new Dictionary<AbstractRoom, float>();
 
-        internal static float L(string key) => ContentDb.Float(ContentDb.Obj(Roster.Cfg, "life"), key, 0f);
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, float> Ls = new System.Collections.Concurrent.ConcurrentDictionary<string, float>();
+        internal static float L(string key) => Ls.TryGetValue(key, out float v) ? v : Ls[key] = ContentDb.Float(ContentDb.Obj(Roster.Cfg, "life"), key, 0f);
 
         internal ClanLife(Clan clan) { _clan = clan; }
 
         internal AbstractRoom Anchor => _van?.Body is AbstractCreature v && !Carried(v) ? v.Room
-            : _at != null && _clan.Cats.Exists(c => c.Living && c.Body?.Room == _at) ? _at : _clan.Lead?.Body?.Room;
+            : _at != null && _clan.Cats.Exists(c => c.Living && c.Body?.Room == _at) ? _at : Head?.Body?.Room;
 
         internal Cat Van => _van;
 
         private static bool Carried(AbstractCreature b) => b.stuckObjects.Exists(s => s is AbstractPhysicalObject.CreatureGripStick && s.B == b && !(s.A is AbstractCreature by && Clans.CatOf(by) != null));
-        internal Creature Leader => _clan.Lead?.Body?.realizedCreature;
-        internal bool Leads(Cat cat) => cat == _clan.Lead;
+        // 代表全族的猫（估算穿房、记录和探路的默认人选）：第一只有身体的活成年猫，没有就用幼崽
+        internal Cat Head => _clan.Cats.Find(c => c.Living && c.Adult && c.Body != null) ?? _clan.Cats.Find(c => c.Living && c.Body != null);
 
         internal bool Coming(Cat c, AbstractRoom to)
         {
@@ -88,8 +87,10 @@ namespace RwTerraria.Tribes
         internal float Stake => _stake;
 
         internal float Rally(float t) => -Delay(_late, _stake, t);
+
+        internal (System.Func<float, float> late, float stake) Holds(AbstractRoom r) => Leaving || r == Anchor ? (_late, _stake) : _transit;
+        internal float Rally(AbstractRoom r, float t) { var (late, stake) = Holds(r); return -Delay(late, stake, t); }
         internal static float Delay(System.Func<float, float> late, float cap, float t) => cap <= 0f || late == null || t <= 0f ? 0f : Mathf.Min(cap, Mathf.Max(0f, late(0f) - late(t)));
-        internal System.Func<float, float> Delayed => _late;
 
         internal AbstractRoom Way => _door;
 
@@ -105,9 +106,10 @@ namespace RwTerraria.Tribes
             if (Now == Mode.Roam && ForcedCamp) { Now = Mode.Camp; ChooseGoal(here); }
             if (Now == Mode.Camp && here == Goal && ClanRooms.Capacity(here) > 0) Now = Mode.Sleep;
             if (Now == Mode.Sleep && (here != Goal || ClanRooms.Capacity(here) <= 0 || Companion != null && Companion != Goal)) Now = Mode.Camp;
-            bool rooms = _rooms != ClanRooms.Version;
-            if (rooms) { Forget(); rooms = _rooms >= 0; _rooms = ClanRooms.Version; }
-            if (_now % (int)CatHunt.W("planEvery") != 0 && !rooms) return;
+            if (_now % (int)CatHunt.W("planEvery") != 0) return;
+            Track(here);
+            Observe(here);
+            if (_transit.stake > 0f && Gathered(here)) _transit = default;
             bool fighting = CatHunt.Fighting(clan);
             if (!fighting && Now == Mode.Roam && Late(here)) ChooseGoal(here);
             Book(here);
@@ -148,24 +150,61 @@ namespace RwTerraria.Tribes
 
         private float Danger(AbstractRoom r, float a, float b) => Sat(Over(Rate(r), a, b));
 
-        private float Rate(AbstractRoom r) => Memory.Of(r) is ClanMemory.Note n ? n.Rate * Fresh(Age(n)) : 0f;
+        // 险的口径：有族猫在房里看着用实测，没人看着才用记忆
+        private bool Watched(AbstractRoom r) => _clan.Cats.Exists(c => Feet(c, r) != null);
+
+        private float Rate(AbstractRoom r) => Watched(r) ? Live(r) : Memory.Of(r) is ClanMemory.Note n ? n.Rate * Fresh(Age(n)) : 0f;
 
         private float Leave(AbstractRoom r, AbstractRoom n)
         {
+            if (Watched(r)) return Exit(r, n).loss;
             if (Memory.Of(r) is ClanMemory.Note m && m.Exits.TryGetValue(n.name, out float v)) return v * Fresh(Age(m));
             return Tally().exit;
         }
 
         private float Live(AbstractRoom r) => (_windowOf.TryGetValue(r, out float w) ? w : 0f) / Peril.Ahead;
 
-        private (float v, long at) Peak((float v, long at) seen, float now, long clock) => seen.v * Fresh(clock - seen.at) > now ? seen : (now, clock);
+        internal float Cross(AbstractRoom n) => Walked(n) ?? (Memory.Of(n) is ClanMemory.Note m && m.Pass.Values.Where(v => v >= 0f).DefaultIfEmpty(-1f).Average() is float a && a >= 0f ? a : Scale * Clans.HopTicks(n, -1, -1));
 
-        internal float Cross(AbstractRoom n) => Memory.Of(n) is ClanMemory.Note m && m.Cross >= 0f ? m.Cross : Walked(n) ?? Clans.HopTicks(n, -1, -1);
+        // 节点距离折算成导航图拍数的比值
+        private float Scale => _hopSum > 0f ? _graphSum / _hopSum : 1f;
+        private float _graphSum, _hopSum;
+
+        // 穿过 n 的拍数：加载着用导航图算并记下整张表，没加载用记下的表，从没加载过用节点距离折算
+        private float Cross(AbstractRoom n, AbstractRoom from, AbstractRoom to)
+        {
+            if (Walked(n, from, to) is float w) return w;
+            if (Memory.Of(n) is ClanMemory.Note m && m.Pass.TryGetValue(from.name + ">" + to.name, out float v)) return v < 0f ? float.PositiveInfinity : v;
+            return Hop(n, from, to) is float h ? Scale * h : Cross(n);
+        }
+
+        private float? Walked(AbstractRoom n, AbstractRoom from, AbstractRoom to)
+        {
+            if (_walkedPair.TryGetValue((n, from, to), out float t)) return t;
+            if (!(n.realizedRoom is Room room) || !(Head?.Body?.realizedCreature is Player p)) return null;
+            var ticks = CatRoute.Exits(room).Where(x => x.to == from.index).SelectMany(x => CatRoute.Exits(room).Where(y => y.to == to.index).Select(y => CatRoute.PassTicks(room, p, x.door, y.door))).ToList();
+            if (ticks.Count == 0 || ticks.Any(t0 => t0 == null)) return null;
+            float v = ticks.Min(t0 => t0.Value);
+            if (!float.IsInfinity(v) && Hop(n, from, to) is float h && h > 0f) { _graphSum += v; _hopSum += h; }
+            Memory.Visit(n, Stages.Cycle(_world.game), _world.rainCycle.timer).Pass[from.name + ">" + to.name] = float.IsInfinity(v) ? -1f : v;
+            return _walkedPair[(n, from, to)] = v;
+        }
+
+        private static IEnumerable<int> Doors(AbstractRoom n, AbstractRoom to) => Enumerable.Range(0, n.connections.Length).Where(i => n.connections[i] == to.index);
+
+        // 两间房之间有几扇门时取最近的一对
+        private static float? Hop(AbstractRoom n, AbstractRoom from, AbstractRoom to)
+        {
+            var pairs = Doors(n, from).SelectMany(a => Doors(n, to).Where(b => n.ConnectionLength(a, b, CatFoe.Cat) >= 0).Select(b => Clans.HopTicks(n, a, b))).ToList();
+            return pairs.Count > 0 ? pairs.Min() : (float?)null;
+        }
+
+        private readonly Dictionary<(AbstractRoom, AbstractRoom, AbstractRoom), float> _walkedPair = new Dictionary<(AbstractRoom, AbstractRoom, AbstractRoom), float>();
 
         private float? Walked(AbstractRoom n)
         {
             if (_walked.TryGetValue(n, out float t)) return t;
-            if (!(n.realizedRoom is Room room) || !(Leader is Player p) || !(CatRoute.CrossTicks(room, p) is float v)) return null;
+            if (!(n.realizedRoom is Room room) || !(Head?.Body?.realizedCreature is Player p) || !(CatRoute.CrossTicks(room, p) is float v)) return null;
             return _walked[n] = v;
         }
 
@@ -187,22 +226,29 @@ namespace RwTerraria.Tribes
             }
             _routesAt[(from, first)] = now;
             var best = new Dictionary<AbstractRoom, (float ticks, float danger, AbstractRoom first)> { [from] = (0f, 0f, null) };
-            var rooms = new List<AbstractRoom> { from };
-            var open = new NavPlan.Heap();
-            open.Push((0f, 0f, 0));
-            while (open.Count > 0)
+            // 状态是"从哪间进的这间"：穿过一间房的拍数取决于进出的门
+            var states = new List<(AbstractRoom r, AbstractRoom prev, float danger, AbstractRoom first)>();
+            var seen = new Dictionary<(AbstractRoom, AbstractRoom), float>();
+            var open = new CatNav.Heap();
+            void Reach(AbstractRoom r, AbstractRoom prev, float at, float danger, AbstractRoom first0)
             {
-                var (d, _, i) = open.Pop();
-                AbstractRoom r = rooms[i];
-                if (d > best[r].ticks || !ClanRooms.Through(r, from)) continue;
+                if (!ClanRooms.Passable(r, _clan) || seen.TryGetValue((r, prev), out float was) && was <= at) return;
+                seen[(r, prev)] = at; states.Add((r, prev, danger, first0)); open.Push(at, states.Count - 1);
+            }
+            foreach (AbstractRoom n in ClanRooms.Neighbors(from))
+                if ((first == null || n == first) && !_blocked.ContainsKey((from, n))) Reach(n, from, 0f, 0f, n);
+            while (open.Pop(out double dd, out int i))
+            {
+                float a = (float)dd; var (r, prev, danger, f0) = states[i];
+                if (seen[(r, prev)] < a) continue;
+                float t = a + Cross(r);
+                if (!best.TryGetValue(r, out var old) || t < old.ticks) best[r] = (t, danger + Over(Rate(r), a, t), f0);
+                if (!ClanRooms.Through(r, from)) continue;
                 foreach (AbstractRoom n in ClanRooms.Neighbors(r))
                 {
-                    if (r == from && (first != null && n != first || _blocked.ContainsKey((from, n))) || !ClanRooms.Passable(n, _clan)) continue;
-                    float t = d + Cross(n);
-                    if (best.TryGetValue(n, out var old) && old.ticks <= t) continue;
-                    best[n] = (t, best[r].danger + (r == from ? 0f : Leave(r, n)) + Over(Rate(n), d, t), r == from ? n : best[r].first);
-                    rooms.Add(n);
-                    open.Push((t, 0f, rooms.Count - 1));
+                    if (n == prev || n == from) continue;
+                    float pass = Cross(r, prev, n);
+                    if (!float.IsInfinity(pass)) Reach(n, r, a + pass, danger + Over(Rate(r), a, a + pass) + Leave(r, n), f0);
                 }
             }
             return _routes[(from, first)] = best;
@@ -213,10 +259,11 @@ namespace RwTerraria.Tribes
             AbstractRoom shared = Ally(here)?.room.abstractRoom;
             float power = _clan.Cats.Count(c => c.Living && c.Adult), share = shared == null ? 1f : power / (power + ClanFavor.Threat(_clan));
             float company = shared != null && ClanGate.With(_clan, _world.game) ? CatHunt.AdultWeight : 0f;
+            float host = shared == null && ClanFavor.Friend(_clan, here) != null ? L("friendStay") : 0f;
             var routes = Routes(here, first);
             var plan = CampPlan(here);
-            AbstractRoom camp = plan.camps.Select(c => c.room).FirstOrDefault();
-            float rain = _world.rainCycle.TimeUntilRain, margin = L("rainMargin") + plan.spread;
+            AbstractRoom camp = plan.camp;
+            float rain = _world.rainCycle.TimeUntilRain, margin = L("rainMargin");
             float? stock = Stock(here);
             var back = camp != null ? Routes(camp) : null;
             float span = CatHunt.Span(_world.game);
@@ -232,11 +279,13 @@ namespace RwTerraria.Tribes
             var ret = shared != null && shared != here && Routes(shared).TryGetValue(here, out var h) ? (h.ticks, h.danger) : (0f, 0f);
             bool late = Late(here);
             var worth = new Dictionary<AbstractRoom, (float value, float ticks, System.Func<float, float> late)>();
+            AbstractRoom doorTo = null; (float ticks, float loss) door = default;
             foreach (var kv in routes)
             {
                 AbstractRoom r = kv.Key;
                 var to = r == here ? (0f, Hazard(here, gone), (AbstractRoom)null) : kv.Value;
-                if (to.Item3 != null) { var door = Exit(here, to.Item3, gone); to.Item1 += door.ticks; to.Item2 += door.loss; }
+                if (to.Item3 != null && to.Item3 != doorTo) { doorTo = to.Item3; door = Exit(here, doorTo, gone); }
+                if (to.Item3 != null) { to.Item1 += door.ticks; to.Item2 += door.loss; }
                 float At(float delay, bool note)
                 {
                     float t = to.Item1 + delay;
@@ -244,6 +293,7 @@ namespace RwTerraria.Tribes
                         : r != here && (!ClanRooms.Roamable(r) || back != null && (!back.TryGetValue(r, out var home) || t + home.ticks + margin >= rain)) ? float.MinValue : Value(r, (t, to.Item2, to.Item3), note);
                     float v = r != shared ? own : company * CatHunt.Far(t) + (r == here ? Mathf.Max(own, Value(r, (t, to.Item2 * share, to.Item3), note))
                         : Value(r, (t + ret.Item1, (to.Item2 + ret.Item2) * share, to.Item3), note));
+                    if (r == here && v > float.MinValue) v += host;
                     if (late && r != camp && v > float.MinValue && back != null) v -= back.TryGetValue(r, out var home2) ? Miss(t + home2.ticks) : Miss(Never);
                     return v;
                 }
@@ -270,18 +320,22 @@ namespace RwTerraria.Tribes
 
         private float Feast(float pips)
         {
-            var cats = _clan.Cats.Where(c => c.Living).ToList();
-            var s = cats.Select(c => (float)c.Stomach).ToArray();
+            var cats = _clan.Cats;
+            if (_fed == null || _fed.Length < cats.Count) _fed = new float[cats.Count];
+            float[] s = _fed;
+            for (int i = 0; i < cats.Count; i++) s[i] = cats[i].Stomach;
             float v = 0f;
             for (; pips > 0f; pips--)
             {
                 int best = -1; float top = 0f;
-                for (int i = 0; i < cats.Count; i++) { float u = CatHunt.Weight(cats[i]) * CatHunt.Pip(cats[i], s[i]); if (u > top) { top = u; best = i; } }
+                for (int i = 0; i < cats.Count; i++) { if (!cats[i].Living) continue; float u = CatHunt.Weight(cats[i]) * CatHunt.Pip(cats[i], s[i]); if (u > top) { top = u; best = i; } }
                 if (best < 0) break;
                 v += Mathf.Min(1f, pips) * top; s[best]++;
             }
             return v;
         }
+
+        private float[] _fed;
 
         private (float ticks, float loss) Exit(AbstractRoom here, AbstractRoom next, Creature gone = null)
         {
@@ -299,18 +353,18 @@ namespace RwTerraria.Tribes
             {
                 IntVector2? d = CatHunt.ExitTo(x.p.room, next);
                 var trip = d is IntVector2 dt ? CatRoute.DoorTrip(x.p, dt) : null;
-                why.Append($" {x.c.Class[0]}{(d == null ? "无门" : trip == null ? "到不了" : $"{trip.Value.trip.Ticks:0}拍 草{trip.Value.trip.WormNow / NavWorms.Lethal:0.00}")}{Show(x)}");
+                why.Append($" {x.c.Class[0]}{(d == null ? "无门" : trip == null ? "到不了" : $"{trip.Value.trip.Ticks:0}拍 草{trip.Value.trip.Worm / NavWorms.Lethal:0.00}")}{Show(x)}");
             }
             float sum = Together(parts);
-            if (here == _at) _exitSeen[next] = Peak(_exitSeen.TryGetValue(next, out var seen) ? seen : (0f, now), sum, now);
-            float kept = Memory.Of(here) is ClanMemory.Note m && m.Exits.ContainsKey(next.name) ? Leave(here, next) : 0f;
+            float seen = Together((parts.foes, parts.cats.Where(x => x.p?.room == null || !(CatHunt.ExitTo(x.p.room, next) is IntVector2 dd) || CatRoute.Reaches(x.p, dd) != false).ToList()));
+            float kept = !Watched(here) && Memory.Of(here) is ClanMemory.Note m && m.Exits.ContainsKey(next.name) ? Leave(here, next) : 0f;
             if (why != null)
             {
                 if (kept > sum) why.Append($" 记{kept:0.00}");
                 ExitWhy[(here, next)] = why.ToString();
             }
             float ticks = Ticks(here, next);
-            _exits[(here, next)] = (now, ticks, Mathf.Max(sum, kept), kept);
+            _exits[(here, next)] = (now, ticks, Mathf.Max(sum, kept), kept, seen);
             return (ticks, Mathf.Max(sum, kept));
         }
 
@@ -394,7 +448,7 @@ namespace RwTerraria.Tribes
         private static string Show((Cat c, Player p, float w, float h, float v, float[] by) x) => $"损{x.v:0.00}(险{x.h:0.0} 怪{string.Join("/", x.by.Select(b => b.ToString("0.0")))})";
 
         // 一只怪最多抓走一只猫：各猫的份合成一场"先抓到谁"，不各自全算
-        private static float Together((List<Creature> foes, List<(Cat c, Player p, float w, float h, float v, float[] by)> cats) parts, Creature gone = null)
+        private static float Together((List<Creature> foes, List<(Cat c, Player p, float w, float h, float v, float[] by)> cats) parts, Creature gone = null, bool free = false)
         {
             var (foes, cats) = parts;
             int drop = gone == null ? -1 : foes.IndexOf(gone);
@@ -403,7 +457,7 @@ namespace RwTerraria.Tribes
             float sum = 0f;
             foreach (var x in cats)
             {
-                if (x.w <= 0f || x.h <= 0f) continue;
+                if (x.w <= 0f || x.h <= 0f || free && x.p != null && Holder(x.p) != null) continue;
                 double h = x.h / x.w;
                 for (int f = 0; f < foes.Count; f++)
                 {
@@ -418,21 +472,19 @@ namespace RwTerraria.Tribes
             return sum;
         }
 
-        private float Hazard(AbstractRoom here, Creature gone = null)
+        private float Hazard(AbstractRoom here, Creature gone = null, bool free = false)
         {
             // 记得的险托底：看不见不等于不在
-            float floor = Danger(here, 0f, CatHunt.Span(_world.game));
+            float floor = Watched(here) ? 0f : Danger(here, 0f, CatHunt.Span(_world.game));
             long clock = _world.game.clock;
             if (_hazardAt != clock || _hazardFor != here)
             {
                 float sum = Together(Parts(here, null));
                 _hazardAt = clock; _hazardFor = here;
-                // 记淡化着的高点：躲出去那一刻族猫已不在房里，量不到
-                if (here == _at) _seen = Peak(_seen, (_windowOf.TryGetValue(here, out float wv) ? wv : 0f) / Peril.Ahead, clock);
                 _hazard = Mathf.Max(sum, floor);
             }
-            if (gone == null) return _hazard;
-            return Mathf.Max(Together(Parts(here, null), gone), floor);
+            if (gone == null && !free) return _hazard;
+            return Mathf.Max(Together(Parts(here, null), gone, free), floor);
         }
 
         private static Player Feet(Cat c, AbstractRoom here) =>
@@ -450,7 +502,7 @@ namespace RwTerraria.Tribes
         {
             if (ForcedGoal != null) { Goal = ForcedGoal; return; }
             bool must = ForcedCamp || Now != Mode.Roam || Late(here);
-            AbstractRoom with = Ally(here)?.room.abstractRoom, camp = CampPlan(here).camps.Select(c => c.room).FirstOrDefault();
+            AbstractRoom with = Ally(here)?.room.abstractRoom, camp = CampPlan(here).camp;
             if (with != null && ClanRooms.Barred(with)) { Goal = here; return; }
             var worth = Worths(here);
             AbstractRoom pick = _goalPick.Pick(worth.Where(kv => !must || kv.Key == camp || kv.Key == with).Select(kv => (kv.Key, kv.Value.value)), Live(here)) ?? here;
@@ -463,99 +515,87 @@ namespace RwTerraria.Tribes
             else
             {
                 if (roster.Following == _clan.Id) roster.Following = -1;
-                if (must || pick == camp) { EnterCamp(here); return; }
+                if (must) { EnterCamp(here); return; }
             }
             Goal = pick;
         }
 
-        private (List<(AbstractRoom room, int cap)> camps, float ticks, float spread) CampPlan(AbstractRoom here)
+        private (AbstractRoom camp, float ticks) CampPlan(AbstractRoom here)
         {
             if (here == _at && _plan.HasValue) return _plan.Value;
             var routes = Routes(here);
             float rain = _world.rainCycle.TimeUntilRain - L("rainMargin");
-            var camps = ClanRooms.Camps(routes.OrderBy(kv => kv.Value.ticks < rain ? 0 : 1).ThenBy(kv => kv.Value.ticks).Select(kv => kv.Key), _clan);
-            float ticks = 0f, spread = 0f;
-            if (camps.Count > 0)
-            {
-                var onward = Routes(camps[0].room);
-                spread = camps.Select(c => onward.TryGetValue(c.room, out var r) ? r.ticks : 0f).Max();
-                ticks = routes[camps[0].room].ticks + spread;
-            }
-            if (here == _at) _plan = (camps, ticks, spread);
-            return (camps, ticks, spread);
+            AbstractRoom camp = ClanRooms.Camp(routes.OrderBy(kv => kv.Value.ticks).Select(kv => kv.Key), r => routes[r].ticks < rain, _clan);
+            var plan = (camp, camp == null ? 0f : routes[camp].ticks);
+            if (here == _at) _plan = plan;
+            return plan;
         }
 
         private bool Late(AbstractRoom here)
         {
-            var (camps, ticks, _) = CampPlan(here);
-            return camps.Count > 0 && ticks + L(_clan.Cats.Exists(c => c.Hungry) ? "rainMargin" : "fedMargin") >= _world.rainCycle.TimeUntilRain;
+            var (camp, ticks) = CampPlan(here);
+            return camp != null && ticks + L(_clan.Cats.Exists(c => c.Hungry) ? "rainMargin" : "fedMargin") >= _world.rainCycle.TimeUntilRain;
         }
 
         private void EnterCamp(AbstractRoom here)
         {
             Now = Mode.Camp;
-            _camps = CampPlan(here).camps;
-            Goal = _camps.Count > 0 ? _camps[0].room : here;
+            _camp = CampPlan(here).camp;
+            Goal = _camp ?? here;
         }
 
         private AbstractRoom Companion => _world != null && ClanGate.With(_clan, _world.game) ? _world.game.Players.FirstOrDefault()?.Room : null;
 
-        internal AbstractRoom Bed(Cat cat)
-        {
-            if (Now != Mode.Sleep) { _beds = null; return Anchor; }
-            if (Companion is AbstractRoom with) return with;
-            if (_camps.Count < 2) return Anchor;
-            int living = _clan.Cats.Count(c => c.Living);
-            if (_beds == null || _bedsFor != _camps || _bedsLiving != living) { _beds = Split(); _bedsFor = _camps; _bedsLiving = living; }
-            return _beds.TryGetValue(cat, out AbstractRoom r) ? r : Anchor;
-        }
+        internal AbstractRoom Bed => Now == Mode.Sleep && Companion is AbstractRoom with ? with : Anchor;
 
-        private Dictionary<Cat, AbstractRoom> Split()
-        {
-            var living = _clan.Cats.Where(c => c.Living).ToList();
-            var adults = living.Where(c => c.Adult).OrderByDescending(Leads).ToList();
-            var groups = adults.Select(a => new List<Cat> { a }).DefaultIfEmpty(new List<Cat>()).ToList();
-            float Gap(Cat a, Cat pup) => a.Body?.realizedCreature is Player q && pup.Body?.realizedCreature is Player r && q.room != null && q.room == r.room ? Vector2.Distance(q.mainBodyChunk.pos, r.mainBodyChunk.pos)
-                : a.Body != null && a.Body.Room == pup.Body?.Room ? 1e6f : 1e7f;
-            foreach (Cat pup in living.Where(c => !c.Adult))
-                groups[adults.Count == 0 ? 0 : adults.IndexOf(adults.OrderBy(a => Gap(a, pup)).First())].Add(pup);
-            bool chief = adults.Count > 0 && Leads(adults[0]);
-            while (chief && adults.Count > 1 && groups[0].Count > _camps[0].cap && groups[0].Count > 1)
-            {
-                Cat pup = groups[0].Skip(1).OrderByDescending(x => Gap(adults[0], x)).First();
-                groups[0].Remove(pup);
-                groups[adults.IndexOf(adults.Skip(1).OrderBy(a => Gap(a, pup)).First())].Add(pup);
-            }
-            var left = _camps.Select(c => c.cap).ToList();
-            var by = new Dictionary<Cat, AbstractRoom>();
-            for (int k = 0; k < groups.Count; k++)
-            {
-                var g = groups[k];
-                int at = chief && k == 0 ? 0 : left.FindIndex(c => c >= g.Count);
-                if (at < 0) at = left.IndexOf(left.Max());
-                left[at] -= g.Count;
-                foreach (Cat c in g) by[c] = _camps[at].room;
-            }
-            return by;
-        }
+        internal AbstractRoom Camp => Companion ?? (Now != Mode.Roam && _camp != null ? _camp : Anchor is AbstractRoom a && _world != null ? CampPlan(a).camp : _camp) ?? Anchor;
 
-        internal List<AbstractRoom> Beds() => Companion is AbstractRoom with ? new List<AbstractRoom> { with }
-            : (Now != Mode.Roam && _camps.Count > 0 ? _camps : Anchor is AbstractRoom a && _world != null ? CampPlan(a).camps : _camps)
-            .Select(c => c.room).DefaultIfEmpty(Anchor).Where(r => r != null).ToList();
-
-        internal bool Sees(Cat cat) => Anchor is AbstractRoom here && cat == _clan.Cats.FirstOrDefault(c => Feet(c, here) != null);
+        internal bool Sees(Cat cat) => cat.Body?.Room is AbstractRoom here && cat == _clan.Cats.FirstOrDefault(c => Feet(c, here) != null);
 
         internal void Saw(AbstractRoom room, float food)
         {
-            if (room == _at && food >= 0f && Memory.Of(room) is ClanMemory.Note n) n.Food = food;
+            if (food >= 0f && _world == room.world) Note(room).Food = food;
+        }
+
+        private ClanMemory.Note Note(AbstractRoom r) => Memory.Visit(r, Stages.Cycle(_world.game), _world.rainCycle.timer);
+
+        // 族群所在房放最后量，它的缓存留给本拍的去留
+        private void Observe(AbstractRoom here)
+        {
+            var rooms = _clan.Cats.Select(c => c.Living && c.Body?.realizedCreature is Player p && p.room != null && !p.inShortcut && p.onBack == null ? p.room.abstractRoom : null)
+                .Where(r => r != null).Distinct().OrderBy(r => r == here).ToList();
+            foreach (AbstractRoom r in rooms)
+            {
+                Hazard(r);
+                foreach (AbstractRoom n in ClanRooms.Neighbors(r)) Exit(r, n);
+                ClanMemory.Note m = Note(r);
+                foreach (AbstractRoom n in ClanRooms.Neighbors(r)) m.Exits[n.name] = _exits[(r, n)].seen;
+                m.Rate = Live(r);
+                m.Cycle = Stages.Cycle(_world.game); m.Tick = _world.rainCycle.timer;
+            }
         }
 
         internal IntVector2? ExitFor(Cat cat, Room room) => NextFor(cat) is AbstractRoom next ? CatHunt.ExitTo(room, next) : null;
+
+        // 去会合：通往别处有族猫的房，每间取朝它走的第一间；沿行程那间不算
+        internal List<AbstractRoom> Joins(Cat cat)
+        {
+            var list = new List<AbstractRoom>();
+            if (!(cat.Body?.Room is AbstractRoom here) || _world != here.world) return list;
+            AbstractRoom next = NextFor(cat);
+            foreach (AbstractRoom r in _clan.Cats.Where(c => c != cat && c.Living && c.Body != null && c.Body.Room != here).Select(c => c.Body.Room).Distinct())
+                if (Toward(here, r, cat) is AbstractRoom n && n != next && !list.Contains(n)) list.Add(n);
+            return list;
+        }
+
+        // 门后那间房里这只猫要担的险
+        internal float Beyond(Cat cat, AbstractRoom n) { float all = Tally().weight; return all <= 0f ? 0f : CatHunt.Weight(cat) / all * Danger(n, 0f, CatHunt.W("horizon")); }
 
         private void Elect(AbstractRoom here)
         {
             if (!Leaving || _door == null) { _van = null; return; }
             if (_van?.Body?.realizedCreature is Player went && went.inShortcut) return;
+            if (_clan.Cats.FirstOrDefault(c => c.Living && c.Body is AbstractCreature b && b.Room == _door && !Carried(b)) is Cat ahead) { _van = ahead; _vanPick.Took(ahead); return; }
             var all = new List<(Cat c, Player p, float t)>();
             bool unknown = false;
             foreach (Cat c in _clan.Cats)
@@ -574,16 +614,37 @@ namespace RwTerraria.Tribes
             }
         }
 
-        internal bool Sleeps(Cat cat, AbstractRoom room) => Now == Mode.Sleep && Bed(cat) == room && !Leaving && ClanRooms.Capacity(room) > 0;
+        internal bool Sleeps(Cat cat, AbstractRoom room) => Now == Mode.Sleep && Bed == room && !Leaving && ClanRooms.Capacity(room) > 0;
 
         internal bool Released(Cat cat, AbstractRoom here) =>
-            cat == _van || Bed(cat) != Anchor || here != Anchor && Step != Phase.Scout;
+            cat == _van ? Now != Mode.Roam || Step == Phase.Retreat || Gathered(here) : Bed != Anchor || here != Anchor && Step != Phase.Scout;
+
+        private bool Gathered(AbstractRoom here) => _clan.Cats.All(c => !c.Living || c.Body == null || c.Body.Room == here || Stuck(c) || Taken(c));
+
+        // 被怪叼走又没人打、没人救的，同卡住
+        private bool Taken(Cat c) => Carried(c.Body) && !CatHunt.Rescuing(_clan, c) && !_clan.Cats.Exists(k => k != c && k.Living && k.Body?.realizedCreature is Player q && q.room != null
+            && CatHunt.Target(k, q.room) is Creature t && c.Body.stuckObjects.Exists(s => s is AbstractPhysicalObject.CreatureGripStick && s.A == t.abstractCreature && s.B == c.Body));
+
+        private readonly Dictionary<Cat, (float room, float door, long at)> _progress = new Dictionary<Cat, (float, float, long)>();
+        internal bool Stuck(Cat c) => _progress.TryGetValue(c, out var x) && _world.game.clock - x.at >= L("stuckTicks");
+
+        private void Track(AbstractRoom anchor)
+        {
+            long now = _world.game.clock;
+            foreach (Cat c in _clan.Cats)
+            {
+                if (!c.Living || !(c.Body?.realizedCreature is Player p) || p.room == null || c.Body.Room == anchor || p.onBack != null || p.grabbedBy.Count > 0) { _progress.Remove(c); continue; }
+                float room = Routes(c.Body.Room).TryGetValue(anchor, out var r) ? r.ticks : float.MaxValue;
+                float door = NextFor(c) is AbstractRoom n && CatHunt.ExitTo(p.room, n) is IntVector2 d && CatRoute.DoorTicks(p, d) is float t ? t : float.MaxValue;
+                if (!_progress.TryGetValue(c, out var x) || room < x.room || room == x.room && door < x.door) _progress[c] = (room, door, now);
+            }
+        }
 
         internal AbstractRoom NextFor(Cat cat)
         {
             AbstractRoom here = cat.Body?.Room, anchor = Anchor;
             if (here == null || anchor == null || anchor.world != here.world || _world != here.world) return null;
-            AbstractRoom bed = Bed(cat);
+            AbstractRoom bed = Bed;
             if (bed == anchor && here == anchor) return Leaving ? _door : null;
             return bed != anchor ? (bed == here ? null : Toward(here, bed, cat))
                 : Leaving && _door == here ? null : (Leaving && _door != null ? Toward(here, _door, cat) : null) ?? Toward(here, anchor, cat);
@@ -592,7 +653,7 @@ namespace RwTerraria.Tribes
         internal void Unreached(Cat cat, AbstractRoom here, AbstractRoom next, long version)
         {
             if (cat == _van) { CannotReach(here, next, version); return; }
-            cat.Mind.Blocked[next] = version;
+            cat.Mind.Blocked[next] = version; cat.Mind.BlockedAt[next] = _world.game.clock;
         }
 
         internal Dictionary<(AbstractRoom from, AbstractRoom next), long> Blocked => _blocked;
@@ -617,9 +678,7 @@ namespace RwTerraria.Tribes
             _at = here;
         }
 
-        internal void NewChief() { _at = Anchor; _door = null; _stake = 0f; _go = false; Forget(); }
-
-        private void Reset(World world)
+        internal void Reset(World world)
         {
             _world = world;
             Now = Mode.Roam;
@@ -629,8 +688,8 @@ namespace RwTerraria.Tribes
             _at = _from = _door = null;
             _blocked.Clear();
             Forget();
-            _camps.Clear();
-            _walked.Clear();
+            _camp = null; _transit = default; _exits.Clear();
+            _walked.Clear(); _walkedPair.Clear(); _graphSum = _hopSum = 0f;
         }
 
         internal void Forget()
@@ -640,25 +699,29 @@ namespace RwTerraria.Tribes
             _plan = null;
         }
 
-        private bool Scouting => Step == Phase.Scout && (_world.game.clock - _enteredAt < L("scoutTicks") || Anchor?.realizedRoom is Room r && CatHunt.Brief(_clan, r)?.blind == true);
+        private bool Scouting => Step == Phase.Scout && Anchor?.realizedRoom is Room r && CatHunt.Brief(_clan, r)?.blind == true;
 
         private void Book(AbstractRoom here)
         {
-            var (door, value, stay, late) = Door(here);
+            var (door, to, value, stay, late) = Door(here);
+            float left = door == null ? 0f : Ticks(here, door), near = _go && door == _door ? _goLeft - left : 0f;
+            bool was = _go && door == _door;
             _door = door; _late = late;
-            float gain = door == null ? float.MinValue : value - stay;
+            float gain = door == null ? float.MinValue : value - stay + Delay(late, float.MaxValue, near);
             _go = _goPick.Pick(door == null ? new[] { (false, 0f) } : new[] { (true, gain), (false, 0f) }, Live(here));
-            _stake = door == null ? 0f : Mathf.Max(0f, gain);
+            if (_go && !was) _goLeft = left;
+            _stake = _go ? Mathf.Max(0f, gain + _goPick.Keep(true, Live(here))) : 0f;
+            if (_go && to != null && !Bound && Roster.Of(_world.game).Following != _clan.Id) Goal = to;
+            if (Clans.Tracing && door != null) Ledger = $"走{(_go ? "定" : "否")}{(_go ? "向" + to?.name : "")} 值{gain:0.000}(走近{near:0}拍) 槛{_goPick.Bar(Live(here)):0.000} " + Ledger;
         }
 
         private void Decide()
         {
             Phase step = _go ? (Leaving ? Step : _stake <= _hazard ? Phase.Retreat : Phase.Depart) : Leaving || Step == Phase.Scout ? Phase.Settle : Step;
             Step = step;
-            if (step == Phase.Settle) _passing = false;
         }
 
-        private (AbstractRoom door, float value, float stay, System.Func<float, float> late) Door(AbstractRoom here)
+        private (AbstractRoom door, AbstractRoom to, float value, float stay, System.Func<float, float> late) Door(AbstractRoom here)
         {
             var ledger = Clans.Tracing ? new System.Text.StringBuilder() : null;
             var (stay, picks) = Choices(here, null, ledger);
@@ -670,7 +733,7 @@ namespace RwTerraria.Tribes
             AbstractRoom best = _doorPick.Pick(picks.Select(x => (x.n, x.v)), Live(here));
             var pick = picks.FirstOrDefault(x => x.n == best);
             if (ledger != null && best != null) Ledger += $" 推迟100/300拍{Delay(pick.late, pick.v - stay, 100f):0.000}/{Delay(pick.late, pick.v - stay, 300f):0.000}";
-            return best == null ? (null, float.MinValue, stay, null) : (best, pick.v, stay, pick.late);
+            return best == null ? (null, null, float.MinValue, stay, null) : (best, pick.to, pick.v, stay, pick.late);
         }
 
         internal (float gain, float stake, System.Func<float, float> late) Without(Room room, Creature c)
@@ -680,13 +743,15 @@ namespace RwTerraria.Tribes
             if (here != Anchor) return (Hazard(here) - Hazard(here, c), _stake, _late);
             if (_withoutAt != _world.game.clock) { _without.Clear(); _withoutNow = null; _withoutAt = _world.game.clock; }
             if (_without.TryGetValue(c, out var got)) return got;
-            float Best((float stay, List<(AbstractRoom n, float v, System.Func<float, float> late)> picks) x) => Mathf.Max(x.stay, x.picks.Select(k => k.v).DefaultIfEmpty(float.MinValue).Max());
-            var now = _withoutNow ?? (_withoutNow = Choices(here, null, null)).Value; var then = Choices(here, c, null);
+            float Best((float stay, List<(AbstractRoom n, float v, System.Func<float, float> late, AbstractRoom to)> picks) x) => Mathf.Max(x.stay, x.picks.Select(k => k.v).DefaultIfEmpty(float.MinValue).Max());
+            var now = _withoutNow ?? (_withoutNow = Choices(here, null, null)).Value;
+            bool idle = Hazard(here, c) == Hazard(here) && Hazard(here, c, true) == Hazard(here, null, true) && ClanRooms.Neighbors(here).TrueForAll(n => Exit(here, n, c).loss == Exit(here, n).loss);
+            var then = idle ? now : Choices(here, c, null);
             var door = then.picks.OrderByDescending(k => k.v).FirstOrDefault();
             return _without[c] = (Mathf.Max(0f, Best(then) - Best(now)), door.n == null || door.v == float.MinValue ? 0f : Mathf.Max(0f, door.v - then.stay), door.late);
         }
 
-        private (float stay, List<(AbstractRoom n, float v, System.Func<float, float> late)> picks) Choices(AbstractRoom here, Creature gone, System.Text.StringBuilder ledger)
+        private (float stay, List<(AbstractRoom n, float v, System.Func<float, float> late, AbstractRoom to)> picks) Choices(AbstractRoom here, Creature gone, System.Text.StringBuilder ledger)
         {
             IEnumerable<AbstractRoom> doors = ClanRooms.Neighbors(here);
             var worths = doors.Select(n => (n, worth: Worths(here, n, gone), exit: Exit(here, n, gone))).ToList();
@@ -697,23 +762,23 @@ namespace RwTerraria.Tribes
                 return Goal != null && worth.TryGetValue(Goal, out g) && g.value > float.MinValue;
             }
             float Later(Dictionary<AbstractRoom, (float value, float ticks, System.Func<float, float> late)> worth, float exitLoss) => Reach(worth, out var g) ? g.value + exitLoss - Miss(g.ticks + wait) : -Miss(Never);
-            bool aim = Goal != null && Goal != here && worths.Exists(x => Reach(x.worth, out _));
-            float stay = Bound && Goal != here ? worths.Select(x => Later(x.worth, x.exit.loss)).DefaultIfEmpty(-Miss(Never)).Max() - Hazard(here, gone)
+            bool aim = Goal != null && Goal != here && worths.Exists(x => Reach(x.worth, out _)), bound = Bound;
+            float stay = bound && Goal != here ? worths.Select(x => Later(x.worth, x.exit.loss)).DefaultIfEmpty(-Miss(Never)).Max() - Hazard(here, gone)
                 : worths.Count > 0 && worths[0].worth.TryGetValue(here, out var h) ? h.value : -Hazard(here, gone);
-            var picks = new List<(AbstractRoom n, float v, System.Func<float, float> late)>();
-            float exposed = Hazard(here, gone) / Peril.Ahead;
+            var picks = new List<(AbstractRoom n, float v, System.Func<float, float> late, AbstractRoom to)>();
+            float exposed = Hazard(here, gone, true) / Peril.Ahead;
             System.Func<float, float> Wait(System.Func<float, float> at) => at == null ? null : d => at(d) - exposed * d;
             ledger?.Append($"留{stay:0.000} 害{Hazard(here):0.00}{{{string.Join(" ", Parts(here, null).cats.Select(x => x.c.Class[0] + Show(x)))}}}");
             foreach (var (n, worth, exit) in worths)
             {
                 float Go(AbstractRoom r, (float value, float ticks, System.Func<float, float> late) x, float d) => (d == 0f ? x.value : x.late(d)) - (r == Goal ? Miss(x.ticks + d) : 0f);
-                var far = worth.Where(kv => kv.Key != here && (!(aim || Bound) || kv.Key == Goal)).OrderByDescending(kv => Go(kv.Key, kv.Value, 0f)).FirstOrDefault();
+                var far = worth.Where(kv => kv.Key != here && (!(aim || bound) || kv.Key == Goal)).OrderByDescending(kv => Go(kv.Key, kv.Value, 0f)).FirstOrDefault();
                 float go = far.Key == null ? float.MinValue : Go(far.Key, far.Value, 0f), danger = Danger(n, exit.ticks, exit.ticks + Cross(n));
                 bool has = worth.TryGetValue(n, out var w), reach = Reach(worth, out var g);
-                float there = !has ? float.MinValue : n == Goal ? w.value - Miss(w.ticks) : !Bound ? w.value : Later(worth, exit.loss) - danger - exit.loss;
-                System.Func<float, float> thereAt = !has ? null : n == Goal ? d => Go(n, w, d) : !Bound ? w.late : reach ? d => g.late(d) - Miss(g.ticks + wait + d) - danger : (System.Func<float, float>)(d => -Miss(Never) - danger - exit.loss);
+                float there = !has ? float.MinValue : n == Goal ? w.value - Miss(w.ticks) : !bound ? w.value : Later(worth, exit.loss) - danger - exit.loss;
+                System.Func<float, float> thereAt = !has ? null : n == Goal ? d => Go(n, w, d) : !bound ? w.late : reach ? d => g.late(d) - Miss(g.ticks + wait + d) - danger : (System.Func<float, float>)(d => -Miss(Never) - danger - exit.loss);
                 ledger?.Append($" {n.name}:去{go:0.000}/到{there:0.000} 险{danger:0.00} 门{exit.loss:0.00}{(Why.TryGetValue(n, out string why) ? "[" + why + "]" : "")}{(ExitWhy.TryGetValue((here, n), out string ew) ? "{" + ew.Trim() + "}" : "")}");
-                picks.Add((n, Mathf.Max(go, there), Wait(go >= there ? far.Key == null ? null : (System.Func<float, float>)(d => Go(far.Key, far.Value, d)) : thereAt)));
+                picks.Add((n, Mathf.Max(go, there), Wait(go >= there ? far.Key == null ? null : (System.Func<float, float>)(d => Go(far.Key, far.Value, d)) : thereAt), go >= there ? far.Key : n));
             }
             return (stay, picks);
         }
@@ -740,7 +805,7 @@ namespace RwTerraria.Tribes
 
         private float Ticks(AbstractRoom here, AbstractRoom next)
         {
-            Player p = Leader is Player l && l.room?.abstractRoom == here ? l : _clan.Cats.Select(c => Feet(c, here)).FirstOrDefault(q => q != null);
+            Player p = _clan.Cats.OrderByDescending(c => c.Adult).Select(c => Feet(c, here)).FirstOrDefault(q => q != null);
             return next != null && p?.room != null && CatHunt.ExitTo(p.room, next) is IntVector2 d && CatRoute.DoorTicks(p, d) is float t ? t : 0f;
         }
 
@@ -761,34 +826,28 @@ namespace RwTerraria.Tribes
                 }
                 _toward[(here, to)] = got = (now, ranked.OrderByDescending(x => x.value).ToList());
             }
-            var mine = cat.Mind.In == here ? cat.Mind.Blocked : null;
-            return got.ranked.Select(x => x.door).FirstOrDefault(n => mine == null || !mine.ContainsKey(n));
+            var mine = cat.Mind.In == here && cat.Body?.realizedCreature != null ? cat.Mind.Blocked : null;
+            foreach (var x in got.ranked) if (mine == null || !mine.ContainsKey(x.door)) return x.door;
+            return null;
         }
 
         private void Arrived(Clan clan, AbstractRoom here)
         {
             long clock = _world.game.clock;
-            if (_at != null && Memory.Of(_at) is ClanMemory.Note left)
-            {
-                if (_passing) left.Cross = clock - _enteredAt;
-                foreach (var kv in _exitSeen) left.Exits[kv.Key.name] = kv.Value.v * Fresh(clock - kv.Value.at);
-                left.Rate = _seen.v * Fresh(clock - _seen.at);
-                left.Cycle = Stages.Cycle(_world.game); left.Tick = _world.rainCycle.timer;
-            }
+            var was = (_late, _stake);
             _from = _at;
-            _at = here; _seen = (0f, clock); _exitSeen.Clear(); _split.Clear(); _lastCat.Clear();
+            _at = here; _split.Clear(); _lastCat.Clear(); _progress.Clear();
             _door = null;
             // 过路房接着走，不重置去留的承诺
             bool passing = Step == Phase.Depart && here != Goal;
             if (!passing) { _go = false; _goPick = new CatHunt.Commit<bool>(); }
             _stake = 0f;
+            _transit = was._stake > 0f && clan.Cats.Exists(c => c.Living && c.Body != null && c.Body.Room != here) ? (was._late, was._stake) : default;
             _blocked.Clear();
             Forget();
-            _enteredAt = clock;
-            _passing = passing;
             Memory.Visit(here, Stages.Cycle(_world.game), _world.rainCycle.timer);
             Remember();
-            Cat scout = _van ?? _clan.Lead;
+            Cat scout = _van ?? Head;
             Step = Step != Phase.Retreat && _from != null && scout != null && CatHunt.HostileIn(here, clan) && clan.Cats.Exists(c => c != scout && c.Living && c.Body != null) ? Phase.Scout : passing ? Phase.Depart : Phase.Settle;
             _van = null;
         }

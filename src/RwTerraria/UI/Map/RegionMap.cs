@@ -1,7 +1,10 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using RwTerraria.Core;
 using RwTerraria.WorldSys;
+using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
 
 namespace RwTerraria.UI
@@ -10,6 +13,7 @@ namespace RwTerraria.UI
     internal sealed class RegionMap
     {
         private const float Disc = 7f;
+        private const int Band = 64;
         private static readonly Color32 None = new Color32(0, 0, 0, 0);
         private static readonly Color32 Edge = new Color32(90, 82, 74, 255);
 
@@ -26,7 +30,7 @@ namespace RwTerraria.UI
         internal readonly HUD.Map Source;
         internal readonly string Region;
         internal readonly int W, H;
-        internal readonly Texture2D Tex;
+        private readonly RenderTexture _tex;
         internal readonly string Element;
         internal Rect Bounds { get; private set; }
         internal readonly List<Link> Links = new List<Link>();
@@ -37,8 +41,10 @@ namespace RwTerraria.UI
             internal Vector2 AtA, AtB;
         }
 
-        private readonly byte[] _src;
-        private Unity.Collections.NativeArray<Color32> _px;
+        private byte[] _src;
+        private NativeArray<Color32> _px;
+        private readonly Task _build;
+        private int _row, _rowFrame;
         private readonly float[] _disc;
         private readonly byte[] _discRaw;
         private readonly int _dw, _dh;
@@ -51,6 +57,8 @@ namespace RwTerraria.UI
         private readonly Vector2[] _offset;
         private int _scanTimer;
         private bool _dirty;
+        private int _dy0 = int.MaxValue, _dy1 = -1;
+        private Texture2D _stage;
         private readonly Dictionary<int, byte> _touched = new Dictionary<int, byte>();
 
         private HUD.Map.MapData Data => Source.mapData;
@@ -59,10 +67,14 @@ namespace RwTerraria.UI
         {
             HUD.Map map = hud?.map;
             if (map == null || !map.discLoaded || map.discoverTexture == null || map.mapData?.regionName == null) return null;
-            if (_current != null && _current.Source == map) return _current;
-            _current?.Dispose();
-            _current = Load(map);
-            return _current;
+            if (_current != null && _current.Source != map)
+            {
+                if (!_current._build.IsCompleted) return null;
+                _current.Dispose();
+                _current = null;
+            }
+            if (_current == null) _current = Load(map);
+            return _current != null && _current.Ready() ? _current : null;
         }
 
         private static RegionMap Load(HUD.Map map)
@@ -74,19 +86,14 @@ namespace RwTerraria.UI
                 string path = AssetManager.ResolveFilePath(dir + "map_" + name + "-" + map.hud.rainWorld.progression.PlayingAsSlugcat?.value + ext);
                 return File.Exists(path) ? path : AssetManager.ResolveFilePath(dir + "map_" + name + ext);
             }
-            RegionMap m;
-            if (map.mapTexture != null && map.mapTexture.isReadable) m = new RegionMap(map, region, map.mapTexture);
-            else
-            {
-                string png = MapFile(".png");
-                if (!File.Exists(png)) return null;
-                var tex = new Texture2D(1, 1, TextureFormat.ARGB32, false);
-                tex.LoadImage(File.ReadAllBytes(png));
-                m = new RegionMap(map, region, tex);
-                Object.Destroy(tex);
-            }
             string txt = MapFile(".txt");
-            if (File.Exists(txt)) m.ReadLinks(File.ReadAllLines(txt));
+            if (map.mapTexture != null && map.mapTexture.isReadable) return new RegionMap(map, region, map.mapTexture, txt);
+            string png = MapFile(".png");
+            if (!File.Exists(png)) return null;
+            var tex = new Texture2D(1, 1, TextureFormat.ARGB32, false);
+            tex.LoadImage(File.ReadAllBytes(png));
+            var m = new RegionMap(map, region, tex, txt);
+            Object.Destroy(tex);
             return m;
         }
 
@@ -107,13 +114,12 @@ namespace RwTerraria.UI
             }
         }
 
-        private RegionMap(HUD.Map map, string region, Texture2D src)
+        private unsafe RegionMap(HUD.Map map, string region, Texture2D src, string links)
         {
             Source = map;
             Region = region;
             _sw = src.width;
             _sh = src.height / 3;
-            _src = Kinds(src);
             _offset = new Vector2[Data.roomNames.Length];
             for (int i = 0; i < _offset.Length; i++) _offset[i] = MapFlat.Offset(region, Data.roomNames[i]);
             Vector2 size = MapFlat.Of(region)?.Size ?? Vector2.zero;
@@ -125,23 +131,48 @@ namespace RwTerraria.UI
             _dh = d.height;
             _disc = new float[_dw * _dh];
             _discRaw = new byte[_dw * _dh];
-            Tex = new Texture2D(W, H, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            _px = Tex.GetRawTextureData<Color32>();
-            unsafe { Unity.Collections.LowLevel.Unsafe.UnsafeUtility.MemClear(Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafePtr(_px), _px.Length * 4L); }
-            _dirty = true;
+            ScanDiscovery(false);
+            _tex = new RenderTexture(W, H, 0, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            _tex.Create();
+            _px = new NativeArray<Color32>(W * H, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
             Element = "rwterraria_regionmap_" + region + "_" + GetHashCode();
-            Futile.atlasManager.LoadAtlasFromTexture(Element, Tex, false);
-            MarkOutlines();
-            MarkEdges();
-            ReadDiscovery();
-            RebuildAll();
-            Log.Info($"region map {region}: {W}x{H}, bounds {Bounds}");
+            Futile.atlasManager.LoadAtlasFromTexture(Element, _tex, false);
+            // 只有地图自带的源图一直有人持有，后台才能直接读原始数据
+            int red = 0, n = src.width * src.height, stride = src == map.mapTexture ? Stride(src.format, out red) : 0;
+            var raw = stride > 0 ? (System.IntPtr)((byte*)NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(src.GetRawTextureData<byte>()) + red) : System.IntPtr.Zero;
+            Color32[] px = stride > 0 ? null : src.GetPixels32();
+            _build = Task.Run(() =>
+            {
+                UnsafeUtility.MemClear(NativeArrayUnsafeUtility.GetUnsafePtr(_px), _px.Length * 4L);
+                _src = Kinds((byte*)raw, stride, px, n);
+                MarkOutlines();
+                MarkEdges();
+                RebuildAll();
+                if (File.Exists(links)) ReadLinks(File.ReadAllLines(links));
+            });
+            _rowFrame = Time.frameCount;
+        }
+
+        private bool Ready()
+        {
+            if (_row >= H) return true;
+            if (!_build.IsCompleted || _rowFrame == Time.frameCount) return false;
+            _build.GetAwaiter().GetResult();
+            _rowFrame = Time.frameCount;
+            Upload(_row, _row);
+            _row += Band;
+            if (_row < H) return false;
+            Clean();
+            Log.Info($"region map {Region}: {W}x{H}, bounds {Bounds}");
+            return true;
         }
 
         private void Dispose()
         {
             Futile.atlasManager.UnloadAtlas(Element);
-            Object.Destroy(Tex);
+            Object.Destroy(_tex);
+            Object.Destroy(_stage);
+            _px.Dispose();
         }
 
         internal int FirstRoom => Data.firstRoomIndex;
@@ -202,32 +233,32 @@ namespace RwTerraria.UI
             _scanTimer = 10;
             ScanDiscovery();
             if (p.room != null && p.room.abstractRoom.index == room) ApplyEdits(p.room);
-            if (_dirty) { Tex.Apply(false, false); _dirty = false; }
+            Flush();
         }
 
-        private void ReadDiscovery()
+        private static int Stride(TextureFormat f, out int red)
         {
-            Color32[] d = Source.discoverTexture.GetPixels32();
-            for (int i = 0; i < _disc.Length && i < d.Length; i++) { _discRaw[i] = d[i].r; _disc[i] = d[i].r / 255f; }
+            red = f == TextureFormat.ARGB32 ? 1 : 0;
+            return f == TextureFormat.RGB24 ? 3 : f == TextureFormat.RGBA32 || f == TextureFormat.ARGB32 ? 4 : 0;
         }
 
         // 直接读原始数据，免得复制整张贴图。
-        private void ScanDiscovery()
+        private unsafe void ScanDiscovery(bool paint = true)
         {
             Texture2D t = Source.discoverTexture;
-            int stride = t.format == TextureFormat.RGB24 ? 3 : t.format == TextureFormat.RGBA32 || t.format == TextureFormat.ARGB32 ? 4 : 0;
-            int red = t.format == TextureFormat.ARGB32 ? 1 : 0;
-            Unity.Collections.NativeArray<byte> raw = stride > 0 ? t.GetRawTextureData<byte>() : default;
+            int stride = Stride(t.format, out int red);
+            NativeArray<byte> data = stride > 0 ? t.GetRawTextureData<byte>() : default;
+            byte* raw = stride > 0 ? (byte*)NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(data) + red : null;
             Color32[] d = stride > 0 ? null : t.GetPixels32();
-            int n = Mathf.Min(_disc.Length, stride > 0 ? raw.Length / stride : d.Length);
+            int n = Mathf.Min(_disc.Length, stride > 0 ? data.Length / stride : d.Length);
             for (int i = 0; i < n; i++)
             {
-                byte v = stride > 0 ? raw[i * stride + red] : d[i].r;
+                byte v = stride > 0 ? raw[i * stride] : d[i].r;
                 if (v == _discRaw[i]) continue;
                 _discRaw[i] = v;
                 _disc[i] = v / 255f;
                 int dx = i % _dw, dy = i / _dw;
-                if (_sky == null) PaintArea(dx * 7, dy * 7, dx * 7 + 6, dy * 7 + 6);
+                if (paint && _sky == null) PaintArea(dx * 7, dy * 7, dx * 7 + 6, dy * 7 + 6);
             }
         }
 
@@ -252,20 +283,11 @@ namespace RwTerraria.UI
             return r < 200 ? Pipe : Air;
         }
 
-        private static unsafe byte[] Kinds(Texture2D t)
+        private static unsafe byte[] Kinds(byte* p, int stride, Color32[] px, int n)
         {
-            var k = new byte[t.width * t.height];
-            int r, stride = 4;
-            if (t.format == TextureFormat.ARGB32) r = 1;
-            else if (t.format == TextureFormat.RGBA32) r = 0;
-            else
-            {
-                Color32[] px = t.GetPixels32();
-                for (int i = 0; i < k.Length; i++) k[i] = Kind(px[i].r, px[i].g, px[i].b);
-                return k;
-            }
-            byte* p = (byte*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeReadOnlyPtr(t.GetRawTextureData<byte>()) + r;
-            for (int i = 0; i < k.Length; i++, p += stride) k[i] = Kind(p[0], p[1], p[2]);
+            var k = new byte[n];
+            if (px != null) for (int i = 0; i < n; i++) k[i] = Kind(px[i].r, px[i].g, px[i].b);
+            else for (int i = 0; i < n; i++, p += stride) k[i] = Kind(p[0], p[1], p[2]);
             return k;
         }
 
@@ -342,7 +364,7 @@ namespace RwTerraria.UI
             _sky = rooms;
             if (rooms == null) RebuildAll();
             else for (int i = _spans.Length - 1; i >= 0; i--) PaintSpan(i, 0, 0, _sw, _sh, rooms.Contains(Data.roomNames[i]) ? 1f : 0f);
-            if (_dirty) { Tex.Apply(false, false); _dirty = false; }
+            Flush();
         }
 
         // 重叠处排在前面的房间优先，所以倒着画
@@ -392,7 +414,41 @@ namespace RwTerraria.UI
                     c.a = (byte)(255 * Mathf.Clamp01(a * 1.5f));
                 }
             }
-            if (!Same(c, _px[f])) { _px[f] = c; _dirty = true; }
+            if (!Same(c, _px[f])) { _px[f] = c; Touch(f / W); }
+        }
+
+        private void Touch(int y)
+        {
+            _dirty = true;
+            _dy0 = Mathf.Min(_dy0, y);
+            _dy1 = Mathf.Max(_dy1, y);
+        }
+
+        private void Flush()
+        {
+            if (!_dirty) return;
+            Upload(_dy0, _dy1);
+            Clean();
+        }
+
+        private void Upload(int y0, int y1)
+        {
+            int band = Mathf.Min(Band, H);
+            if (_stage == null) _stage = new Texture2D(W, band, TextureFormat.RGBA32, false);
+            for (int y = y0; y <= y1; y += band)
+            {
+                int s = Mathf.Min(y, H - band);
+                _stage.SetPixelData(_px, 0, s * W);
+                _stage.Apply(false);
+                Graphics.CopyTexture(_stage, 0, 0, 0, 0, W, band, _tex, 0, 0, 0, s);
+            }
+        }
+
+        private void Clean()
+        {
+            _dirty = false;
+            _dy0 = int.MaxValue;
+            _dy1 = -1;
         }
 
         private void ApplyEdits(Room room)

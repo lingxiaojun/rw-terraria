@@ -11,9 +11,9 @@ namespace RwTerraria.Tribes
     {
         internal enum Stance { Hostile, Wary, Neutral, Friendly, Allied }
 
-        private static readonly CreatureCommunities.CommunityID Community = new CreatureCommunities.CommunityID("SlugcatClans", true);
+        internal static readonly CreatureCommunities.CommunityID Community = new CreatureCommunities.CommunityID("SlugcatClans", true);
         private const float Bleed = 0.75f, Onlooker = 0.75f, LikeCap = 0.5f, Calm = 0.0005f, MinThreat = 2f, GiftPerMeal = 0.05f, GiftCap = 0.2f, GiftMin = -0.2f, FadeCycles = 3f;
-        private static readonly float[] Tiers = { -0.5f, -0.1f, 0.3f, 0.7f }, Mids = { -0.75f, -0.3f, 0.1f, 0.5f, 0.85f };
+        private static readonly float[] Tiers = { -0.5f, -0.2f, 0.3f, 0.7f }, Mids = { -0.75f, -0.3f, 0.1f, 0.5f, 0.85f };
 
         private sealed class Fight { internal AbstractRoom Room; internal float Sum; }
         private static readonly Dictionary<Clan, Fight> fights = new Dictionary<Clan, Fight>();
@@ -89,6 +89,11 @@ namespace RwTerraria.Tribes
         internal static void Kidnapped(Cat pup, Player by) => Influence(pup.Clan, by?.abstractCreature.world.game, -0.1f * Onlooker * pup.Clan.Cats.Count(c => c.Living && c != pup));
 
         internal static void Wronged(Cat cat, Player by) { if (by != null && cat.Body?.realizedCreature is Player p) Witnessed(cat, by, -0.8f, true); }
+
+        internal static void Snatched(Cat pup, Player by) => Witnessed(pup, by, -0.4f, true);
+
+        internal static Player Friend(Clan clan, AbstractRoom room) =>
+            room.world.game.Players.Select(a => a.realizedCreature as Player).FirstOrDefault(p => p != null && !p.dead && p.room?.abstractRoom == room && Tier(clan, p) >= Stance.Friendly);
 
         // 族里谁一时恼着就按谁算
         private static float Liking(Clan clan, Player p)

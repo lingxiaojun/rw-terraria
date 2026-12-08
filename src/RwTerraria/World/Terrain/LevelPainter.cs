@@ -18,7 +18,20 @@ namespace RwTerraria.WorldSys
             internal Texture2D DecalView;
             internal Color32[] CurrentBuf, DecalBuf;
             internal Texture2D SpareDecal;
+            internal Decorations.Owners SpareOwners;
+            // 已画好、还没上传到显示贴图的行
+            internal readonly Dictionary<int, RectInt> Rows = new Dictionary<int, RectInt>();
+            // 以下只用于预画；Redo 是换房后调色板变了要重画的格
+            internal CamState Next;
+            internal readonly List<int> Queue = new List<int>();
+            internal readonly HashSet<int> Redo = new HashSet<int>();
+            internal bool Restored;
+            internal int DecalY = -1;
         }
+
+        private const double StageMs = 3.0, PipeStageMs = 4.0;
+        private const int DecalBand = 40;
+        private static Color32[] _band;
 
         private static readonly GameTable<RoomCamera, CamState> States = new GameTable<RoomCamera, CamState>();
 
@@ -29,6 +42,11 @@ namespace RwTerraria.WorldSys
         {
             On.RoomCamera.ApplyPositionChange += RoomCamera_ApplyPositionChange;
             On.RoomCamera.DrawUpdate += RoomCamera_DrawUpdate;
+            On.RoomCamera.Update += (orig, self) =>
+            {
+                orig(self);
+                Stage(self);
+            };
             FineGrid.TileChanged += OnTileChanged;
             FineGrid.WallChanged += (g, sx, sy) => OnTileChanged(g, sx >> 1, sy >> 1);
             // 雨世界与 SBCameraScroll 改读我们画的像素；本钩子挂得晚于 SBCameraScroll，所以先于它执行。
@@ -68,6 +86,7 @@ namespace RwTerraria.WorldSys
             orig(self);
             if (self.room == null || self.currentCameraPosition < 0) return;
             CamState st = States.GetOrCreateValue(self);
+            st.SpareOwners = Decorations.Finished(st.Snapshot) ?? st.SpareOwners;
             st.Snapshot = null;
             st.Dirty.Clear();
             st.Painted.Clear();
@@ -83,8 +102,13 @@ namespace RwTerraria.WorldSys
         {
             orig(self, timeStacker, timeSpeed);
             if (!States.TryGetValue(self, out CamState st)) return;
-            if (st.Pending) ShootShown(self, st);
-            if (st.Dirty.Count > 0) Flush(self, st);
+            if (st.Pending)
+            {
+                ShootShown(self, st);
+                States.TryGetValue(self, out st);
+            }
+            if (st.Dirty.Count > 0 || st.Rows.Count > 0) Flush(self, st);
+            Stage(self);
         }
 
         internal static Color32? ShownPixel(RoomCamera cam, int rx, int ry, bool paintedOnly = false)
@@ -108,26 +132,138 @@ namespace RwTerraria.WorldSys
             RenderTexture rt = ShownTexture(cam);
             if (room == null || rt == null || cam.currentCameraPosition < 0) return;
             st.Shown = rt;
-            RenderTexture prev = RenderTexture.active;
-            var read = new Texture2D(rt.width, rt.height, TextureFormat.ARGB32, false);
-            RenderTexture.active = rt;
-            read.ReadPixels(new Rect(0f, 0f, rt.width, rt.height), 0, 0, false);
-            RenderTexture.active = prev;
-            Color32[] px = read.GetPixels32();
             Vector2Int origin = Vector2Int.RoundToInt(room.cameraPositions[cam.currentCameraPosition]);
             List<Vector2Int> screens = null;
-            if (rt.width != LevelSnapshot.ScreenW || rt.height != LevelSnapshot.ScreenH)
+            bool full = rt.width != LevelSnapshot.ScreenW || rt.height != LevelSnapshot.ScreenH;
+            if (full) screens = SbcsScreens(room, out origin);
+            Color32[] px = LevelPreload.Composite(room, rt.width, rt.height);
+            LevelPreload.Release(room);
+            CamState next = st.Next;
+            LevelSnapshot staged = next?.Snapshot;
+            if (staged?.Room == room && staged.W == rt.width && staged.H == rt.height && (staged.PaletteRows != null) == full)
             {
-                screens = SbcsScreens(room, out origin);
-                if (ClearUncovered(px, rt.width, rt.height, screens))
+                Adopt(cam, st, next, rt);
+                return;
+            }
+            if (px == null)
+            {
+                RenderTexture prev = RenderTexture.active;
+                var read = new Texture2D(rt.width, rt.height, TextureFormat.ARGB32, false);
+                RenderTexture.active = rt;
+                read.ReadPixels(new Rect(0f, 0f, rt.width, rt.height), 0, 0, false);
+                RenderTexture.active = prev;
+                px = read.GetPixels32();
+                if (full && ClearUncovered(px, rt.width, rt.height, screens))
                 {
                     read.SetPixels32(px);
                     read.Apply(false);
                     Graphics.CopyTexture(read, rt);
                 }
+                Object.Destroy(read);
             }
-            Object.Destroy(read);
             Begin(st, new LevelSnapshot(room, origin, rt.width, rt.height, px, screens) { Codes = TerraBake.CodesFor(cam) });
+        }
+
+        // 换房：预画好的状态接替当前状态，旧状态留作下次预画
+        private static void Adopt(RoomCamera cam, CamState st, CamState next, RenderTexture rt)
+        {
+            States.Remove(cam);
+            States.Add(cam, next);
+            next.Next = st;
+            st.Next = null;
+            next.Shown = rt;
+            next.Pending = false;
+            TerraBake.Codes codes = TerraBake.CodesFor(cam);
+            if (!next.Snapshot.Codes.Matches(codes)) next.Dirty.UnionWith(next.Redo);
+            next.Snapshot.Codes = codes;
+            next.Dirty.UnionWith(next.Queue);
+            next.Queue.Clear();
+            next.Redo.Clear();
+            next.Snapshot.Restoring = next.Dirty.Count > 0;
+        }
+
+        // 预画新房间：每拍限时画一段
+        private static void Stage(RoomCamera cam)
+        {
+            Room room = LevelPreload.Upcoming;
+            if (room == null || room == cam.room || !States.TryGetValue(cam, out CamState st)) return;
+            CamState n = st.Next ?? (st.Next = new CamState());
+            LevelSnapshot s = n.Snapshot;
+            if (s?.Room != room)
+            {
+                if (!Layout(cam, room, out Vector2Int origin, out List<Vector2Int> screens, out int w, out int h) || !(LevelPreload.Composite(room, w, h) is Color32[] px)) return;
+                n.Dirty.Clear(); n.Painted.Clear(); n.Rows.Clear(); n.Queue.Clear(); n.Redo.Clear();
+                n.Restored = false;
+                n.SpareOwners = Decorations.Finished(n.Snapshot) ?? n.SpareOwners;
+                Begin(n, new LevelSnapshot(room, origin, w, h, px, screens) { Codes = TerraBake.Predict(room) });
+                n.Restored = n.Dirty.Count == 0;
+                return;
+            }
+            if (n.Restored && n.Queue.Count == 0 && (n.DecalView != null || n.Current == null) || !s.DecorOwners.IsCompleted || !s.LightReady) return;
+            FineGrid grid = FineGrid.For(room);
+            if (!n.Restored)
+            {
+                Decorations.Update(grid, s, n.Dirty);
+                n.Queue.AddRange(n.Dirty);
+                n.Dirty.Clear();
+                n.Restored = true;
+                return;
+            }
+            double budget = cam.followAbstractCreature?.realizedCreature is Player p && p.inShortcut ? PipeStageMs : StageMs;
+            long end = System.Diagnostics.Stopwatch.GetTimestamp() + (long)(budget * System.Diagnostics.Stopwatch.Frequency / 1000);
+            while (n.Queue.Count > 0 && System.Diagnostics.Stopwatch.GetTimestamp() < end)
+            {
+                int i = n.Queue[n.Queue.Count - 1];
+                n.Queue.RemoveAt(n.Queue.Count - 1);
+                s.Codes.Asked = false;
+                AddRow(n.Rows, i / grid.TilesW, PaintTile(grid, s, n, i % grid.TilesW, i / grid.TilesW));
+                if (s.Codes.Asked) n.Redo.Add(i);
+            }
+            if (n.Queue.Count == 0 && n.DecalView == null && n.Current != null) BuildDecal(grid, s, n, end);
+        }
+
+        private static Room _waitFor;
+        private static float _waitSince;
+
+        /// <summary>新房间预画完才可换镜头，最多等 1 秒。</summary>
+        internal static bool Prepared(Room room)
+        {
+            if (room != _waitFor) { _waitFor = room; _waitSince = Time.realtimeSinceStartup; }
+            bool late = Time.realtimeSinceStartup - _waitSince >= 1f;
+            if (!late && Staging(room)) return false;
+            if (late) Core.Log.Info("level prepaint: stopped waiting for " + room.abstractRoom.name);
+            _waitFor = null;
+            return true;
+        }
+
+        private static bool Staging(Room room)
+        {
+            RoomCamera cam = room.game.cameras[0];
+            if (LevelPreload.Upcoming != room || cam.room == room || !States.TryGetValue(cam, out CamState st) || !Layout(cam, room, out _, out _, out int w, out int h)) return false;
+            if (LevelPreload.Busy(room)) return true;
+            if (LevelPreload.Composite(room, w, h) == null) return false;
+            CamState n = st.Next;
+            return !(n?.Snapshot?.Room == room && n.Restored && n.Queue.Count == 0 && (n.DecalView != null || n.Current == null));
+        }
+
+        // 换房后 SBCameraScroll 显示的拼图范围
+        private static bool Layout(RoomCamera cam, Room room, out Vector2Int origin, out List<Vector2Int> screens, out int w, out int h)
+        {
+            origin = Vector2Int.RoundToInt(room.cameraPositions[0]);
+            screens = null;
+            w = LevelSnapshot.ScreenW; h = LevelSnapshot.ScreenH;
+            if (room.cameraPositions.Length < 2) return true;
+            if (SBCameraScroll.RoomCameraMod.IsRoomBlacklisted(cam, room.abstractRoom)) return false;
+            screens = SbcsScreens(room, out origin);
+            foreach (Vector2Int c in screens) { w = Mathf.Max(w, c.x + LevelSnapshot.ScreenW); h = Mathf.Max(h, c.y + LevelSnapshot.ScreenH); }
+            return true;
+        }
+
+        private static void AddRow(Dictionary<int, RectInt> rows, int ty, RectInt r)
+        {
+            if (r.width <= 0) return;
+            if (rows.TryGetValue(ty, out RectInt u)) r.SetMinMax(Vector2Int.Min(r.min, u.min), Vector2Int.Max(r.max, u.max));
+            rows[ty] = r;
         }
 
         private static void Begin(CamState st, LevelSnapshot s)
@@ -136,7 +272,10 @@ namespace RwTerraria.WorldSys
             st.Current = null;
             if (st.DecalView != null) { Object.Destroy(st.SpareDecal); st.SpareDecal = st.DecalView; }
             st.DecalView = null;
-            Decorations.Prepare(FineGrid.For(s.Room), s);
+            st.DecalY = -1;
+            if (FineGrid.For(s.Room).Placed.Count > 0) _ = s.Light;
+            Decorations.Prepare(FineGrid.For(s.Room), s, st.SpareOwners);
+            st.SpareOwners = null;
             MarkEdited(st, s.Room);
             s.Restoring = st.Dirty.Count > 0;
         }
@@ -207,18 +346,27 @@ namespace RwTerraria.WorldSys
 
         private static void OnTileChanged(FineGrid grid, int tx, int ty)
         {
-            foreach (RoomCamera cam in grid.Room.game.cameras)
-                if (cam.room == grid.Room && States.TryGetValue(cam, out CamState st) && st.Snapshot?.Room == grid.Room)
-                {
-                    MarkAround(st, grid, tx, ty);
-                    MarkShadow(st, grid, tx, ty);
-                }
+            foreach (CamState st in Showing(grid.Room))
+            {
+                MarkAround(st, grid, tx, ty);
+                MarkShadow(st, grid, tx, ty);
+            }
         }
 
         internal static void Repaint(Room room, IEnumerable<int> tiles)
         {
+            foreach (CamState st in Showing(room)) st.Dirty.UnionWith(tiles);
+        }
+
+        // 正在显示或正在预画该房间的状态
+        private static IEnumerable<CamState> Showing(Room room)
+        {
             foreach (RoomCamera cam in room.game.cameras)
-                if (cam.room == room && States.TryGetValue(cam, out CamState st) && st.Snapshot?.Room == room) st.Dirty.UnionWith(tiles);
+                if (States.TryGetValue(cam, out CamState st))
+                {
+                    if (cam.room == room && st.Snapshot?.Room == room) yield return st;
+                    if (st.Next?.Snapshot?.Room == room) yield return st.Next;
+                }
         }
 
         private static void MarkShadow(CamState st, FineGrid grid, int tx, int ty)
@@ -239,29 +387,25 @@ namespace RwTerraria.WorldSys
         private static void Flush(RoomCamera cam, CamState st)
         {
             LevelSnapshot s = st.Snapshot;
-            if (s == null || s.Room != cam.room) { st.Dirty.Clear(); return; }
+            if (s == null || s.Room != cam.room) { st.Dirty.Clear(); st.Rows.Clear(); return; }
             FineGrid grid = FineGrid.For(s.Room);
             Decorations.Update(grid, s, st.Dirty);
             s.Restoring = false;
             var rows = new Dictionary<int, RectInt>();
-            foreach (int i in st.Dirty)
-            {
-                RectInt r = PaintTile(grid, s, st, i % grid.TilesW, i / grid.TilesW);
-                if (r.width <= 0) continue;
-                int ty = i / grid.TilesW;
-                if (rows.TryGetValue(ty, out RectInt u)) r.SetMinMax(Vector2Int.Min(r.min, u.min), Vector2Int.Max(r.max, u.max));
-                rows[ty] = r;
-            }
+            foreach (int i in st.Dirty) AddRow(rows, i / grid.TilesW, PaintTile(grid, s, st, i % grid.TilesW, i / grid.TilesW));
             st.Dirty.Clear();
-            if (rows.Count == 0) return;
-            if (st.DecalView == null) st.DecalView = NewDecalView(grid, s, st);
+            if (rows.Count == 0 && st.Rows.Count == 0) return;
+            if (st.DecalView == null) BuildDecal(grid, s, st, long.MaxValue);
             int maxW = 0;
             foreach (RectInt r in rows.Values) maxW = Mathf.Max(maxW, r.width);
+            foreach (RectInt r in st.Rows.Values) maxW = Mathf.Max(maxW, r.width);
             var upload = new Texture2D(maxW, 20, TextureFormat.ARGB32, false);
+            // 预画的行贴花图里已有，只补显示贴图
+            foreach (RectInt r in st.Rows.Values) Upload(upload, Cut(st.Current, s.W, r), r, st.Shown);
+            st.Rows.Clear();
             foreach (RectInt r in rows.Values)
             {
-                var px = new Color32[r.width * r.height];
-                for (int y = 0; y < r.height; y++) System.Array.Copy(st.Current, (r.y + y) * s.W + r.x, px, y * r.width, r.width);
+                Color32[] px = Cut(st.Current, s.W, r);
                 if (st.Shown == null) cam.levelTexture.SetPixels32(r.x, r.y, r.width, r.height, px);
                 else Upload(upload, px, r, st.Shown);
                 HideDecals(grid, s, r, px);
@@ -273,15 +417,33 @@ namespace RwTerraria.WorldSys
             if (cam.room.snow) cam.snowChange = true;
         }
 
-        private static void Upload(Texture2D via, Color32[] px, RectInt r, Texture to)
+        private static Color32[] Cut(Color32[] from, int w, RectInt r)
+        {
+            var px = new Color32[r.width * r.height];
+            for (int y = 0; y < r.height; y++) System.Array.Copy(from, (r.y + y) * w + r.x, px, y * r.width, r.width);
+            return px;
+        }
+
+        internal static void Upload(Texture2D via, Color32[] px, RectInt r, Texture to)
         {
             via.SetPixels32(0, 0, r.width, r.height, px);
             via.Apply(false);
             Graphics.CopyTexture(via, 0, 0, 0, 0, r.width, r.height, to, 0, 0, r.x, r.y);
         }
 
-        private static Texture2D NewDecalView(FineGrid grid, LevelSnapshot s, CamState st)
+        // 贴花图：当前画面藏掉贴花不该印的像素；到时限就停，下次接着做
+        private static void BuildDecal(FineGrid grid, LevelSnapshot s, CamState st, long end)
         {
+            if (st.DecalY < 0) { Copy(st.Current, ref st.DecalBuf); st.DecalY = 0; }
+            for (; st.DecalY < s.H; st.DecalY += DecalBand)
+            {
+                if (System.Diagnostics.Stopwatch.GetTimestamp() >= end) return;
+                int h = Mathf.Min(DecalBand, s.H - st.DecalY), at = st.DecalY * s.W;
+                if (_band == null || _band.Length < s.W * DecalBand) _band = new Color32[s.W * DecalBand];
+                System.Array.Copy(st.DecalBuf, at, _band, 0, s.W * h);
+                HideDecals(grid, s, new RectInt(0, st.DecalY, s.W, h), _band);
+                System.Array.Copy(_band, 0, st.DecalBuf, at, s.W * h);
+            }
             Texture2D view = st.SpareDecal;
             st.SpareDecal = null;
             if (view == null || view.width != s.W || view.height != s.H)
@@ -289,11 +451,10 @@ namespace RwTerraria.WorldSys
                 Object.Destroy(view);
                 view = new Texture2D(s.W, s.H, TextureFormat.ARGB32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
             }
-            Color32[] px = Copy(st.Current, ref st.DecalBuf);
-            HideDecals(grid, s, new RectInt(0, 0, s.W, s.H), px);
-            view.SetPixels32(px);
+            view.SetPixels32(st.DecalBuf);
             view.Apply(false);
-            return view;
+            st.DecalView = view;
+            st.DecalY = -1;
         }
 
         private static void HideDecals(FineGrid grid, LevelSnapshot s, RectInt r, Color32[] px)

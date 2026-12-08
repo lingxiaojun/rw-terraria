@@ -13,9 +13,8 @@ namespace RwTerraria.Tribes
         internal Clan Clan;
         internal int Seed;
         internal string Class;
-        internal bool Adult, Alive = true, Chief, Malnourished;
+        internal bool Adult, Alive = true, Malnourished;
         internal string Room;
-        internal int Age;
         internal int Food;
         internal AbstractCreature Body;
         internal CatMind Mind = new CatMind();
@@ -62,20 +61,7 @@ namespace RwTerraria.Tribes
 
         internal Clan() { Life = new ClanLife(this); }
 
-        internal Cat Lead => Cats.Find(c => c.Chief && c.Living);
-
-        internal Cat Succeed()
-        {
-            if (Lead != null) return Lead;
-            List<Cat> living = Cats.FindAll(c => c.Living);
-            if (living.Count == 0) return null;
-            AbstractRoom most = living.GroupBy(c => c.Body?.Room).OrderByDescending(g => g.Count()).First().Key;
-            Cat next = living.OrderByDescending(c => c.Adult).ThenByDescending(c => c.Body?.Room == most).ThenByDescending(c => c.Dominance).First();
-            Cat old = Cats.Find(c => c.Chief);
-            foreach (Cat c in Cats) c.Chief = c == next;
-            Clans.ChiefChanged(this, next, old);
-            return next;
-        }
+        internal bool Extinct => !Cats.Exists(c => c.Living);
 
         internal bool Present(World world) => Cats.Exists(c => c.Body?.world == world);
     }
@@ -84,7 +70,7 @@ namespace RwTerraria.Tribes
     internal sealed class Roster
     {
         private const string Key = "clans";
-        private const int Adult = 1, Alive = 2, Chief = 4, Malnourished = 8;
+        private const int Adult = 1, Alive = 2, Malnourished = 8;
         private static readonly GameTable<SaveState, Roster> Rosters = new GameTable<SaveState, Roster>();
 
         internal int Following = -1;
@@ -140,10 +126,10 @@ namespace RwTerraria.Tribes
                 clan.Cats.Add(cat);
                 return cat;
             }
-            Add(MoreSlugcatsEnums.SlugcatStatsName.Gourmand.value, true).Chief = true;
+            Add(MoreSlugcatsEnums.SlugcatStatsName.Gourmand.value, true);
             int rest = Between("size") - 1, pups = Between("pups");
             for (int i = 0; i < rest - pups; i++) Add(SlugcatStats.Name.White.value, true);
-            for (int i = 0; i < pups; i++) Add(MoreSlugcatsEnums.SlugcatStatsName.Slugpup.value, false).Age = rng.Next(ContentDb.Int(Cfg, "growMin", 3));
+            for (int i = 0; i < pups; i++) Add(MoreSlugcatsEnums.SlugcatStatsName.Slugpup.value, false);
             Clans.Add(clan);
             return clan;
         }
@@ -157,7 +143,7 @@ namespace RwTerraria.Tribes
             string text = $"{Following};{_nextId};{ExtinctAt};{F(Feat)}";
             foreach (Clan c in Clans)
             {
-                IEnumerable<string> cats = c.Cats.Select(m => $"{m.Seed}:{m.Class}:{(m.Adult ? Adult : 0) | (m.Alive ? Alive : 0) | (m.Chief ? Chief : 0) | (m.Malnourished ? Malnourished : 0)}:{m.Age}:{m.Food}:{m.Room}");
+                IEnumerable<string> cats = c.Cats.Select(m => $"{m.Seed}:{m.Class}:{(m.Adult ? Adult : 0) | (m.Alive ? Alive : 0) | (m.Malnourished ? Malnourished : 0)}:{m.Food}:{m.Room}");
                 text += $"|{c.Id},{c.Region},{c.Room},{c.LastSeen},{string.Join(";", cats.ToArray())},{F(c.Favor)},{F(c.FavorBase)},{F(c.Feat)},{c.MemoryText},{F(c.Pace)}";
             }
             SaveFlags.SetValue(game, Key, _written = text);
@@ -179,9 +165,9 @@ namespace RwTerraria.Tribes
                 foreach (string m in f[4].Split(';'))
                 {
                     string[] p = m.Split(':');
-                    int flags = int.Parse(p[2]);
-                    bool stale = p[1] == "Yellow" || p[1] == MoreSlugcatsEnums.SlugcatStatsName.Gourmand.value && (flags & Chief) == 0;
-                    clan.Cats.Add(new Cat { Clan = clan, Seed = int.Parse(p[0]), Class = stale ? SlugcatStats.Name.White.value : p[1], Adult = (flags & Adult) != 0, Alive = (flags & Alive) != 0, Chief = (flags & Chief) != 0, Malnourished = (flags & Malnourished) != 0, Age = int.Parse(p[3]), Food = int.Parse(p[4]), Room = p.Length > 5 && p[5].Length > 0 ? p[5] : null });
+                    int flags = int.Parse(p[2]), o = p.Length - 5;
+                    // o：旧档在食物前多一格幼崽年龄
+                    clan.Cats.Add(new Cat { Clan = clan, Seed = int.Parse(p[0]), Class = p[1] == "Yellow" ? SlugcatStats.Name.White.value : p[1], Adult = (flags & Adult) != 0, Alive = (flags & Alive) != 0, Malnourished = (flags & Malnourished) != 0, Food = int.Parse(p[3 + o]), Room = p[4 + o].Length > 0 ? p[4 + o] : null });
                 }
                 float.TryParse(f[5], System.Globalization.NumberStyles.Float, inv, out clan.Favor);
                 float.TryParse(f[6], System.Globalization.NumberStyles.Float, inv, out clan.FavorBase);

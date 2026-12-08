@@ -79,7 +79,7 @@ namespace RwTerraria.VanillaDataSys
 
         internal ItemDef Clone() => (ItemDef)MemberwiseClone();
 
-        internal string Texture => Rw != null ? RwItems.AssetPrefix + Type : "Images/Item_" + Type;
+        internal string Texture => IdStrings.Of(Rw != null ? RwItems.AssetPrefix : "Images/Item_", Type);
         internal bool IsTool => Pick > 0 || Axe > 0 || Hammer > 0;
 
         private static readonly Dictionary<int, ItemDef> All = new Dictionary<int, ItemDef>();

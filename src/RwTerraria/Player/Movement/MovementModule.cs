@@ -46,6 +46,7 @@ namespace RwTerraria.PlayerSys
                 if (self.critRep.representedCreature.realizedCreature is Player p && PlayerSys.TerraPlayerState.For(p).DrivenByTerraMovement)
                     self.atPositionButCantSeeCounter = 0;
             };
+            PlayerContact.Enable();
             RwLanding.Enable();
             StartSpawn.Enable();
         }

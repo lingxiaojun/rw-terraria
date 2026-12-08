@@ -24,9 +24,12 @@ namespace RwTerraria.WorldSys
             internal Texture2D Palette, FadeA, FadeB;
             internal float Rain;
             private readonly Dictionary<int, byte[]> _spans = new Dictionary<int, byte[]>();
+            /// <summary>画格时是否用到了调色板。</summary>
+            internal bool Asked;
 
             internal byte[] Span(int d0, int d1, bool lit, bool dim = true)
             {
+                Asked = true;
                 int key = d0 << 9 | d1 << 2 | (dim ? 2 : 0) | (lit ? 1 : 0);
                 if (_spans.TryGetValue(key, out byte[] lut)) return lut;
                 Texture2D a = FadeA, b = FadeB;
@@ -41,6 +44,17 @@ namespace RwTerraria.WorldSys
                 }
                 return _spans[key] = lut;
             }
+
+            /// <summary>已算过的各段换成另一套调色板后是否不变。</summary>
+            internal bool Matches(Codes other)
+            {
+                foreach (KeyValuePair<int, byte[]> k in _spans)
+                {
+                    byte[] a = k.Value, b = other.Span(k.Key >> 9, k.Key >> 2 & 127, (k.Key & 1) != 0, (k.Key & 2) != 0);
+                    if (a == null || b == null ? a != b : !System.Linq.Enumerable.SequenceEqual(a, b)) return false;
+                }
+                return true;
+            }
         }
 
         internal static Codes CodesFor(RoomCamera cam)
@@ -53,6 +67,34 @@ namespace RwTerraria.WorldSys
                 c.Rain = cam.DarkPalette;
             }
             return c;
+        }
+
+        private static readonly Dictionary<int, Texture2D> PaletteFiles = new Dictionary<int, Texture2D>();
+        private static Texture2D _predicted;
+
+        /// <summary>推算换房后的调色板（只算画格读的深度色），供预画用。</summary>
+        internal static Codes Predict(Room room)
+        {
+            RoomSettings rs = room.roomSettings;
+            float dark = rs.DangerType == RoomRain.DangerType.None ? 0f : room.world.rainCycle.RainDarkPalette * rs.RainIntensity;
+            Texture2D a = PaletteFile(rs.Palette);
+            if (a == null) return new Codes();
+            if (rs.fadePalette != null) return PaletteFile(rs.fadePalette.palette) is Texture2D b ? new Codes { Palette = a, FadeA = a, FadeB = b, Rain = dark } : new Codes();
+            // 同时只预画一间房，所以共用一张
+            Texture2D p = _predicted ?? (_predicted = new Texture2D(32, 8, TextureFormat.ARGB32, false));
+            for (int x = 0; x < 32; x++)
+                for (int y = 0; y < 8; y++) p.SetPixel(x, y, Color.Lerp(a.GetPixel(x, y + 8), a.GetPixel(x, y), dark));
+            return new Codes { Palette = p };
+        }
+
+        private static Texture2D PaletteFile(int pal)
+        {
+            if (PaletteFiles.TryGetValue(pal, out Texture2D t)) return t;
+            string path = AssetManager.ResolveFilePath("palettes" + System.IO.Path.DirectorySeparatorChar + "palette" + pal.ToString(System.Globalization.CultureInfo.InvariantCulture) + ".png");
+            t = new Texture2D(32, 16, TextureFormat.ARGB32, false);
+            try { AssetManager.SafeWWWLoadTexture(ref t, "file:///" + path, false, true); }
+            catch (System.Exception) { Object.Destroy(t); t = null; }
+            return PaletteFiles[pal] = t;
         }
 
         private const float ChainStep = 0.04f;

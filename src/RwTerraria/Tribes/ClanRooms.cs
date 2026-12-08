@@ -9,9 +9,7 @@ namespace RwTerraria.Tribes
     // 部族选房间：猫能进哪些房间、出场放哪、哪里能过夜、睡得下几只。
     internal static class ClanRooms
     {
-        private static readonly Dictionary<string, bool> DeepRooms = new Dictionary<string, bool>();
         private static readonly Dictionary<string, int> SleepFloors = new Dictionary<string, int>();
-        private static readonly HashSet<string> Counting = new HashSet<string>();
 
         private static bool Banned(AbstractRoom r, Clan clan = null) =>
             r == null || r.offScreenDen || Barred(r) || r.gate && !(clan != null && ClanGate.With(clan, r.world.game))
@@ -21,106 +19,9 @@ namespace RwTerraria.Tribes
         // 临时：部族不过区域门，只留在外层空间
         internal static bool Barred(AbstractRoom r) => PlayerSys.Followers.Barred(r) || r.gate;
 
-        internal static bool Passable(AbstractRoom r, Clan clan = null) => !Banned(r, clan) && !Deep(r);
+        internal static bool Passable(AbstractRoom r, Clan clan = null) => !Banned(r, clan);
 
         internal static bool Roamable(AbstractRoom r) => Passable(r) && !r.shelter;
-
-        private static readonly HashSet<string> Pending = new HashSet<string>();
-        internal static int Version;
-        private static Dictionary<string, (long size, long time, float share, bool deep)> disk;
-
-        private static bool Deep(AbstractRoom r)
-        {
-            lock (DeepRooms)
-            {
-                if (DeepRooms.TryGetValue(r.name, out bool deep)) return deep;
-                if (Pending.Contains(r.name)) return false;
-            }
-            Preload(r.world);
-            return false;
-        }
-
-        private static string DiskFile => Path.Combine(NavStore.CacheDir, "deeprooms.tsv");
-
-        internal static void Preload(World world)
-        {
-            RainWorldGame game = world.game;
-            List<(string name, string fileName)> rooms;
-            lock (DeepRooms)
-            {
-                rooms = world.abstractRooms.Where(r => !DeepRooms.ContainsKey(r.name) && Pending.Add(r.name)).Select(r => (r.name, r.FileName)).ToList();
-                if (rooms.Count == 0) return;
-            }
-            string store = DiskFile;
-            float share = ContentDb.Float(Roster.Cfg, "deepShare", 0.5f);
-            NavThreads.Run(() =>
-            {
-                try
-                {
-                    lock (Pending) if (disk == null) disk = Load(store);
-                    bool wrote = false;
-                    foreach (var (name, fileName) in rooms)
-                    {
-                        bool d = false;
-                        try
-                        {
-                            string file = WorldLoader.FindRoomFile(WorldLoader.RoomNameManipulator(fileName, game), false, ".txt", false);
-                            var info = file != null && File.Exists(file) ? new FileInfo(file) : null;
-                            bool hit = false;
-                            lock (Pending) if (info != null && disk.TryGetValue(file, out var c) && c.size == info.Length && c.time == info.LastWriteTimeUtc.Ticks && c.share == share) { d = c.deep; hit = true; }
-                            if (!hit)
-                            {
-                                d = DeepOf(info == null ? null : File.ReadAllLines(file));
-                                if (info != null) lock (Pending) { disk[file] = (info.Length, info.LastWriteTimeUtc.Ticks, share, d); wrote = true; }
-                            }
-                        }
-                        catch (System.Exception e) { d = false; Log.Warn($"ClanRooms: deep check of {name} failed: {e.Message}"); }
-                        lock (DeepRooms) { DeepRooms[name] = d; Pending.Remove(name); }
-                    }
-                    if (wrote) lock (Pending) Save(store, disk);
-                }
-                finally
-                {
-                    lock (DeepRooms) foreach (var (name, _) in rooms) Pending.Remove(name);
-                    System.Threading.Interlocked.Increment(ref Version);
-                }
-                return 0;
-            });
-        }
-
-        private static Dictionary<string, (long, long, float, bool)> Load(string store)
-        {
-            var d = new Dictionary<string, (long, long, float, bool)>();
-            try
-            {
-                if (File.Exists(store))
-                    foreach (string line in File.ReadAllLines(store))
-                    {
-                        string[] f = line.Split('	');
-                        if (f.Length == 5 && long.TryParse(f[1], out long size) && long.TryParse(f[2], out long time) && float.TryParse(f[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sh))
-                            d[f[0]] = (size, time, sh, f[4] == "1");
-                    }
-            }
-            catch (System.Exception) { }
-            return d;
-        }
-
-        private static void Save(string store, Dictionary<string, (long size, long time, float share, bool deep)> d)
-        {
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(store));
-                File.WriteAllLines(store, d.Select(kv => string.Join("	", kv.Key, kv.Value.size, kv.Value.time, kv.Value.share.ToString(System.Globalization.CultureInfo.InvariantCulture), kv.Value.deep ? "1" : "0")).ToArray());
-            }
-            catch (System.Exception e) { Log.Warn($"ClanRooms: deep cache not saved: {e.Message}"); }
-        }
-
-        private static bool DeepOf(string[] lines)
-        {
-            int water = lines == null ? 0 : int.Parse(lines[1].Split('|')[1]);
-            List<RWCustom.IntVector2> floors = lines == null || water <= 0 ? null : Floors(lines);
-            return floors != null && floors.Count > 0 && (float)floors.Count(t => t.y <= water) / floors.Count >= ContentDb.Float(Roster.Cfg, "deepShare", 0.5f);
-        }
 
         private static string[] RoomLines(string fileName, RainWorldGame game)
         {
@@ -164,17 +65,6 @@ namespace RwTerraria.Tribes
             return Count(r, w, h, (x, y) => cells[x * h + h - 1 - y].StartsWith("1"), (x, y) => cells[x * h + h - 1 - y].StartsWith("4"));
         }
 
-        private static List<RWCustom.IntVector2> Floors(string[] lines)
-        {
-            string[] dims = lines[1].Split('|')[0].Split('*'), cells = lines[11].Split('|');
-            int w = int.Parse(dims[0]), h = int.Parse(dims[1]);
-            var floors = new List<RWCustom.IntVector2>();
-            for (int x = 0; x < w; x++)
-                for (int y = 1; y < h; y++)
-                    if (!cells[x * h + h - 1 - y].StartsWith("1") && cells[x * h + h - y].StartsWith("1")) floors.Add(new RWCustom.IntVector2(x, y));
-            return floors;
-        }
-
         internal static List<AbstractRoom> Neighbors(AbstractRoom r)
         {
             var rooms = new List<AbstractRoom>();
@@ -201,11 +91,11 @@ namespace RwTerraria.Tribes
         internal static bool Through(AbstractRoom r, AbstractRoom from) => r == from || !r.shelter;
 
         // 出场房：都是避难所，同玩家一样从避难所开始一个周期
-        private static bool Bed(AbstractRoom r, AbstractRoom player, ICollection<AbstractRoom> taken) => r.shelter && Passable(r) && r != player && !taken.Contains(r);
+        private static bool Bed(AbstractRoom r, AbstractRoom player, ICollection<AbstractRoom> taken, int cats) => r.shelter && Passable(r) && r != player && !taken.Contains(r) && Capacity(r) >= cats;
 
-        internal static AbstractRoom Far(AbstractRoom player, ICollection<AbstractRoom> taken)
+        internal static AbstractRoom Far(AbstractRoom player, ICollection<AbstractRoom> taken, int cats)
         {
-            bool Free(AbstractRoom r) => Bed(r, player, taken);
+            bool Free(AbstractRoom r) => Bed(r, player, taken, cats);
             List<AbstractRoom> rooms = Bfs(player).Where(Free).ToList();
             if (rooms.Count == 0) rooms = new List<AbstractRoom>(player.world.abstractRooms).FindAll(Free);
             if (rooms.Count == 0) return null;
@@ -213,39 +103,34 @@ namespace RwTerraria.Tribes
             return rooms[UnityEngine.Random.Range(near, rooms.Count)];
         }
 
-        internal static AbstractRoom Near(AbstractRoom from, AbstractRoom player, ICollection<AbstractRoom> taken) =>
-            Bfs(from).FirstOrDefault(r => Bed(r, player, taken));
+        internal static AbstractRoom Near(AbstractRoom from, AbstractRoom player, ICollection<AbstractRoom> taken, int cats) =>
+            Bfs(from).FirstOrDefault(r => Bed(r, player, taken, cats));
 
-        internal static List<(AbstractRoom room, int cap)> Camps(IEnumerable<AbstractRoom> bestFirst, Clan clan)
+        internal static AbstractRoom Camp(IEnumerable<AbstractRoom> nearFirst, System.Func<AbstractRoom, bool> inTime, Clan clan)
         {
-            var camps = new List<(AbstractRoom, int)>();
-            int room = 0, cats = clan.Cats.Count(c => c.Living);
-            foreach (AbstractRoom r in bestFirst)
-            {
-                if (room >= cats) break;
-                int cap = Passable(r) ? Capacity(r) - r.creatures.Count(a => a.state.alive && (Clans.CatOf(a) is Cat k ? k.Clan != clan : a.realizedCreature is Player q && !q.isNPC)) : 0;
-                if (cap <= 0) continue;
-                camps.Add((r, cap));
-                room += cap;
-            }
-            return camps;
+            int cats = clan.Cats.Count(c => c.Living);
+            int Free(AbstractRoom r) => Passable(r) ? Capacity(r) - r.creatures.Count(a => a.state.alive && (Clans.CatOf(a) is Cat k ? k.Clan != clan : a.realizedCreature is Player q && !q.isNPC)) : 0;
+            return nearFirst.Select(r => (r, cap: Free(r))).Where(x => x.cap > 0)
+                .OrderBy(x => inTime(x.r) ? 0 : 1).ThenBy(x => x.cap >= cats ? 0 : 1).ThenBy(x => x.cap >= cats ? 0 : -x.cap).Select(x => x.r).FirstOrDefault();
+        }
+
+        // 载入世界时在后台读房间文件数睡位
+        internal static System.Threading.Tasks.Task Prime(World world)
+        {
+            var shelters = world.abstractRooms.Where(r => r != null && r.shelter).ToList();
+            return System.Threading.Tasks.Task.Run(() => shelters.ForEach(r => Capacity(r)));
         }
 
         internal static int Capacity(AbstractRoom r)
         {
             if (r.shelter)
             {
-                lock (SleepFloors) { if (SleepFloors.TryGetValue(r.name, out int floors)) return floors; if (!Counting.Add(r.name)) return 0; }
-                string file = r.FileName, name = r.name; RainWorldGame game = r.world.game;
-                NavThreads.Run(() =>
-                {
-                    int n = 0;
-                    try { string[] lines = RoomLines(file, game); n = lines == null ? 0 : FileCapacity(lines, r); }
-                    catch (System.Exception e) { Log.Warn($"ClanRooms: capacity of {name} failed: {e}"); }
-                    finally { lock (SleepFloors) { SleepFloors[name] = n; Counting.Remove(name); } System.Threading.Interlocked.Increment(ref Version); }
-                    return 0;
-                });
-                return 0;
+                lock (SleepFloors) if (SleepFloors.TryGetValue(r.name, out int had)) return had;
+                int n = 0;
+                try { string[] lines = RoomLines(r.FileName, r.world.game); n = lines == null ? 0 : FileCapacity(lines, r); }
+                catch (System.Exception e) { Log.Warn($"ClanRooms: capacity of {r.name} failed: {e}"); }
+                lock (SleepFloors) SleepFloors[r.name] = n;
+                return n;
             }
             WorldSys.RoomRecord rec = WorldSys.RoomStore.For(r.world.game)?.Records.FirstOrDefault(x => x.Name == r.name);
             return rec == null || rec.Houses.Count == 0 ? 0 : rec.Furnitures.Count(f => ItemDef.Get(f.Item)?.CreateTile == PlayerSys.BedSleep.BedTile);

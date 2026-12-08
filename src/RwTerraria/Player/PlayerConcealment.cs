@@ -20,7 +20,7 @@ namespace RwTerraria.PlayerSys
         internal static void Enable()
         {
             On.ArtificialIntelligence.VisualContact_BodyChunk += (orig, self, chunk) =>
-                !(chunk.owner is Player p && (EchoPowers.Lingering(p) || Hidden(p) && !Table.GetValue(p, _ => new PlayerConcealment())._witnesses.Contains(self))) && orig(self, chunk);
+                !(chunk.owner is Player p && Hidden(p) && !Table.GetValue(p, _ => new PlayerConcealment())._witnesses.Contains(self)) && orig(self, chunk);
             CreatureHealth.OnPlayerStrike += (p, c, damage) => { if (damage > 0) Reveal(p); };
             PlayerHealth.OnHit += hit =>
             {
